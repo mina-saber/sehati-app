@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/custom_button.dart';
 
 /// Top navigation and progress header shared across `user_setup` steps.
 class SetupStepHeader extends StatelessWidget {
@@ -191,10 +191,7 @@ class SetupContextBadge extends StatelessWidget {
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 5,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: backgroundColor,
           borderRadius: AppRadius.pillBorderRadius,
@@ -215,7 +212,7 @@ class SetupContextBadge extends StatelessWidget {
   }
 }
 
-/// Bottom Back + Primary/AI CTA action bar shared across `user_setup` steps.
+/// Bottom Back + Primary/AI CTA action bar powered by [CustomButton].
 class SetupBottomActionBar extends StatelessWidget {
   const SetupBottomActionBar({
     required this.onBackPressed,
@@ -234,90 +231,38 @@ class SetupBottomActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color primaryBg =
-        useAiAccent ? AppColors.accentAI : AppColors.primary;
-    final List<BoxShadow> primaryShadow =
-        useAiAccent ? AppShadows.level3AI : AppShadows.level1;
+    final Widget trailing = showSparkle
+        ? const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.auto_awesome_rounded,
+                size: 18,
+                color: Color(0xFFFDE047),
+              ),
+              SizedBox(width: 4),
+              Icon(Icons.arrow_forward_rounded, size: 20),
+            ],
+          )
+        : const Icon(Icons.arrow_forward_rounded, size: 20);
 
     return Row(
       children: <Widget>[
-        SizedBox(
-          height: AppConstants.primaryButtonHeight,
-          child: Material(
-            color: AppColors.surfaceVariant,
-            borderRadius: AppRadius.buttonBorderRadius,
-            child: InkWell(
-              onTap: onBackPressed,
-              borderRadius: AppRadius.buttonBorderRadius,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.space24,
-                ),
-                child: Center(
-                  child: Text(
-                    'Back',
-                    style: AppTextStyles.labelButton.copyWith(
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+        CustomButton(
+          text: 'Back',
+          variant: CustomButtonVariant.secondary,
+          isFullWidth: false,
+          onPressed: onBackPressed,
         ),
         const SizedBox(width: AppSpacing.space12),
         Expanded(
-          child: Container(
-            height: AppConstants.primaryButtonHeight,
-            decoration: BoxDecoration(
-              color: primaryBg,
-              borderRadius: AppRadius.buttonBorderRadius,
-              boxShadow: primaryShadow,
-            ),
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: AppRadius.buttonBorderRadius,
-              child: InkWell(
-                onTap: onPrimaryPressed,
-                borderRadius: AppRadius.buttonBorderRadius,
-                splashColor: AppColors.onPrimary.withValues(alpha: 0.14),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.space16,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      Flexible(
-                        child: Text(
-                          primaryLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.labelButton.copyWith(
-                            color: AppColors.onPrimary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      if (showSparkle) ...<Widget>[
-                        const SizedBox(width: 6),
-                        const Icon(
-                          Icons.auto_awesome_rounded,
-                          size: 18,
-                          color: Color(0xFFFDE047),
-                        ),
-                      ],
-                      const SizedBox(width: AppSpacing.space8),
-                      const Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 20,
-                        color: AppColors.onPrimary,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+          child: CustomButton(
+            text: primaryLabel,
+            variant: useAiAccent
+                ? CustomButtonVariant.ai
+                : CustomButtonVariant.primary,
+            trailingIcon: trailing,
+            onPressed: onPrimaryPressed,
           ),
         ),
       ],

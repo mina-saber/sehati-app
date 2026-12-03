@@ -6,7 +6,8 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
 import '../data/user_setup_mock_data.dart';
 import '../data/user_setup_models.dart';
-import '../widgets/personal_profile_widgets.dart';
+import '../widgets/biometric_inputs_section.dart';
+import '../widgets/metabolic_activity_section.dart';
 import '../widgets/setup_step_header.dart';
 
 /// Screen 06: Personal Profile Setup (Step 1 of 3).

@@ -5,7 +5,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../data/user_setup_mock_data.dart';
 import '../data/user_setup_models.dart';
-import '../widgets/health_goals_widgets.dart';
+import '../widgets/dietary_and_cadence_section.dart';
+import '../widgets/goal_and_target_section.dart';
 import '../widgets/setup_step_header.dart';
 
 /// Screen 07: Health and Goals Setup (Step 2 of 3).
