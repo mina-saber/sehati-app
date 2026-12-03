@@ -1,0 +1,216 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/sehati_card.dart';
+import '../data/food_analysis_mock_data.dart';
+
+/// Displays the detected meal ingredients and an "Adjust" trigger.
+class DetectedIngredientsSection extends StatelessWidget {
+  const DetectedIngredientsSection({
+    required this.ingredients,
+    required this.onAdjustPressed,
+    this.onIngredientTap,
+    super.key,
+  });
+
+  final List<DetectedIngredient> ingredients;
+  final VoidCallback onAdjustPressed;
+  final ValueChanged<DetectedIngredient>? onIngredientTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final int count = ingredients.length;
+    final String itemCountLabel = '$count ${count == 1 ? 'item' : 'items'}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.space4),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Row(
+                  children: <Widget>[
+                    const Flexible(
+                      child: Text(
+                        'Detected Ingredients',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.titleSmall,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.space8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.space8,
+                        vertical: 2.0,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceVariant,
+                        borderRadius: AppRadius.pillBorderRadius,
+                      ),
+                      child: Text(
+                        itemCountLabel,
+                        style: AppTextStyles.labelChip.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton.icon(
+                onPressed: onAdjustPressed,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.accentAI,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.space8,
+                    vertical: AppSpacing.space4,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(Icons.tune_rounded, size: 16.0),
+                label: Text(
+                  'Adjust',
+                  style: AppTextStyles.labelChip.copyWith(
+                    color: AppColors.accentAI,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.space8),
+        if (ingredients.isEmpty)
+          SehatiCard(
+            padding: AppSpacing.cardPadding,
+            borderRadius: AppRadius.sm,
+            child: Row(
+              children: <Widget>[
+                const Icon(
+                  Icons.restaurant_outlined,
+                  color: AppColors.textMuted,
+                ),
+                const SizedBox(width: AppSpacing.space12),
+                Expanded(
+                  child: Text(
+                    'No ingredients listed. Tap Adjust to add items manually.',
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Column(
+            children: <Widget>[
+              for (int i = 0; i < ingredients.length; i++) ...<Widget>[
+                _IngredientTile(
+                  ingredient: ingredients[i],
+                  onTap: onIngredientTap != null
+                      ? () => onIngredientTap!(ingredients[i])
+                      : onAdjustPressed,
+                ),
+                if (i < ingredients.length - 1)
+                  const SizedBox(height: AppSpacing.space8),
+              ],
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _IngredientTile extends StatelessWidget {
+  const _IngredientTile({
+    required this.ingredient,
+    required this.onTap,
+  });
+
+  final DetectedIngredient ingredient;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SehatiCard(
+      padding: AppSpacing.cardPadding,
+      borderRadius: AppRadius.sm,
+      elevation: SehatiElevationLevel.level1,
+      onTap: onTap,
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 40.0,
+            height: 40.0,
+            decoration: BoxDecoration(
+              color: ingredient.iconBackgroundColor,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              ingredient.icon,
+              size: 20.0,
+              color: ingredient.iconColor,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.space16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  ingredient.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.labelButton,
+                ),
+                const SizedBox(height: 2.0),
+                RichText(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  text: TextSpan(
+                    style: AppTextStyles.bodySmall,
+                    children: <InlineSpan>[
+                      TextSpan(
+                        text: '${ingredient.grams}g',
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      TextSpan(
+                        text:
+                            ' • ${ingredient.proteinGrams}g P | ${ingredient.carbsGrams}g C | ${ingredient.fatGrams}g F',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.space12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              Text(
+                '${ingredient.calories}',
+                style: AppTextStyles.tabular(AppTextStyles.titleSmall),
+              ),
+              Text(
+                'kcal',
+                style: AppTextStyles.labelSmall.copyWith(
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
