@@ -1,0 +1,730 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/sehati_card.dart';
+import '../data/food_diary_mock_data.dart';
+import '../data/food_diary_models.dart';
+import '../widgets/food_diary_bottom_nav.dart';
+import '../widgets/food_diary_formatters.dart';
+import '../widgets/hydration_card.dart';
+import '../widgets/macro_summary_card.dart';
+import '../widgets/meal_section_card.dart';
+import 'add_food_manually_screen.dart';
+
+/// Signature for requesting external navigation to Screen 12 (`AddFoodManually`).
+typedef AddFoodCallback = void Function(
+  MealType mealType,
+  int currentCalories,
+  int calorieBudget,
+);
+
+/// Screen 13 (`screen_13_food_diary`): Daily Food Diary & Hydration Overview.
+class FoodDiaryScreen extends StatefulWidget {
+  const FoodDiaryScreen({
+    super.key,
+    this.showBottomNav = true,
+    this.onAddFoodTap,
+    this.onNotificationsTap,
+    this.onProfileTap,
+    this.onHomeTap,
+    this.onScanAiTap,
+    this.onGoalsTap,
+  });
+
+  final bool showBottomNav;
+  final AddFoodCallback? onAddFoodTap;
+  final VoidCallback? onNotificationsTap;
+  final VoidCallback? onProfileTap;
+  final VoidCallback? onHomeTap;
+  final VoidCallback? onScanAiTap;
+  final VoidCallback? onGoalsTap;
+
+  @override
+  State<FoodDiaryScreen> createState() => _FoodDiaryScreenState();
+}
+
+class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
+  late final List<DayDiaryData> _days;
+  int _selectedDayIndex = 1; // Default to Today (Oct 24)
+
+  @override
+  void initState() {
+    super.initState();
+    _days = FoodDiaryMockData.createInitialDays();
+  }
+
+  DayDiaryData get _currentDay => _days[_selectedDayIndex];
+
+  void _updateCurrentDay(DayDiaryData updated) {
+    setState(() {
+      _days[_selectedDayIndex] = updated;
+    });
+  }
+
+  void _previousDay() {
+    if (_selectedDayIndex > 0) {
+      setState(() {
+        _selectedDayIndex--;
+      });
+    } else {
+      _showInfoSnackBar('Showing earliest logged day');
+    }
+  }
+
+  void _nextDay() {
+    if (_selectedDayIndex < _days.length - 1) {
+      setState(() {
+        _selectedDayIndex++;
+      });
+    } else {
+      _showInfoSnackBar('Showing latest scheduled day');
+    }
+  }
+
+  Future<void> _handleAddFood(MealType mealType) async {
+    if (widget.onAddFoodTap != null) {
+      widget.onAddFoodTap!(
+        mealType,
+        _currentDay.consumedCalories,
+        _currentDay.calorieBudget,
+      );
+      return;
+    }
+
+    final LoggedFoodEntry? addedEntry =
+        await Navigator.of(context).push<LoggedFoodEntry>(
+      MaterialPageRoute<LoggedFoodEntry>(
+        builder: (_) => AddFoodManuallyScreen(
+          initialMealType: mealType,
+          currentDailyCalories: _currentDay.consumedCalories,
+          dailyCalorieBudget: _currentDay.calorieBudget,
+          popOnAdd: true,
+        ),
+      ),
+    );
+
+    if (addedEntry != null && mounted) {
+      final List<LoggedFoodEntry> updatedEntries = List<LoggedFoodEntry>.from(
+        _currentDay.entries,
+      )..add(addedEntry);
+      _updateCurrentDay(_currentDay.copyWith(entries: updatedEntries));
+      _showInfoSnackBar(
+        'Added ${addedEntry.name} to ${addedEntry.mealType.label}',
+      );
+    }
+  }
+
+  Future<void> _handleEditEntry(LoggedFoodEntry entry) async {
+    double draftPortion = entry.portionFactor;
+    MealType draftMeal = entry.mealType;
+
+    final LoggedFoodEntry? updated =
+        await showModalBottomSheet<LoggedFoodEntry>(
+      context: context,
+      isScrollControlled: true,
+      builder: (BuildContext context) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setSheetState) {
+            final int previewCals = (entry.baseCalories * draftPortion).round();
+            return SafeArea(
+              child: Padding(
+                padding: AppSpacing.heroCardPadding,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Edit Food Entry',
+                      style: AppTextStyles.headlineMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.space4),
+                    Text(
+                      '${entry.name} · $previewCals kcal',
+                      style: AppTextStyles.tabular(
+                        AppTextStyles.bodyMedium.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.space16),
+                    Text('Portion Factor', style: AppTextStyles.labelButton),
+                    const SizedBox(height: AppSpacing.space8),
+                    Wrap(
+                      spacing: AppSpacing.space8,
+                      children: FoodDiaryMockData.portionFactors.map((
+                        double factor,
+                      ) {
+                        final bool selected =
+                            (factor - draftPortion).abs() < 0.01;
+                        return ChoiceChip(
+                          label: Text('${factor}x'),
+                          selected: selected,
+                          onSelected: (_) {
+                            setSheetState(() {
+                              draftPortion = factor;
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: AppSpacing.space16),
+                    Text('Meal Slot', style: AppTextStyles.labelButton),
+                    const SizedBox(height: AppSpacing.space8),
+                    Wrap(
+                      spacing: AppSpacing.space8,
+                      runSpacing: AppSpacing.space8,
+                      children: MealType.values.map((MealType meal) {
+                        return ChoiceChip(
+                          label: Text(meal.shortLabel),
+                          selected: draftMeal == meal,
+                          onSelected: (_) {
+                            setSheetState(() {
+                              draftMeal = meal;
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: AppSpacing.space24),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.space12),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () {
+                              Navigator.of(context).pop(
+                                entry.copyWith(
+                                  portionFactor: draftPortion,
+                                  mealType: draftMeal,
+                                ),
+                              );
+                            },
+                            child: const Text('Save Changes'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (updated != null && mounted) {
+      final List<LoggedFoodEntry> updatedList = _currentDay.entries
+          .map((LoggedFoodEntry e) => e.id == updated.id ? updated : e)
+          .toList(growable: false);
+      _updateCurrentDay(_currentDay.copyWith(entries: updatedList));
+    }
+  }
+
+  void _handleDeleteEntry(LoggedFoodEntry entry) {
+    final int index = _currentDay.entries.indexWhere(
+      (LoggedFoodEntry e) => e.id == entry.id,
+    );
+    if (index == -1) return;
+
+    final List<LoggedFoodEntry> nextEntries = List<LoggedFoodEntry>.from(
+      _currentDay.entries,
+    )..removeAt(index);
+    _updateCurrentDay(_currentDay.copyWith(entries: nextEntries));
+
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Removed ${entry.name}'),
+        behavior: SnackBarBehavior.floating,
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            if (!mounted) return;
+            final List<LoggedFoodEntry> restored = List<LoggedFoodEntry>.from(
+              _currentDay.entries,
+            );
+            restored.insert(index.clamp(0, restored.length), entry);
+            _updateCurrentDay(_currentDay.copyWith(entries: restored));
+          },
+        ),
+      ),
+    );
+  }
+
+  void _addWater(int mlDelta) {
+    final int nextHydration = (_currentDay.hydrationMl + mlDelta).clamp(0, 6000);
+    _updateCurrentDay(_currentDay.copyWith(hydrationMl: nextHydration));
+  }
+
+  Future<void> _showDayPickerSheet() async {
+    final int? pickedIndex = await showModalBottomSheet<int>(
+      context: context,
+      builder: (BuildContext context) {
+        return SafeArea(
+          child: Padding(
+            padding: AppSpacing.cardPadding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Text('Jump to Day', style: AppTextStyles.headlineMedium),
+                const SizedBox(height: AppSpacing.space12),
+                for (int i = 0; i < _days.length; i++)
+                  ListTile(
+                    leading: const Icon(
+                      Icons.calendar_today_rounded,
+                      color: AppColors.primary,
+                      size: 20,
+                    ),
+                    title: Text(
+                      '${_days[i].dayLabel} (${_days[i].dateBadge})',
+                      style: AppTextStyles.titleSmall,
+                    ),
+                    subtitle: Text(
+                      '${_days[i].weekdayLabel} · '
+                      '${FoodDiaryFormatters.formatCommaInt(_days[i].consumedCalories)} kcal',
+                      style: AppTextStyles.bodySmall,
+                    ),
+                    trailing: i == _selectedDayIndex
+                        ? const Icon(
+                            Icons.check_circle_rounded,
+                            color: AppColors.primary,
+                          )
+                        : null,
+                    onTap: () => Navigator.of(context).pop(i),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (pickedIndex != null && mounted) {
+      setState(() {
+        _selectedDayIndex = pickedIndex;
+      });
+    }
+  }
+
+  Future<void> _showHydrationOptionsSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (BuildContext context) {
+        return SafeArea(
+          child: Padding(
+            padding: AppSpacing.heroCardPadding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Text(
+                  'Adjust Daily Hydration',
+                  style: AppTextStyles.headlineMedium,
+                ),
+                const SizedBox(height: AppSpacing.space8),
+                Text(
+                  'Current: ${FoodDiaryFormatters.formatCommaInt(_currentDay.hydrationMl)} ml / '
+                  '${FoodDiaryFormatters.formatCommaInt(_currentDay.hydrationGoalMl)} ml',
+                  style: AppTextStyles.tabular(AppTextStyles.bodyMedium),
+                ),
+                const SizedBox(height: AppSpacing.space16),
+                Wrap(
+                  spacing: AppSpacing.space8,
+                  runSpacing: AppSpacing.space8,
+                  children: <Widget>[
+                    OutlinedButton(
+                      onPressed: () {
+                        _addWater(-250);
+                        Navigator.of(context).pop();
+                      },
+                      child: const Text('- 250 ml'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () {
+                        _addWater(250);
+                        Navigator.of(context).pop();
+                      },
+                      child: const Text('+ 250 ml'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () {
+                        _addWater(500);
+                        Navigator.of(context).pop();
+                      },
+                      child: const Text('+ 500 ml'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showInfoSnackBar(String message) {
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final DayDiaryData day = _currentDay;
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(64),
+        child: _FoodDiaryTopHeader(
+          onNotificationsTap: widget.onNotificationsTap ??
+              () => _showInfoSnackBar('Notifications pending integration'),
+          onProfileTap: widget.onProfileTap ??
+              () => _showInfoSnackBar('Profile navigation pending integration'),
+        ),
+      ),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenMargin,
+            AppSpacing.space8,
+            AppSpacing.screenMargin,
+            AppSpacing.space32,
+          ),
+          children: <Widget>[
+            _DateNavigationStrip(
+              dayLabel: day.dayLabel,
+              dateBadge: day.dateBadge,
+              weekdayLabel: day.weekdayLabel,
+              onPreviousDay: _previousDay,
+              onNextDay: _nextDay,
+              onDateTap: _showDayPickerSheet,
+            ),
+            const SizedBox(height: AppSpacing.space16),
+            MacroSummaryCard(dayData: day),
+            const SizedBox(height: AppSpacing.space16),
+            for (final MealType meal in MealType.values) ...<Widget>[
+              MealSectionCard(
+                mealType: meal,
+                entries: day.entriesForMeal(meal),
+                totalCalories: day.caloriesForMeal(meal),
+                totalProtein: day.proteinForMeal(meal),
+                totalCarbs: day.carbsForMeal(meal),
+                totalFat: day.fatForMeal(meal),
+                onAddPressed: () => _handleAddFood(meal),
+                onEditEntry: _handleEditEntry,
+                onDeleteEntry: _handleDeleteEntry,
+              ),
+              const SizedBox(height: AppSpacing.space16),
+            ],
+            HydrationCard(
+              hydrationMl: day.hydrationMl,
+              goalMl: day.hydrationGoalMl,
+              onAddWater: () => _addWater(250),
+              onTapCard: _showHydrationOptionsSheet,
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: widget.showBottomNav
+          ? FoodDiaryBottomNav(
+              onHomeTap: widget.onHomeTap ??
+                  () => _showInfoSnackBar('Home route pending integration'),
+              onDiaryTap: () {},
+              onScanAiTap: widget.onScanAiTap ??
+                  () => _showInfoSnackBar('Scan AI route pending integration'),
+              onGoalsTap: widget.onGoalsTap ??
+                  () => _showInfoSnackBar('Goals route pending integration'),
+              onProfileTap: widget.onProfileTap ??
+                  () => _showInfoSnackBar('Profile route pending integration'),
+            )
+          : null,
+    );
+  }
+}
+
+class _FoodDiaryTopHeader extends StatelessWidget {
+  const _FoodDiaryTopHeader({
+    required this.onNotificationsTap,
+    required this.onProfileTap,
+  });
+
+  final VoidCallback onNotificationsTap;
+  final VoidCallback onProfileTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.background,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.screenMargin,
+            vertical: AppSpacing.space8,
+          ),
+          child: Row(
+            children: <Widget>[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+                child: Image.asset(
+                  AppConstants.sehatiLogoPath,
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.space8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Text(
+                          AppConstants.appName,
+                          style: AppTextStyles.titleLarge.copyWith(
+                            fontWeight: FontWeight.w700,
+                            height: 1.1,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryContainer,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            'PRO',
+                            style: AppTextStyles.labelSmall.copyWith(
+                              color: AppColors.primaryDark,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      'Food Diary',
+                      style: AppTextStyles.labelChip.copyWith(
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: onNotificationsTap,
+                tooltip: 'Notifications',
+                icon: const Icon(
+                  Icons.notifications_none_rounded,
+                  size: 22,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 2),
+              InkWell(
+                onTap: onProfileTap,
+                customBorder: const CircleBorder(),
+                child: const CircleAvatar(
+                  radius: 18,
+                  backgroundColor: AppColors.primaryContainer,
+                  child: Icon(
+                    Icons.person_outline_rounded,
+                    color: AppColors.primaryDark,
+                    size: 20,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DateNavigationStrip extends StatelessWidget {
+  const _DateNavigationStrip({
+    required this.dayLabel,
+    required this.dateBadge,
+    required this.weekdayLabel,
+    required this.onPreviousDay,
+    required this.onNextDay,
+    required this.onDateTap,
+  });
+
+  final String dayLabel;
+  final String dateBadge;
+  final String weekdayLabel;
+  final VoidCallback onPreviousDay;
+  final VoidCallback onNextDay;
+  final VoidCallback onDateTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SehatiCard(
+      padding: const EdgeInsets.all(10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: <Widget>[
+          _DayArrowButton(
+            icon: Icons.chevron_left_rounded,
+            tooltip: 'Previous day',
+            onPressed: onPreviousDay,
+          ),
+          Flexible(
+            child: InkWell(
+              onTap: onDateTap,
+              borderRadius: AppRadius.thumbnailBorderRadius,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.space8,
+                  vertical: 2,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryContainer.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(AppRadius.xs),
+                      ),
+                      child: const Icon(
+                        Icons.calendar_today_rounded,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.space8),
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Flexible(
+                                child: Text(
+                                  dayLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.titleSmall.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.1,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryContainer.withValues(
+                                    alpha: 0.65,
+                                  ),
+                                  borderRadius: AppRadius.pillBorderRadius,
+                                ),
+                                child: Text(
+                                  dateBadge,
+                                  style: AppTextStyles.labelSmall.copyWith(
+                                    color: AppColors.primaryDark,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            weekdayLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          _DayArrowButton(
+            icon: Icons.chevron_right_rounded,
+            tooltip: 'Next day',
+            onPressed: onNextDay,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DayArrowButton extends StatelessWidget {
+  const _DayArrowButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.background,
+      borderRadius: AppRadius.thumbnailBorderRadius,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: AppRadius.thumbnailBorderRadius,
+        child: Tooltip(
+          message: tooltip,
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: Icon(
+              icon,
+              size: 20,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
