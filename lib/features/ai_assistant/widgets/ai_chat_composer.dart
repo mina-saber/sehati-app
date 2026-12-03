@@ -1,0 +1,209 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_shadows.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../data/ai_assistant_models.dart';
+
+/// Quick prompt chips and chat message composer pinned above bottom navigation.
+class AiChatComposer extends StatelessWidget {
+  const AiChatComposer({
+    required this.formKey,
+    required this.controller,
+    required this.promptChips,
+    required this.isVoiceListening,
+    required this.onSend,
+    required this.onVoiceToggle,
+    required this.onPromptChipTap,
+    super.key,
+    this.focusNode,
+  });
+
+  final GlobalKey<FormState> formKey;
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final List<QuickPromptChip> promptChips;
+  final bool isVoiceListening;
+  final VoidCallback onSend;
+  final VoidCallback onVoiceToggle;
+  final ValueChanged<QuickPromptChip> onPromptChipTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            AppColors.background.withValues(alpha: 0.0),
+            AppColors.background.withValues(alpha: 0.94),
+            AppColors.background,
+          ],
+          stops: const <double>[0.0, 0.25, 1.0],
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(
+        0,
+        AppSpacing.space8,
+        0,
+        AppSpacing.space12,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          SizedBox(
+            height: 36,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: AppSpacing.screenHorizontalPadding,
+              itemCount: promptChips.length,
+              separatorBuilder: (_, _) =>
+                  const SizedBox(width: AppSpacing.space8),
+              itemBuilder: (BuildContext context, int index) {
+                final QuickPromptChip chip = promptChips[index];
+                return ActionChip(
+                  onPressed: () => onPromptChipTap(chip),
+                  backgroundColor:
+                      AppColors.accentAIContainer.withValues(alpha: 0.72),
+                  side: BorderSide(
+                    color: AppColors.accentAI.withValues(alpha: 0.12),
+                  ),
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.space8,
+                    vertical: 2,
+                  ),
+                  avatar: Icon(
+                    chip.icon,
+                    size: 16,
+                    color: chip.iconColor,
+                  ),
+                  label: Text(
+                    chip.label,
+                    style: AppTextStyles.labelChip.copyWith(
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: AppSpacing.space8),
+          Padding(
+            padding: AppSpacing.screenHorizontalPadding,
+            child: Form(
+              key: formKey,
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(
+                    color: isVoiceListening
+                        ? AppColors.accentAI
+                        : AppColors.border,
+                    width: isVoiceListening ? 1.4 : 1.0,
+                  ),
+                  boxShadow: AppShadows.level2,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    InkWell(
+                      onTap: onVoiceToggle,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      child: AnimatedContainer(
+                        duration: AppConstants.shortAnimation,
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: isVoiceListening
+                              ? AppColors.accentAI
+                              : AppColors.accentAIContainer,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child: Icon(
+                          isVoiceListening
+                              ? Icons.graphic_eq_rounded
+                              : Icons.mic_none_rounded,
+                          color: isVoiceListening
+                              ? AppColors.onPrimary
+                              : AppColors.accentAI,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.space8),
+                    Expanded(
+                      child: TextFormField(
+                        controller: controller,
+                        focusNode: focusNode,
+                        textInputAction: TextInputAction.send,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        validator: (String? value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Enter a nutrition question';
+                          }
+                          return null;
+                        },
+                        onFieldSubmitted: (_) => onSend(),
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          color: AppColors.textPrimary,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: isVoiceListening
+                              ? 'Listening to your nutrition question...'
+                              : 'Ask SEHATI AI anything about your diet...',
+                          hintStyle: AppTextStyles.bodyMedium.copyWith(
+                            color: isVoiceListening
+                                ? AppColors.accentAI
+                                : AppColors.textMuted,
+                          ),
+                          errorStyle: AppTextStyles.bodySmall.copyWith(
+                            color: AppColors.error,
+                            fontSize: 11,
+                          ),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          errorBorder: InputBorder.none,
+                          focusedErrorBorder: InputBorder.none,
+                          filled: false,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.space4,
+                            vertical: AppSpacing.space8,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.space8),
+                    InkWell(
+                      onTap: onSend,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child: const Icon(
+                          Icons.arrow_upward_rounded,
+                          color: AppColors.onPrimary,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
