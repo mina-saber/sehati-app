@@ -113,7 +113,6 @@ abstract final class UserSetupMockData {
     final int sexOffset = switch (sex) {
       BiologicalSex.male => 5,
       BiologicalSex.female => -161,
-      BiologicalSex.other => -78,
     };
     final double raw =
         (10.0 * weightKg) + (6.25 * heightCm) - (5.0 * age) + sexOffset;

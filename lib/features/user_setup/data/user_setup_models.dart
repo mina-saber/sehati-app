@@ -6,8 +6,7 @@ enum MeasurementUnit { metric, imperial }
 /// Biological sex options used by the Mifflin-St Jeor equation.
 enum BiologicalSex {
   female('Female', Icons.female_rounded),
-  male('Male', Icons.male_rounded),
-  other('Other', Icons.transgender_rounded);
+  male('Male', Icons.male_rounded);
 
   const BiologicalSex(this.label, this.icon);
 
