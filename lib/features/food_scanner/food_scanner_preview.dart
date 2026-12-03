@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_shadows.dart';
 import '../../core/theme/app_theme.dart';
 import 'data/food_analysis_mock_data.dart';
 import 'screens/food_analysis_result_screen.dart';
@@ -9,8 +10,8 @@ import 'screens/food_scanner_screen.dart';
 
 /// Standalone preview entry point for `food_scanner` (`Screen 10` -> `Screen 11`).
 ///
-/// Run with:
-/// `flutter run -d web-server --web-port 8090 -t lib/features/food_scanner/food_scanner_preview.dart`
+/// Run on Windows desktop:
+/// `flutter run -d windows -t lib/features/food_scanner/food_scanner_preview.dart`
 void main() {
   runApp(const _FoodScannerPreviewApp());
 }
@@ -27,13 +28,23 @@ class _FoodScannerPreviewApp extends StatelessWidget {
       builder: (BuildContext context, Widget? child) {
         return LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
-            if (constraints.maxWidth > 520 && child != null) {
+            if (constraints.maxWidth > 500 && child != null) {
               return ColoredBox(
-                color: AppColors.surfaceVariant,
+                color: AppColors.border,
                 child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 430.0),
-                    child: ClipRect(child: child),
+                  child: Container(
+                    width: 412.0,
+                    height: (constraints.maxHeight - 32.0).clamp(620.0, 880.0),
+                    padding: const EdgeInsets.all(10.0),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0F172A),
+                      borderRadius: BorderRadius.circular(36.0),
+                      boxShadow: AppShadows.level2,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(28.0),
+                      child: child,
+                    ),
                   ),
                 ),
               );
