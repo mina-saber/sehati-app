@@ -2,8 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/sehati_card.dart';
 import '../data/progress_mock_data.dart';
-import 'pt_colors.dart';
 
 /// "Today's Dynamic Burn" card with progress ring + two mini stats.
 class BurnSummaryCard extends StatelessWidget {
@@ -23,148 +26,150 @@ class BurnSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final double progress = (burned / goal).clamp(0.0, 1.0).toDouble();
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: PtColors.cardShadow,
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFFFFFFF), Color(0xFFE9FBF2)],
+    return SehatiCard(
+      padding: AppSpacing.heroCardPadding,
+      borderRadius: AppRadius.lg,
+      child: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[AppColors.surface, AppColors.primaryContainer],
+          ),
+          borderRadius: BorderRadius.all(Radius.circular(AppRadius.sm)),
         ),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      "TODAY'S DYNAMIC BURN",
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: 0.8,
-                        color: PtColors.body,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: '$burned',
-                              style: const TextStyle(
-                                fontSize: 40,
-                                fontWeight: FontWeight.w700,
-                                color: PtColors.primary,
-                              ),
-                            ),
-                            TextSpan(
-                              text: ' / $goal kcal',
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w500,
-                                color: PtColors.primary,
-                              ),
-                            ),
-                          ],
+        padding: const EdgeInsets.all(AppSpacing.space12),
+        child: Column(
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        "TODAY'S DYNAMIC BURN",
+                        style: AppTextStyles.labelSmall.copyWith(
+                          color: AppColors.textSecondary,
+                          letterSpacing: 0.8,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 84,
-                height: 84,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    CustomPaint(
-                      size: const Size(84, 84),
-                      painter: _RingPainter(progress),
-                    ),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.local_fire_department_outlined,
-                            size: 16, color: PtColors.primary),
-                        Text(
-                          '${(progress * 100).round()}%',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: PtColors.primary,
+                      const SizedBox(height: AppSpacing.space8),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text.rich(
+                          TextSpan(
+                            children: <InlineSpan>[
+                              TextSpan(
+                                text: '$burned',
+                                style: AppTextStyles.metricDisplay.copyWith(
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              TextSpan(
+                                text: ' / $goal kcal',
+                                style: AppTextStyles.titleLarge.copyWith(
+                                  color: AppColors.primaryDark,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.space8),
+                SizedBox(
+                  width: 84,
+                  height: 84,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: <Widget>[
+                      CustomPaint(
+                        size: const Size(84, 84),
+                        painter: _RingPainter(progress),
+                      ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          const Icon(
+                            Icons.local_fire_department_outlined,
+                            size: 16,
+                            color: AppColors.primary,
+                          ),
+                          Text(
+                            '${(progress * 100).round()}%',
+                            style: AppTextStyles.tabular(
+                              AppTextStyles.labelChip.copyWith(
+                                color: AppColors.primaryDark,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.space16),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: _MiniStat(
+                    icon: Icons.timer_outlined,
+                    iconBg: AppColors.primaryContainer,
+                    iconColor: AppColors.primaryDark,
+                    label: 'Active Time',
+                    value: Text.rich(
+                      TextSpan(
+                        children: <InlineSpan>[
+                          TextSpan(
+                            text: '$activeMinutes',
+                            style: AppTextStyles.tabular(
+                              AppTextStyles.titleLarge,
+                            ),
+                          ),
+                          const TextSpan(
+                            text: ' mins',
+                            style: AppTextStyles.bodySmall,
+                          ),
+                        ],
+                      ),
                     ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: _MiniStat(
-                  icon: Icons.timer_outlined,
-                  iconBg: PtColors.mint,
-                  label: 'Active Time',
-                  value: Text.rich(
-                    TextSpan(children: [
-                      TextSpan(
-                        text: '$activeMinutes',
-                        style: const TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w600,
-                            color: PtColors.ink),
-                      ),
-                      const TextSpan(
-                        text: ' mins',
-                        style: TextStyle(fontSize: 13, color: PtColors.body),
-                      ),
-                    ]),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _MiniStat(
-                  icon: Icons.directions_walk,
-                  iconBg: PtColors.teal,
-                  label: 'Daily Steps',
-                  value: Text.rich(
-                    TextSpan(children: [
+                const SizedBox(width: AppSpacing.space12),
+                Expanded(
+                  child: _MiniStat(
+                    icon: Icons.directions_walk,
+                    iconBg: AppColors.secondaryContainer,
+                    iconColor: AppColors.secondary,
+                    label: 'Daily Steps',
+                    value: Text.rich(
                       TextSpan(
-                        text: formatNumber(steps),
-                        style: const TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w600,
-                            color: PtColors.ink),
+                        children: <InlineSpan>[
+                          TextSpan(
+                            text: formatNumber(steps),
+                            style: AppTextStyles.tabular(
+                              AppTextStyles.titleLarge,
+                            ),
+                          ),
+                          TextSpan(
+                            text: ' / ${formatNumber(mockStepsGoal)}',
+                            style: AppTextStyles.bodySmall,
+                          ),
+                        ],
                       ),
-                      TextSpan(
-                        text: ' / ${formatNumber(mockStepsGoal)}',
-                        style:
-                            const TextStyle(fontSize: 13, color: PtColors.body),
-                      ),
-                    ]),
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -174,44 +179,47 @@ class _MiniStat extends StatelessWidget {
   const _MiniStat({
     required this.icon,
     required this.iconBg,
+    required this.iconColor,
     required this.label,
     required this.value,
   });
 
   final IconData icon;
   final Color iconBg;
+  final Color iconColor;
   final String label;
   final Widget value;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AppSpacing.space12),
       decoration: BoxDecoration(
-        color: PtColors.lavenderSoft,
-        borderRadius: BorderRadius.circular(14),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: AppColors.border),
       ),
       child: Row(
-        children: [
+        children: <Widget>[
           Container(
-            width: 40,
-            height: 40,
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
               color: iconBg,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
             ),
-            child: Icon(icon, size: 21, color: const Color(0xFF0B3D2E)),
+            child: Icon(icon, size: 20, color: iconColor),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppSpacing.space8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+              children: <Widget>[
                 Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, color: PtColors.body),
+                  style: AppTextStyles.bodySmall,
                 ),
                 const SizedBox(height: 2),
                 DefaultTextStyle.merge(
@@ -235,26 +243,32 @@ class _RingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = size.width / 2;
+    final Offset center = size.center(Offset.zero);
+    final double radius = size.width / 2;
 
-    // soft disc
-    canvas.drawCircle(center, radius, Paint()..color = const Color(0xFFEAEBFC));
     canvas.drawCircle(
-        center, radius - 14, Paint()..color = const Color(0xFFF3F3FE));
+      center,
+      radius,
+      Paint()..color = AppColors.accentAIContainer,
+    );
+    canvas.drawCircle(
+      center,
+      radius - 14,
+      Paint()..color = AppColors.surface,
+    );
 
-    final ringRect = Rect.fromCircle(center: center, radius: radius - 7);
-    final track = Paint()
+    final Rect ringRect = Rect.fromCircle(center: center, radius: radius - 7);
+    final Paint track = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 7
-      ..color = const Color(0xFFE1E1FA);
+      ..color = AppColors.border;
     canvas.drawArc(ringRect, 0, math.pi * 2, false, track);
 
-    final arc = Paint()
+    final Paint arc = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 7
       ..strokeCap = StrokeCap.round
-      ..color = PtColors.primary;
+      ..color = AppColors.primary;
     canvas.drawArc(ringRect, -math.pi / 2, math.pi * 2 * progress, false, arc);
   }
 

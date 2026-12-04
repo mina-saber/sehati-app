@@ -78,21 +78,27 @@ class TodayMealsSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.space8),
-        ...meals.map(
-          (DashboardMealEntry meal) => Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.space8),
-            child: _LoggedMealCard(
+        ListView.separated(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: meals.length,
+          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.space8),
+          itemBuilder: (BuildContext context, int index) {
+            final DashboardMealEntry meal = meals[index];
+            return _LoggedMealCard(
               meal: meal,
               onTap: onMealTap == null ? null : () => onMealTap!(meal),
-            ),
-          ),
+            );
+          },
         ),
-        if (!hasDinnerLogged)
+        if (!hasDinnerLogged) ...<Widget>[
+          if (meals.isNotEmpty) const SizedBox(height: AppSpacing.space8),
           _UpcomingDinnerCard(
             remainingCalories: remainingCalories,
             remainingProteinGrams: remainingProteinGrams,
             onLogDinnerTap: onLogDinnerTap,
           ),
+        ],
       ],
     );
   }

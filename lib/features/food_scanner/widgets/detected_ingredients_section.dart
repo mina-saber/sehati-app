@@ -108,19 +108,20 @@ class DetectedIngredientsSection extends StatelessWidget {
             ),
           )
         else
-          Column(
-            children: <Widget>[
-              for (int i = 0; i < ingredients.length; i++) ...<Widget>[
-                _IngredientTile(
-                  ingredient: ingredients[i],
-                  onTap: onIngredientTap != null
-                      ? () => onIngredientTap!(ingredients[i])
-                      : onAdjustPressed,
-                ),
-                if (i < ingredients.length - 1)
-                  const SizedBox(height: AppSpacing.space8),
-              ],
-            ],
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: ingredients.length,
+            separatorBuilder: (_, _) =>
+                const SizedBox(height: AppSpacing.space8),
+            itemBuilder: (BuildContext context, int i) {
+              return _IngredientTile(
+                ingredient: ingredients[i],
+                onTap: onIngredientTap != null
+                    ? () => onIngredientTap!(ingredients[i])
+                    : onAdjustPressed,
+              );
+            },
           ),
       ],
     );

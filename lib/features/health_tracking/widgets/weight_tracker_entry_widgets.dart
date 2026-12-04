@@ -2,6 +2,7 @@ part of '../screens/screen_17_weight_tracker.dart';
 
 class _WeightEntryCard extends StatelessWidget {
   const _WeightEntryCard({
+    required this.formKey,
     required this.currentWeight,
     required this.difference,
     required this.dateLabel,
@@ -15,6 +16,8 @@ class _WeightEntryCard extends StatelessWidget {
     required this.onPickDate,
     required this.onSave,
   });
+
+  final GlobalKey<FormState> formKey;
 
   final double currentWeight;
   final double difference;
@@ -37,7 +40,9 @@ class _WeightEntryCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.space16),
       decoration: _weightCardDecoration(),
-      child: Column(
+      child: Form(
+        key: formKey,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
@@ -169,38 +174,31 @@ class _WeightEntryCard extends StatelessWidget {
               ],
             ),
           ),
-          TextField(
+          CustomTextField(
             controller: noteController,
-            decoration: const InputDecoration(
-              hintText: 'Add context note (e.g. hydration, workout)...',
-              prefixIcon: Icon(Icons.edit_note),
-              isDense: true,
-              filled: true,
-              fillColor: AppColors.background,
-              border: OutlineInputBorder(
-                borderSide: BorderSide.none,
-                borderRadius: BorderRadius.all(Radius.circular(AppRadius.sm)),
-              ),
-            ),
+            hintText: 'Add context note (e.g. hydration, workout)...',
+            prefixIcon: const Icon(Icons.edit_note),
+            fillColor: AppColors.background,
+            maxLength: 120,
+            validator: (String? value) {
+              final String trimmed = value?.trim() ?? '';
+              if (trimmed.isEmpty && selectedContexts.isEmpty) {
+                return 'Select a context tag or enter a short note.';
+              }
+              if (trimmed.length > 120) {
+                return 'Note must be 120 characters or fewer.';
+              }
+              return null;
+            },
           ),
           const SizedBox(height: AppSpacing.space12),
-          SizedBox(
-            height: AppConstants.primaryButtonHeight,
-            child: ElevatedButton.icon(
-              onPressed: onSave,
-              icon: const Icon(Icons.check),
-              label: const Text('Save Weight Entry'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryDark,
-                foregroundColor: AppColors.onPrimary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                elevation: 2,
-              ),
-            ),
+          CustomButton(
+            text: 'Save Weight Entry',
+            leadingIcon: const Icon(Icons.check),
+            onPressed: onSave,
           ),
         ],
+      ),
       ),
     );
   }

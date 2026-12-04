@@ -397,10 +397,7 @@ class _ForecastBanner extends StatelessWidget {
                             'ML Weight Forecast',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: AppTextStyles.headingFontFamily,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
+                            style: AppTextStyles.titleMedium.copyWith(
                               color: AppColors.onPrimary,
                             ),
                           ),

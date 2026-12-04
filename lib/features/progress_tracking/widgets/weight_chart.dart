@@ -2,11 +2,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/sehati_card.dart';
 import '../data/progress_mock_data.dart';
-import 'pt_colors.dart';
 
-/// White card holding current/target weight, the trajectory chart, legend and
-/// the uncertainty-margin chip.
+/// Card holding current/target weight, trajectory chart, legend, and margin chip.
 class WeightChartCard extends StatelessWidget {
   const WeightChartCard({
     super.key,
@@ -25,46 +27,35 @@ class WeightChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: PtColors.cardShadow,
-      ),
+    return SehatiCard(
+      padding: AppSpacing.cardPadding,
+      borderRadius: AppRadius.lg,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+            children: <Widget>[
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Current Weight',
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: PtColors.body)),
+                children: <Widget>[
+                  Text(
+                    'Current Weight',
+                    style: AppTextStyles.labelMedium.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
                   const SizedBox(height: 2),
                   Text.rich(
                     TextSpan(
-                      children: [
+                      children: <InlineSpan>[
                         TextSpan(
                           text: currentWeight.toStringAsFixed(1),
-                          style: const TextStyle(
-                              fontSize: 42,
-                              fontWeight: FontWeight.w700,
-                              color: PtColors.ink,
-                              height: 1.15),
+                          style: AppTextStyles.metricDisplay,
                         ),
                         const TextSpan(
                           text: ' kg',
-                          style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                              color: PtColors.body),
+                          style: AppTextStyles.titleMedium,
                         ),
                       ],
                     ),
@@ -74,37 +65,37 @@ class WeightChartCard extends StatelessWidget {
               const Spacer(),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  const Row(
+                children: <Widget>[
+                  Row(
                     mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.auto_awesome,
-                          size: 14, color: PtColors.indigo),
-                      SizedBox(width: 4),
-                      Text('Target',
-                          style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              color: PtColors.indigo)),
+                    children: <Widget>[
+                      const Icon(
+                        Icons.auto_awesome,
+                        size: 14,
+                        color: AppColors.accentAI,
+                      ),
+                      const SizedBox(width: AppSpacing.space4),
+                      Text(
+                        'Target',
+                        style: AppTextStyles.labelMedium.copyWith(
+                          color: AppColors.accentAI,
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.space4),
                   Text.rich(
                     TextSpan(
-                      children: [
+                      children: <InlineSpan>[
                         TextSpan(
                           text: targetWeight.toStringAsFixed(1),
-                          style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w600,
-                              color: PtColors.ink),
+                          style: AppTextStyles.tabular(
+                            AppTextStyles.headlineMedium,
+                          ),
                         ),
                         const TextSpan(
                           text: ' kg',
-                          style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: PtColors.body),
+                          style: AppTextStyles.bodyMedium,
                         ),
                       ],
                     ),
@@ -113,82 +104,97 @@ class WeightChartCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: AppSpacing.space20),
           SizedBox(
             height: 200,
             width: double.infinity,
             child: CustomPaint(painter: WeightChartPainter(data)),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.space12),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+            children: <Widget>[
               Container(
                 width: 10,
                 height: 10,
                 margin: const EdgeInsets.only(top: 3),
                 decoration: const BoxDecoration(
-                    color: PtColors.primary, shape: BoxShape.circle),
+                  color: AppColors.primary,
+                  shape: BoxShape.circle,
+                ),
               ),
               const SizedBox(width: 6),
               Flexible(
                 flex: 3,
-                child: Text('Actual (${data.pastLabel})',
-                    style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: PtColors.ink)),
+                child: Text(
+                  'Actual (${data.pastLabel})',
+                  style: AppTextStyles.labelMedium.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.space12),
               Container(
                 width: 10,
                 height: 2,
                 margin: const EdgeInsets.only(top: 7),
-                color: PtColors.indigo,
+                color: AppColors.accentAI,
               ),
               const SizedBox(width: 6),
               Flexible(
                 flex: 4,
-                child: Text('AI Forecast (−$deficit kcal/d)',
-                    style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: PtColors.indigo)),
+                child: Text(
+                  'AI Forecast (−$deficit kcal/d)',
+                  style: AppTextStyles.labelMedium.copyWith(
+                    color: AppColors.accentAI,
+                  ),
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.space12),
               Flexible(
                 flex: 1,
-                child: Text(endDateLabel,
-                    style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: PtColors.ink)),
+                child: Text(
+                  endDateLabel,
+                  style: AppTextStyles.labelMedium.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.space12),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            decoration: BoxDecoration(
-              color: PtColors.lavenderSoft,
-              borderRadius: BorderRadius.circular(10),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.space12,
+              vertical: AppSpacing.space8,
             ),
-            child: const FittedBox(
+            decoration: BoxDecoration(
+              color: AppColors.surfaceVariant,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+            child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.blur_on, size: 16, color: PtColors.muted),
-                  SizedBox(width: 6),
-                  Text('Uncertainty Margin: ',
-                      style: TextStyle(fontSize: 12, color: PtColors.muted)),
-                  Text('±0.4 kg metabolic variance',
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: PtColors.ink)),
+                children: <Widget>[
+                  const Icon(
+                    Icons.blur_on,
+                    size: 16,
+                    color: AppColors.textMuted,
+                  ),
+                  const SizedBox(width: 6),
+                  const Text(
+                    'Uncertainty Margin: ',
+                    style: AppTextStyles.bodySmall,
+                  ),
+                  Text(
+                    '±0.4 kg metabolic variance',
+                    style: AppTextStyles.labelChip.copyWith(
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -204,148 +210,161 @@ class WeightChartPainter extends CustomPainter {
 
   final WeightRangeData data;
 
-  static const _gridFractions = [0.084, 0.364, 0.644, 0.924];
-  static const _gridLabels = ['65 kg', '63 kg', '61 kg', '58 kg'];
+  static const List<double> _gridFractions = <double>[0.084, 0.364, 0.644, 0.924];
+  static const List<String> _gridLabels = <String>[
+    '65 kg',
+    '63 kg',
+    '61 kg',
+    '58 kg',
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
+    final double w = size.width;
+    final double h = size.height;
 
-    // Dashed grid + y labels.
-    final gridPaint = Paint()
-      ..color = PtColors.grid
+    final Paint gridPaint = Paint()
+      ..color = AppColors.border
       ..strokeWidth = 1
       ..style = PaintingStyle.stroke;
-    for (var i = 0; i < _gridFractions.length; i++) {
-      final y = _gridFractions[i] * h;
+
+    for (int i = 0; i < _gridFractions.length; i++) {
+      final double y = _gridFractions[i] * h;
       _dashLine(canvas, Offset(0, y), Offset(w, y), gridPaint, 4, 4);
-      final tp = TextPainter(
+      final TextPainter tp = TextPainter(
         text: TextSpan(
           text: _gridLabels[i],
-          style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w500,
-              color: PtColors.muted),
+          style: AppTextStyles.labelSmall,
         ),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, Offset(0, y - tp.height - 1));
     }
 
-    final pts = data.actual.map((o) => Offset(o.dx * w, o.dy * h)).toList();
-    final end = Offset(data.forecastEnd.dx * w, data.forecastEnd.dy * h);
-    final last = pts.last;
+    final List<Offset> pts = data.actual
+        .map((Offset o) => Offset(o.dx * w, o.dy * h))
+        .toList();
+    final Offset end = Offset(data.forecastEnd.dx * w, data.forecastEnd.dy * h);
+    final Offset last = pts.last;
 
-    // Forecast path (quadratic with a slight sag).
-    final mid = Offset((last.dx + end.dx) / 2,
-        (last.dy + end.dy) / 2 + data.forecastBend * h);
-    final forecast = Path()
+    final Offset mid = Offset(
+      (last.dx + end.dx) / 2,
+      (last.dy + end.dy) / 2 + data.forecastBend * h,
+    );
+    final Path forecast = Path()
       ..moveTo(last.dx, last.dy)
       ..quadraticBezierTo(mid.dx, mid.dy, end.dx, end.dy);
 
-    // Uncertainty band around the forecast.
-    final metric = forecast.computeMetrics().first;
-    const steps = 28;
-    final band = 0.05 * h;
-    final upper = <Offset>[];
-    final lower = <Offset>[];
-    for (var i = 0; i <= steps; i++) {
-      final t = metric.getTangentForOffset(metric.length * i / steps)!;
-      upper.add(t.position.translate(0, -band));
-      lower.add(t.position.translate(0, band));
+    final dynamic metric = forecast.computeMetrics().first;
+    const int steps = 28;
+    final double band = 0.05 * h;
+    final List<Offset> upper = <Offset>[];
+    final List<Offset> lower = <Offset>[];
+    for (int i = 0; i <= steps; i++) {
+      final dynamic t = metric.getTangentForOffset(metric.length * i / steps)!;
+      upper.add((t.position as Offset).translate(0, -band));
+      lower.add((t.position as Offset).translate(0, band));
     }
-    final bandPath = Path()..moveTo(upper.first.dx, upper.first.dy);
-    for (final p in upper.skip(1)) {
+    final Path bandPath = Path()..moveTo(upper.first.dx, upper.first.dy);
+    for (final Offset p in upper.skip(1)) {
       bandPath.lineTo(p.dx, p.dy);
     }
-    for (final p in lower.reversed) {
+    for (final Offset p in lower.reversed) {
       bandPath.lineTo(p.dx, p.dy);
     }
     bandPath.close();
     canvas.drawPath(
       bandPath,
-      Paint()..color = const Color(0x144749BE),
+      Paint()..color = AppColors.accentAI.withValues(alpha: 0.1),
     );
 
-    // Dashed forecast line.
-    final forecastPaint = Paint()
-      ..color = PtColors.indigo
+    final Paint forecastPaint = Paint()
+      ..color = AppColors.accentAI
       ..strokeWidth = 2.5
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
     _dashPath(canvas, forecast, forecastPaint, 6, 5);
 
-    // Actual (smooth) line.
-    final actualPaint = Paint()
-      ..color = PtColors.primary
+    final Paint actualPaint = Paint()
+      ..color = AppColors.primary
       ..strokeWidth = 3.5
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
     canvas.drawPath(_smooth(pts), actualPaint);
 
-    // Markers.
-    for (var i = 0; i < pts.length; i++) {
-      final isLast = i == pts.length - 1;
+    for (int i = 0; i < pts.length; i++) {
+      final bool isLast = i == pts.length - 1;
       if (isLast) {
-        canvas.drawCircle(pts[i], 8,
-            Paint()..color = const Color(0x33006B4B));
-        canvas.drawCircle(pts[i], 6, Paint()..color = PtColors.primary);
+        canvas.drawCircle(
+          pts[i],
+          8,
+          Paint()..color = AppColors.primary.withValues(alpha: 0.2),
+        );
+        canvas.drawCircle(pts[i], 6, Paint()..color = AppColors.primary);
       } else {
-        canvas.drawCircle(pts[i], 6, Paint()..color = Colors.white);
+        canvas.drawCircle(pts[i], 6, Paint()..color = AppColors.surface);
         canvas.drawCircle(
           pts[i],
           5.2,
           Paint()
-            ..color = PtColors.primary
+            ..color = AppColors.primary
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.6,
         );
       }
     }
-    canvas.drawCircle(end, 6, Paint()..color = Colors.white);
+    canvas.drawCircle(end, 6, Paint()..color = AppColors.surface);
     canvas.drawCircle(
       end,
       5,
       Paint()
-        ..color = PtColors.indigo
+        ..color = AppColors.accentAI
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.6,
     );
   }
 
   Path _smooth(List<Offset> pts) {
-    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
-    for (var i = 0; i < pts.length - 1; i++) {
-      final p0 = i == 0 ? pts[i] : pts[i - 1];
-      final p1 = pts[i];
-      final p2 = pts[i + 1];
-      final p3 = i + 2 < pts.length ? pts[i + 2] : p2;
-      final c1 = p1 + (p2 - p0) / 6;
-      final c2 = p2 - (p3 - p1) / 6;
+    final Path path = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (int i = 0; i < pts.length - 1; i++) {
+      final Offset p0 = i == 0 ? pts[i] : pts[i - 1];
+      final Offset p1 = pts[i];
+      final Offset p2 = pts[i + 1];
+      final Offset p3 = i + 2 < pts.length ? pts[i + 2] : p2;
+      final Offset c1 = p1 + (p2 - p0) / 6;
+      final Offset c2 = p2 - (p3 - p1) / 6;
       path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
     }
     return path;
   }
 
   void _dashLine(
-      Canvas c, Offset a, Offset b, Paint p, double dash, double gap) {
-    final total = (b - a).distance;
-    final dir = (b - a) / total;
-    var d = 0.0;
+    Canvas c,
+    Offset a,
+    Offset b,
+    Paint p,
+    double dash,
+    double gap,
+  ) {
+    final double total = (b - a).distance;
+    final Offset dir = (b - a) / total;
+    double d = 0.0;
     while (d < total) {
-      final s = a + dir * d;
-      final e = a + dir * math.min(d + dash, total);
+      final Offset s = a + dir * d;
+      final Offset e = a + dir * math.min(d + dash, total);
       c.drawLine(s, e, p);
       d += dash + gap;
     }
   }
 
   void _dashPath(Canvas c, Path path, Paint p, double dash, double gap) {
-    for (final m in path.computeMetrics()) {
-      var d = 0.0;
+    for (final dynamic m in path.computeMetrics()) {
+      double d = 0.0;
       while (d < m.length) {
-        c.drawPath(m.extractPath(d, math.min(d + dash, m.length)), p);
+        c.drawPath(
+          m.extractPath(d, math.min(d + dash, m.length as double)),
+          p,
+        );
         d += dash + gap;
       }
     }

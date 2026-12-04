@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/custom_button.dart';
+import '../../../core/widgets/custom_text_field.dart';
+import '../../../core/widgets/sehati_bottom_nav_bar.dart';
 import '../data/health_tracking_mock_data.dart';
 
 part '../widgets/weight_tracker_widgets.dart';
@@ -38,6 +41,7 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
     'Evening',
   ];
 
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late List<WeightLogEntry> _entries;
   late DateTime _selectedDate;
   final Set<String> _selectedContexts = <String>{'Fasted'};
@@ -108,6 +112,8 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
   }
 
   void _saveEntry() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    FocusScope.of(context).unfocus();
     final double change = _currentWeight - _previousWeight;
     final String changeLabel = change == 0
         ? '0.0 kg'
@@ -311,6 +317,7 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
                     ),
                     const SizedBox(height: AppSpacing.space16),
                     _WeightEntryCard(
+                      formKey: _formKey,
                       currentWeight: _currentWeight,
                       difference: _currentWeight - _previousWeight,
                       dateLabel: _dateBadge,
@@ -332,14 +339,21 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
                       onExport: _exportCsv,
                     ),
                     const SizedBox(height: AppSpacing.space8),
-                    for (final WeightLogEntry entry in _entries) ...<Widget>[
-                      _WeightHistoryTile(
-                        entry: entry,
-                        dateLabel: _formatDate(entry.date),
-                        onDelete: () => _deleteEntry(entry),
-                      ),
-                      const SizedBox(height: AppSpacing.space8),
-                    ],
+                    ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: _entries.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: AppSpacing.space8),
+                      itemBuilder: (BuildContext context, int index) {
+                        final WeightLogEntry entry = _entries[index];
+                        return _WeightHistoryTile(
+                          entry: entry,
+                          dateLabel: _formatDate(entry.date),
+                          onDelete: () => _deleteEntry(entry),
+                        );
+                      },
+                    ),
                   ],
                 ),
               ),

@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/custom_app_bar.dart';
+import '../../../core/widgets/custom_button.dart';
+import '../../../core/widgets/sehati_card.dart';
 import '../data/progress_mock_data.dart';
 import '../widgets/burn_summary_card.dart';
 import '../widgets/log_workout_sheet.dart';
-import '../widgets/pt_colors.dart';
 import '../widgets/quick_activity_log.dart';
 import '../widgets/weekly_rhythm_card.dart';
 import '../widgets/workout_tile.dart';
 
 /// Screen 19 – Activity Tracker.
-///
-/// Navigation is exposed through callbacks only.
 class Screen19ActivityTracker extends StatefulWidget {
   const Screen19ActivityTracker({
     super.key,
@@ -29,204 +32,154 @@ class Screen19ActivityTracker extends StatefulWidget {
 }
 
 class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
-  late final List<WorkoutEntry> _workouts = List.of(mockTodayWorkouts);
+  late final List<WorkoutEntry> _workouts = List<WorkoutEntry>.of(
+    mockTodayWorkouts,
+  );
   int _activeMinutes = mockBaseActiveMinutes;
   int _steps = mockBaseSteps;
   String _syncLabel = '12m ago';
 
-  int get _burned => _workouts.fold(0, (sum, w) => sum + w.kcal);
+  int get _burned => _workouts.fold<int>(0, (int sum, WorkoutEntry w) => sum + w.kcal);
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: PtColors.background,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            _appBar(),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _syncBanner(),
-                    const SizedBox(height: 16),
-                    BurnSummaryCard(
-                      burned: _burned,
-                      goal: mockBurnGoal,
-                      activeMinutes: _activeMinutes,
-                      steps: _steps,
-                    ),
-                    const SizedBox(height: 22),
-                    QuickActivityLog(onPresetTap: (p) => _openSheet(preset: p)),
-                    const SizedBox(height: 14),
-                    const WeeklyRhythmCard(),
-                    const SizedBox(height: 22),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          "Today's Completed Workouts",
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w500,
-                            color: PtColors.ink,
-                          ),
-                        ),
-                        Text(
-                          '${_workouts.length} ${_workouts.length == 1 ? 'item' : 'items'}',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: PtColors.body,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    if (_workouts.isEmpty)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 28),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: PtColors.cardShadow,
-                        ),
-                        child: const Center(
-                          child: Text(
-                            'No workouts logged yet today',
-                            style: TextStyle(color: PtColors.body),
-                          ),
-                        ),
-                      ),
-                    for (final w in _workouts)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Dismissible(
-                          key: ValueKey(w.id),
-                          direction: DismissDirection.endToStart,
-                          background: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 22),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFDAD6),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: const Icon(
-                              Icons.delete_outline,
-                              color: Color(0xFFBA1A1A),
-                            ),
-                          ),
-                          onDismissed: (_) => _removeWorkout(w),
-                          child: WorkoutTile(entry: w),
-                        ),
-                      ),
-                    const SizedBox(height: 14),
-                    Material(
-                      color: PtColors.primary,
-                      borderRadius: BorderRadius.circular(14),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => _openSheet(),
-                        child: const SizedBox(
-                          height: 52,
-                          width: double.infinity,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.add_circle_outline,
-                                size: 20,
-                                color: Colors.white,
-                              ),
-                              SizedBox(width: 8),
-                              Text(
-                                'Log Custom Workout',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+      backgroundColor: AppColors.background,
+      appBar: CustomAppBar(
+        title: widget.title,
+        showBackButton: true,
+        onBackPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
+        actions: <Widget>[
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: AppColors.textPrimary),
+            color: AppColors.surface,
+            onSelected: (String v) {
+              if (v == 'sync') {
+                setState(() => _syncLabel = 'just now');
+                _toast('Synced with Apple Health & Google Connect');
+              } else if (v == 'reset') {
+                setState(() {
+                  _workouts
+                    ..clear()
+                    ..addAll(mockTodayWorkouts);
+                  _activeMinutes = mockBaseActiveMinutes;
+                  _steps = mockBaseSteps;
+                });
+                _toast('Today reset to defaults');
+              }
+            },
+            itemBuilder: (_) => const <PopupMenuEntry<String>>[
+              PopupMenuItem<String>(value: 'sync', child: Text('Sync now')),
+              PopupMenuItem<String>(value: 'reset', child: Text('Reset today')),
+            ],
+          ),
+          IconButton(
+            tooltip: 'Profile',
+            onPressed: widget.onProfileTap,
+            icon: Container(
+              width: 34,
+              height: 34,
+              decoration: const BoxDecoration(
+                color: AppColors.primary,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.person_outline_rounded,
+                size: 19,
+                color: AppColors.onPrimary,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
-  }
-
-  // ───────────────────────── sections ─────────────────────────
-
-  Widget _appBar() {
-    return SizedBox(
-      height: 64,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: Row(
-          children: [
-            IconButton(
-              onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
-              icon: const Icon(Icons.arrow_back, color: PtColors.ink),
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                widget.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w500,
-                  color: PtColors.ink,
-                ),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenMargin,
+            AppSpacing.space12,
+            AppSpacing.screenMargin,
+            AppSpacing.space24,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              _syncBanner(),
+              const SizedBox(height: AppSpacing.space16),
+              BurnSummaryCard(
+                burned: _burned,
+                goal: mockBurnGoal,
+                activeMinutes: _activeMinutes,
+                steps: _steps,
               ),
-            ),
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert, color: PtColors.ink),
-              color: Colors.white,
-              onSelected: (v) {
-                if (v == 'sync') {
-                  setState(() => _syncLabel = 'just now');
-                  _toast('Synced with Apple Health & Google Connect');
-                } else if (v == 'reset') {
-                  setState(() {
-                    _workouts
-                      ..clear()
-                      ..addAll(mockTodayWorkouts);
-                    _activeMinutes = mockBaseActiveMinutes;
-                    _steps = mockBaseSteps;
-                  });
-                  _toast('Today reset to defaults');
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'sync', child: Text('Sync now')),
-                PopupMenuItem(value: 'reset', child: Text('Reset today')),
-              ],
-            ),
-            GestureDetector(
-              onTap: widget.onProfileTap,
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: const BoxDecoration(
-                  color: PtColors.primary,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.person, size: 19, color: Colors.white),
+              const SizedBox(height: AppSpacing.space20),
+              QuickActivityLog(onPresetTap: (ActivityPreset p) => _openSheet(preset: p)),
+              const SizedBox(height: AppSpacing.space16),
+              const WeeklyRhythmCard(),
+              const SizedBox(height: AppSpacing.space20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  const Text(
+                    "Today's Completed Workouts",
+                    style: AppTextStyles.titleMedium,
+                  ),
+                  Text(
+                    '${_workouts.length} ${_workouts.length == 1 ? 'item' : 'items'}',
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.space12),
+              if (_workouts.isEmpty)
+                const SehatiCard(
+                  padding: EdgeInsets.symmetric(vertical: AppSpacing.space24),
+                  child: Center(
+                    child: Text(
+                      'No workouts logged yet today',
+                      style: AppTextStyles.bodyMedium,
+                    ),
+                  ),
+                )
+              else
+                ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _workouts.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppSpacing.space12),
+                  itemBuilder: (BuildContext context, int index) {
+                    final WorkoutEntry workout = _workouts[index];
+                    return Dismissible(
+                      key: ValueKey<String>(workout.id),
+                      direction: DismissDirection.endToStart,
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: AppSpacing.space20),
+                        decoration: BoxDecoration(
+                          color: AppColors.errorContainer,
+                          borderRadius: AppRadius.cardBorderRadius,
+                        ),
+                        child: const Icon(
+                          Icons.delete_outline,
+                          color: AppColors.error,
+                        ),
+                      ),
+                      onDismissed: (_) => _removeWorkout(workout),
+                      child: WorkoutTile(entry: workout),
+                    );
+                  },
+                ),
+              const SizedBox(height: AppSpacing.space16),
+              CustomButton(
+                text: 'Log Custom Workout',
+                leadingIcon: const Icon(Icons.add_circle_outline),
+                onPressed: () => _openSheet(),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -234,31 +187,33 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
 
   Widget _syncBanner() {
     return Container(
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.space12,
+        vertical: AppSpacing.space8,
+      ),
       decoration: BoxDecoration(
-        color: PtColors.lavenderSoft,
-        borderRadius: BorderRadius.circular(14),
+        color: AppColors.accentAIContainer,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Row(
-        children: [
+        children: <Widget>[
           SizedBox(
             width: 28,
             height: 28,
             child: Stack(
               clipBehavior: Clip.none,
-              children: [
+              children: <Widget>[
                 Container(
                   width: 28,
                   height: 28,
                   decoration: const BoxDecoration(
-                    color: PtColors.mint,
+                    color: AppColors.primaryContainer,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.health_and_safety_outlined,
                     size: 16,
-                    color: Color(0xFF0B3D2E),
+                    color: AppColors.primaryDark,
                   ),
                 ),
                 Positioned(
@@ -268,7 +223,7 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
                     width: 9,
                     height: 9,
                     decoration: const BoxDecoration(
-                      color: PtColors.primary,
+                      color: AppColors.primary,
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -276,29 +231,31 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          const Expanded(
+          const SizedBox(width: AppSpacing.space8),
+          Expanded(
             child: Text(
               'Apple Health & Google Connect synced',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12.5, color: PtColors.ink),
+              style: AppTextStyles.bodySmall.copyWith(
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: AppSpacing.space8),
           Text(
             _syncLabel,
-            style: const TextStyle(fontSize: 12.5, color: PtColors.body),
+            style: AppTextStyles.bodySmall.copyWith(
+              color: AppColors.textSecondary,
+            ),
           ),
         ],
       ),
     );
   }
 
-  // ───────────────────────── interactions ─────────────────────────
-
   Future<void> _openSheet({ActivityPreset? preset}) async {
-    final entry = await showModalBottomSheet<WorkoutEntry>(
+    final WorkoutEntry? entry = await showModalBottomSheet<WorkoutEntry>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -314,7 +271,7 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
   }
 
   void _removeWorkout(WorkoutEntry w) {
-    final index = _workouts.indexWhere((e) => e.id == w.id);
+    final int index = _workouts.indexWhere((WorkoutEntry e) => e.id == w.id);
     if (index < 0) return;
     setState(() {
       _workouts.removeAt(index);
@@ -326,11 +283,11 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
       ..showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
-          backgroundColor: PtColors.ink,
+          backgroundColor: AppColors.textPrimary,
           content: Text('${w.title} removed'),
           action: SnackBarAction(
             label: 'Undo',
-            textColor: PtColors.mint,
+            textColor: AppColors.primaryContainer,
             onPressed: () {
               setState(() {
                 _workouts.insert(index.clamp(0, _workouts.length).toInt(), w);
@@ -349,7 +306,7 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
       ..showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
-          backgroundColor: PtColors.primary,
+          backgroundColor: AppColors.primary,
           content: Text(msg),
         ),
       );

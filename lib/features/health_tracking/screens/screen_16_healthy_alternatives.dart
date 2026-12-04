@@ -83,22 +83,33 @@ class _Screen16HealthyAlternativesState
                     const SizedBox(height: AppSpacing.space24),
                     const _AlternativesHeading(),
                     const SizedBox(height: AppSpacing.space12),
-                    _FeaturedAlternativeCard(
-                      alternative: alternatives[0],
-                      isSelected: _selectedAlternative == 0,
-                      onSelect: () => _selectAlternative(0),
-                      onLogDiary: () {
-                        widget.onLogDiary?.call(alternatives[0]);
-                        _showMessage(
-                          'Logged Garlic Herb Salmon to today’s diary (+42g protein).',
+                    ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: alternatives.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: AppSpacing.space16),
+                      itemBuilder: (BuildContext context, int index) {
+                        final FoodAlternative item = alternatives[index];
+                        if (index == 0) {
+                          return _FeaturedAlternativeCard(
+                            alternative: item,
+                            isSelected: _selectedAlternative == index,
+                            onSelect: () => _selectAlternative(index),
+                            onLogDiary: () {
+                              widget.onLogDiary?.call(item);
+                              _showMessage(
+                                'Logged ${item.title} to today’s diary (+${item.protein}g protein).',
+                              );
+                            },
+                          );
+                        }
+                        return _CompactAlternativeCard(
+                          alternative: item,
+                          isSelected: _selectedAlternative == index,
+                          onSelect: () => _selectAlternative(index),
                         );
                       },
-                    ),
-                    const SizedBox(height: AppSpacing.space16),
-                    _CompactAlternativeCard(
-                      alternative: alternatives[1],
-                      isSelected: _selectedAlternative == 1,
-                      onSelect: () => _selectAlternative(1),
                     ),
                     const SizedBox(height: AppSpacing.space24),
                     const _SimulationDisclaimer(),
