@@ -11,10 +11,12 @@ import 'food_diary_formatters.dart';
 class MacroSummaryCard extends StatelessWidget {
   const MacroSummaryCard({
     required this.dayData,
+    this.onTap,
     super.key,
   });
 
   final DayDiaryData dayData;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +29,7 @@ class MacroSummaryCard extends StatelessWidget {
 
     return SehatiCard(
       padding: AppSpacing.cardPadding,
+      onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

@@ -31,6 +31,7 @@ class FoodDiaryScreen extends StatefulWidget {
     this.onHomeTap,
     this.onScanAiTap,
     this.onGoalsTap,
+    this.onNutritionDetailsTap,
   });
 
   final bool showBottomNav;
@@ -40,6 +41,7 @@ class FoodDiaryScreen extends StatefulWidget {
   final VoidCallback? onHomeTap;
   final VoidCallback? onScanAiTap;
   final VoidCallback? onGoalsTap;
+  final VoidCallback? onNutritionDetailsTap;
 
   @override
   State<FoodDiaryScreen> createState() => _FoodDiaryScreenState();
@@ -419,7 +421,10 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
               onDateTap: _showDayPickerSheet,
             ),
             const SizedBox(height: AppSpacing.space16),
-            MacroSummaryCard(dayData: day),
+            MacroSummaryCard(
+              dayData: day,
+              onTap: widget.onNutritionDetailsTap,
+            ),
             const SizedBox(height: AppSpacing.space16),
             for (final MealType meal in MealType.values) ...<Widget>[
               MealSectionCard(

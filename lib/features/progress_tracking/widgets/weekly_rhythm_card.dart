@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/sehati_card.dart';
 import '../data/progress_mock_data.dart';
-import 'pt_colors.dart';
 
 /// "Weekly Rhythm" bar chart card.
 class WeeklyRhythmCard extends StatelessWidget {
@@ -18,38 +21,25 @@ class WeeklyRhythmCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: PtColors.cardShadow,
-      ),
+    return SehatiCard(
+      padding: AppSpacing.cardPadding,
+      borderRadius: AppRadius.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+            children: <Widget>[
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Weekly Rhythm',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w500,
-                        color: PtColors.ink,
-                      ),
-                    ),
+                  children: <Widget>[
+                    const Text('Weekly Rhythm', style: AppTextStyles.titleLarge),
                     const SizedBox(height: 2),
                     Text(
                       '$completedDays of 7 days completed target',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: PtColors.body,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
@@ -57,28 +47,26 @@ class WeeklyRhythmCard extends StatelessWidget {
               ),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
+                  horizontal: AppSpacing.space12,
+                  vertical: AppSpacing.space4,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE3E4FB),
-                  borderRadius: BorderRadius.circular(20),
+                  color: AppColors.accentAIContainer,
+                  borderRadius: AppRadius.pillBorderRadius,
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: [
+                  children: <Widget>[
                     const Icon(
                       Icons.stars_outlined,
                       size: 15,
-                      color: PtColors.primary,
+                      color: AppColors.primary,
                     ),
-                    const SizedBox(width: 5),
+                    const SizedBox(width: AppSpacing.space4),
                     Text(
                       'Streak: ${streakDays}d',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: PtColors.primary,
+                      style: AppTextStyles.labelChip.copyWith(
+                        color: AppColors.primary,
                       ),
                     ),
                   ],
@@ -86,14 +74,14 @@ class WeeklyRhythmCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpacing.space20),
           SizedBox(
-            height: _maxBar + 30,
+            height: _maxBar + 32,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var i = 0; i < mockWeeklyRhythm.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 4),
+              children: <Widget>[
+                for (int i = 0; i < mockWeeklyRhythm.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(width: AppSpacing.space4),
                   Expanded(child: _bar(i)),
                 ],
               ],
@@ -105,29 +93,31 @@ class WeeklyRhythmCard extends StatelessWidget {
   }
 
   Widget _bar(int i) {
-    final b = mockWeeklyRhythm[i];
-    final isToday = i == mockTodayIndex;
-    final isFuture = i > mockTodayIndex;
-    final color = isToday
-        ? PtColors.primary
-        : (isFuture ? PtColors.lavender : PtColors.mint);
+    final WeeklyBar bar = mockWeeklyRhythm[i];
+    final bool isToday = i == mockTodayIndex;
+    final bool isFuture = i > mockTodayIndex;
+    final Color color = isToday
+        ? AppColors.primary
+        : (isFuture ? AppColors.accentAIContainer : AppColors.primaryContainer);
+
     return Column(
       mainAxisAlignment: MainAxisAlignment.end,
-      children: [
+      children: <Widget>[
         Container(
-          height: _maxBar * b.fraction,
+          height: _maxBar * bar.fraction,
           decoration: BoxDecoration(
             color: color,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(AppRadius.xs),
+            ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.space8),
         Text(
-          b.day,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
-            color: isToday ? PtColors.primary : PtColors.body,
+          bar.day,
+          style: AppTextStyles.labelMedium.copyWith(
+            fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+            color: isToday ? AppColors.primary : AppColors.textSecondary,
           ),
         ),
       ],

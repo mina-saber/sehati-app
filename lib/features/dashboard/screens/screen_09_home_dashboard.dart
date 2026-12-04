@@ -32,6 +32,7 @@ class Screen09HomeDashboard extends StatefulWidget {
     this.onDiaryTap,
     this.onGoalsTap,
     this.onWeightTrackerTap,
+    this.onCalorieBudgetTap,
   });
 
   final HomeDashboardState initialState;
@@ -44,6 +45,7 @@ class Screen09HomeDashboard extends StatefulWidget {
   final VoidCallback? onDiaryTap;
   final VoidCallback? onGoalsTap;
   final VoidCallback? onWeightTrackerTap;
+  final VoidCallback? onCalorieBudgetTap;
 
   @override
   State<Screen09HomeDashboard> createState() => _Screen09HomeDashboardState();
@@ -436,7 +438,10 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                     const SizedBox(height: AppSpacing.space16),
 
                     // Caloric Budget & Macro Card
-                    CaloricBudgetCard(dashboardState: _state),
+                    CaloricBudgetCard(
+                      dashboardState: _state,
+                      onTap: widget.onCalorieBudgetTap,
+                    ),
                     const SizedBox(height: AppSpacing.space16),
 
                     // AI Insight Card

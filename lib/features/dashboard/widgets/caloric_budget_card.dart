@@ -12,10 +12,12 @@ import '../data/dashboard_mock_data.dart';
 class CaloricBudgetCard extends StatelessWidget {
   const CaloricBudgetCard({
     required this.dashboardState,
+    this.onTap,
     super.key,
   });
 
   final HomeDashboardState dashboardState;
+  final VoidCallback? onTap;
 
   String _formatNumber(int value) {
     final String str = value.toString();
@@ -35,6 +37,7 @@ class CaloricBudgetCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return SehatiCard(
       padding: const EdgeInsets.all(AppSpacing.space16),
+      onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

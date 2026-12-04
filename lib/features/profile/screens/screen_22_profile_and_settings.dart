@@ -22,6 +22,7 @@ import 'screen_23_settings.dart';
 class Screen22ProfileAndSettings extends StatefulWidget {
   const Screen22ProfileAndSettings({
     super.key,
+    this.showBottomNav = true,
     this.onHomeTap,
     this.onDiaryTap,
     this.onScanAiTap,
@@ -31,6 +32,7 @@ class Screen22ProfileAndSettings extends StatefulWidget {
     this.onSignOut,
   });
 
+  final bool showBottomNav;
   final VoidCallback? onHomeTap;
   final VoidCallback? onDiaryTap;
   final VoidCallback? onScanAiTap;
@@ -109,20 +111,22 @@ class _Screen22ProfileAndSettingsState
           ),
         ),
       ),
-      bottomNavigationBar: ProfileBottomNavBar(
-        fourthTabLabel: 'Goals',
-        fourthTabIcon: Icons.insights_rounded,
-        scanAiIcon: Icons.photo_camera_rounded,
-        onHomeTap: widget.onHomeTap ??
-            () => showProfileToast(context, 'Navigating to Home Dashboard'),
-        onDiaryTap: widget.onDiaryTap ??
-            () => showProfileToast(context, 'Navigating to Food Diary'),
-        onScanAiTap: widget.onScanAiTap ??
-            () => showProfileToast(context, 'Launching AI Food Scanner'),
-        onGoalsTap: widget.onGoalsTap ??
-            () => showProfileToast(context, 'Navigating to Goals & Analytics'),
-        onProfileTap: () => showProfileToast(context, 'Already on Profile'),
-      ),
+      bottomNavigationBar: widget.showBottomNav
+          ? ProfileBottomNavBar(
+              fourthTabLabel: 'Goals',
+              fourthTabIcon: Icons.insights_rounded,
+              scanAiIcon: Icons.photo_camera_rounded,
+              onHomeTap: widget.onHomeTap ??
+                  () => showProfileToast(context, 'Navigating to Home Dashboard'),
+              onDiaryTap: widget.onDiaryTap ??
+                  () => showProfileToast(context, 'Navigating to Food Diary'),
+              onScanAiTap: widget.onScanAiTap ??
+                  () => showProfileToast(context, 'Launching AI Food Scanner'),
+              onGoalsTap: widget.onGoalsTap ??
+                  () => showProfileToast(context, 'Navigating to Goals & Analytics'),
+              onProfileTap: () => showProfileToast(context, 'Already on Profile'),
+            )
+          : null,
     );
   }
 

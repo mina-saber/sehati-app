@@ -123,127 +123,22 @@ class _GoalsNavigationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Container(
-        height: 64,
-        decoration: BoxDecoration(
-          color: AppColors.surface.withValues(alpha: 0.96),
-          border: const Border(top: BorderSide(color: AppColors.border)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: <Widget>[
-            _NavigationItem(
-              label: 'Home',
-              icon: Icons.home_outlined,
-              onTap: () => onSelected('home'),
-            ),
-            _NavigationItem(
-              label: 'Diary',
-              icon: Icons.menu_book_outlined,
-              onTap: () => onSelected('diary'),
-            ),
-            _ScanNavigationItem(onTap: () => onSelected('scan-ai')),
-            _NavigationItem(
-              label: 'Goals',
-              icon: Icons.insights,
-              selected: true,
-              onTap: () => onSelected('goals'),
-            ),
-            _NavigationItem(
-              label: 'Profile',
-              icon: Icons.account_circle_outlined,
-              onTap: () => onSelected('profile'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NavigationItem extends StatelessWidget {
-  const _NavigationItem({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-    this.selected = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color color = selected
-        ? AppColors.primaryDark
-        : AppColors.textSecondary;
-    return InkWell(
-      onTap: onTap,
-      child: SizedBox(
-        width: 58,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Icon(icon, size: 22, color: color),
-            const SizedBox(height: 2),
-            Text(label, style: AppTextStyles.labelSmall.copyWith(color: color)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ScanNavigationItem extends StatelessWidget {
-  const _ScanNavigationItem({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: SizedBox(
-        width: 58,
-        height: 64,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: <Widget>[
-            Positioned(
-              top: -8,
-              left: 6,
-              child: Container(
-                width: 46,
-                height: 46,
-                decoration: const BoxDecoration(
-                  color: AppColors.accentAI,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.camera_alt_outlined,
-                  color: AppColors.onPrimary,
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: Text(
-                'Scan AI',
-                textAlign: TextAlign.center,
-                style: AppTextStyles.labelSmall.copyWith(
-                  color: AppColors.accentAI,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return SehatiBottomNavBar(
+      currentIndex: 3,
+      onTabSelected: (int index) {
+        switch (index) {
+          case 0:
+            onSelected('home');
+          case 1:
+            onSelected('diary');
+          case 2:
+            onSelected('scan-ai');
+          case 3:
+            onSelected('goals');
+          case 4:
+            onSelected('profile');
+        }
+      },
     );
   }
 }

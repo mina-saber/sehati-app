@@ -16,7 +16,7 @@ class Screen19ActivityTracker extends StatefulWidget {
     super.key,
     this.onBack,
     this.onProfileTap,
-    this.title = 'Settings Subpages',
+    this.title = 'Activity Tracker',
   });
 
   final VoidCallback? onBack;
@@ -175,7 +175,7 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
         child: Row(
           children: [
             IconButton(
-              onPressed: widget.onBack,
+              onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
               icon: const Icon(Icons.arrow_back, color: PtColors.ink),
             ),
             const SizedBox(width: 4),

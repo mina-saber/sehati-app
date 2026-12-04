@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
-import 'pt_colors.dart';
+import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/sehati_card.dart';
 
-/// Small white stat card: coloured icon tile, title + value, trailing widget.
+/// Stat card with icon badge, title + value, and trailing indicator.
 class PtMetricCard extends StatelessWidget {
   const PtMetricCard({
     super.key,
@@ -11,51 +14,52 @@ class PtMetricCard extends StatelessWidget {
     required this.title,
     required this.value,
     required this.trailing,
+    this.iconColor = AppColors.primaryDark,
   });
 
   final IconData icon;
   final Color iconBg;
+  final Color iconColor;
   final String title;
   final Widget value;
   final Widget trailing;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: PtColors.cardShadow,
+    return SehatiCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.space12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.space16,
+        vertical: AppSpacing.space12,
       ),
       child: Row(
-        children: [
+        children: <Widget>[
           Container(
             width: 44,
             height: 44,
             decoration: BoxDecoration(
               color: iconBg,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
             ),
-            child: Icon(icon, size: 22, color: const Color(0xFF0B3D2E)),
+            child: Icon(icon, size: 22, color: iconColor),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: AppSpacing.space12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: PtColors.body)),
-                const SizedBox(height: 2),
+              children: <Widget>[
+                Text(
+                  title,
+                  style: AppTextStyles.labelMedium.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.space4),
                 value,
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.space8),
           trailing,
         ],
       ),

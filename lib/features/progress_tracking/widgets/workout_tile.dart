@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/sehati_card.dart';
 import '../data/progress_mock_data.dart';
-import 'pt_colors.dart';
 
 /// One row of "Today's Completed Workouts".
 class WorkoutTile extends StatelessWidget {
@@ -11,61 +14,49 @@ class WorkoutTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: PtColors.cardShadow,
-      ),
+    return SehatiCard(
+      padding: AppSpacing.cardPadding,
       child: Row(
-        children: [
+        children: <Widget>[
           ClipRRect(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: AppRadius.thumbnailBorderRadius,
             child: SizedBox(width: 56, height: 56, child: _thumb()),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: AppSpacing.space12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+              children: <Widget>[
                 Text(
                   entry.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: PtColors.ink,
-                  ),
+                  style: AppTextStyles.titleMedium,
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpacing.space4),
                 Text(
                   entry.detail,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, color: PtColors.body),
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.space8),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisSize: MainAxisSize.min,
-            children: [
+            children: <Widget>[
               Text(
                 '${entry.kcal}',
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w600,
-                  color: PtColors.primary,
+                style: AppTextStyles.tabular(
+                  AppTextStyles.titleLarge.copyWith(color: AppColors.primary),
                 ),
               ),
-              const Text(
-                'kcal',
-                style: TextStyle(fontSize: 12, color: PtColors.body),
-              ),
+              const Text('kcal', style: AppTextStyles.bodySmall),
             ],
           ),
         ],
@@ -79,12 +70,12 @@ class WorkoutTile extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [PtColors.mint, PtColors.teal],
+          colors: <Color>[AppColors.primaryContainer, AppColors.secondaryContainer],
         ),
       ),
-      child: Icon(entry.icon, color: PtColors.primary, size: 26),
+      child: Icon(entry.icon, color: AppColors.primary, size: 26),
     );
-    final asset = entry.thumbAsset;
+    final String? asset = entry.thumbAsset;
     if (asset == null) return fallback();
     return Image.asset(
       asset,

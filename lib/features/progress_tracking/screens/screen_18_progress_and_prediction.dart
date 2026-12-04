@@ -17,6 +17,10 @@ class Screen18ProgressAndPrediction extends StatefulWidget {
     this.onNotificationsTap,
     this.onProfileTap,
     this.onBottomNavTap,
+    this.onWeightTrackerTap,
+    this.onActivityTrackerTap,
+    this.onMealPlannerTap,
+    this.onHealthyAlternativesTap,
     this.showBottomNav = true,
   });
 
@@ -25,6 +29,10 @@ class Screen18ProgressAndPrediction extends StatefulWidget {
 
   /// Index: 0 Home, 1 Diary, 2 Scan AI, 3 Goals, 4 Profile.
   final ValueChanged<int>? onBottomNavTap;
+  final VoidCallback? onWeightTrackerTap;
+  final VoidCallback? onActivityTrackerTap;
+  final VoidCallback? onMealPlannerTap;
+  final VoidCallback? onHealthyAlternativesTap;
 
   /// Set to false if the app shell already provides the bottom bar.
   final bool showBottomNav;
