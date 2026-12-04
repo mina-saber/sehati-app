@@ -79,6 +79,14 @@ abstract final class AuthMockData {
   static const String signUpSecurityNote =
       '256-bit encrypted health & macro journal';
 
+  // Screen 05 (Forgot Password) mock constants
+  static const String sehatiIdBadge = 'SEHATI ID';
+  static const String tokenizationTitle = 'Flutter Auth Tokenization';
+  static const String tokenizationNote =
+      'Simulation Note: In production, a secure tokenized link is sent via Firebase / Flutter Auth.';
+  static const int resetLinkValidityMinutes = 15;
+  static const int resendCooldownSeconds = 45;
+
   /// Simple RFC-like validation matching the Screen 03 & 04 design behavior.
   static bool isValidEmail(String email) {
     final String trimmed = email.trim();
