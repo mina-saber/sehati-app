@@ -386,7 +386,7 @@ class _ForecastBanner extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.space12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
@@ -402,11 +402,11 @@ class _ForecastBanner extends StatelessWidget {
                             ),
                           ),
                         ),
-                        SizedBox(width: AppSpacing.space4),
-                        _AiBadge(),
+                        const SizedBox(width: AppSpacing.space4),
+                        const _AiBadge(),
                       ],
                     ),
-                    Text(
+                    const Text(
                       'Predictive trajectory & metabolic velocity',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
