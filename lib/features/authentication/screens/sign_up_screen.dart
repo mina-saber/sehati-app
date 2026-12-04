@@ -148,18 +148,23 @@ class _SignUpScreenState extends State<SignUpScreen> {
         _isSubmitting = false;
       });
 
+      bool isDialogOpen = true;
       showDialog<void>(
         context: context,
         barrierDismissible: false,
         builder: (BuildContext dialogContext) {
           return SignUpSuccessDialog(firstName: draft.firstName);
         },
-      );
+      ).whenComplete(() {
+        isDialogOpen = false;
+      });
 
       _dialogTimer?.cancel();
       _dialogTimer = Timer(const Duration(milliseconds: 1400), () {
         if (!mounted) return;
-        Navigator.of(context, rootNavigator: true).maybePop();
+        if (isDialogOpen) {
+          Navigator.of(context, rootNavigator: true).pop();
+        }
         widget.onSignUpSuccess?.call(draft);
       });
     });
