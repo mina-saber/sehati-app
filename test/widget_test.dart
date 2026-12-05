@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:sehati_app/app/app.dart';
@@ -8,7 +11,34 @@ import 'package:sehati_app/core/theme/app_theme.dart';
 import 'package:sehati_app/features/onboarding/screens/screen_01_splash_screen.dart';
 import 'package:sehati_app/features/onboarding/screens/screen_02_onboarding.dart';
 
+Future<void> _loadBundleFonts() async {
+  Future<void> loadFamily(String family, List<String> paths) async {
+    final FontLoader loader = FontLoader(family);
+    for (final String path in paths) {
+      final Uint8List bytes = await File(path).readAsBytes();
+      loader.addFont(Future<ByteData>.value(ByteData.sublistView(bytes)));
+    }
+    await loader.load();
+  }
+
+  await loadFamily('PlusJakartaSans', <String>[
+    'assets/fonts/PlusJakartaSans-Regular.ttf',
+    'assets/fonts/PlusJakartaSans-Medium.ttf',
+    'assets/fonts/PlusJakartaSans-SemiBold.ttf',
+    'assets/fonts/PlusJakartaSans-Bold.ttf',
+  ]);
+  await loadFamily('Inter', <String>[
+    'assets/fonts/Inter-Regular.ttf',
+    'assets/fonts/Inter-Medium.ttf',
+    'assets/fonts/Inter-SemiBold.ttf',
+  ]);
+}
+
 void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await _loadBundleFonts();
+  });
   testWidgets('SehatiApp boots on SplashScreen with unified theme', (
     WidgetTester tester,
   ) async {
