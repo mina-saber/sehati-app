@@ -46,3 +46,9 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# SEHATI Admin Dashboard (React)
+Dashboard/node_modules/
+Dashboard/dist/
+Dashboard/.vite/
+Dashboard/*.tsbuildinfo

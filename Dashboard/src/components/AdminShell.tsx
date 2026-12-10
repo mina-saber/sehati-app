@@ -1,0 +1,610 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { INITIAL_NOTIFICATIONS, SEARCHABLE_ENTITIES, type HeaderNotification } from '../data/mockData';
+import { useToast } from '../context/ToastContext';
+
+interface NavItem {
+  label: string;
+  to: string;
+  icon: string;
+  badge?: string;
+  badgeClass?: string;
+  pulse?: boolean;
+  subtitle?: string;
+}
+
+const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+  {
+    title: 'Core Overview',
+    items: [
+      { label: 'Admin Dashboard', to: '/', icon: 'grid_view' },
+      { label: 'Reports & Analytics', to: '/reports-analytics', icon: 'trending_up' },
+    ],
+  },
+  {
+    title: 'User & Safety',
+    items: [
+      { label: 'User Management', to: '/users', icon: 'group' },
+      {
+        label: 'Reports Management',
+        to: '/reports-management',
+        icon: 'flag',
+        badge: '3 pending',
+        badgeClass: 'bg-error-container text-on-error-container',
+      },
+      { label: 'Activity Logs', to: '/activity-logs', icon: 'description' },
+    ],
+  },
+  {
+    title: 'Food & Nutrition',
+    items: [
+      { label: 'Food & Products', to: '/food-products', icon: 'restaurant' },
+      {
+        label: 'Product Submissions',
+        to: '/product-submissions',
+        icon: 'barcode_scanner',
+        badge: '12 new',
+        badgeClass: 'bg-secondary-container text-on-secondary-container',
+      },
+      { label: 'Nutrition Content', to: '/nutrition-content', icon: 'menu_book' },
+      { label: 'Meal Plans', to: '/meal-plans', icon: 'calendar_today' },
+      { label: 'Tips & Recommendations', to: '/tips-recommendations', icon: 'lightbulb' },
+    ],
+  },
+  {
+    title: 'Engine & System',
+    items: [
+      { label: 'AI Monitoring', to: '/ai-monitoring', icon: 'memory', pulse: true },
+      { label: 'Roles & Permissions', to: '/roles-permissions', icon: 'admin_panel_settings' },
+      { label: 'System Settings', to: '/system-settings', icon: 'settings' },
+    ],
+  },
+];
+
+const ROUTE_BREADCRUMB: Record<string, { domain: string; page: string }> = {
+  '/': { domain: 'Core Overview', page: 'Admin Dashboard' },
+  '/reports-analytics': { domain: 'Core Overview', page: 'Reports & Analytics' },
+  '/users': { domain: 'User & Safety', page: 'User Management' },
+  '/reports-management': { domain: 'User & Safety', page: 'Reports Management' },
+  '/activity-logs': { domain: 'User & Safety', page: 'Activity Logs' },
+  '/food-products': { domain: 'Food & Nutrition', page: 'Food & Products' },
+  '/product-submissions': { domain: 'Food & Nutrition', page: 'Product Submissions' },
+  '/nutrition-content': { domain: 'Food & Nutrition', page: 'Nutrition Content' },
+  '/meal-plans': { domain: 'Food & Nutrition', page: 'Meal Plans' },
+  '/tips-recommendations': { domain: 'Food & Nutrition', page: 'Tips & Recommendations' },
+  '/ai-monitoring': { domain: 'Engine & System', page: 'AI Monitoring' },
+  '/roles-permissions': { domain: 'Engine & System', page: 'Roles & Permissions' },
+  '/system-settings': { domain: 'Engine & System', page: 'System Settings' },
+  '/shell-architecture': { domain: 'Workspace', page: 'Web Admin Shell Architecture' },
+  '/mobile-profile-preview': { domain: 'Companion App', page: 'Mobile Profile & Settings' },
+};
+
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { showToast } = useToast();
+
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [notifications, setNotifications] = useState<HeaderNotification[]>(INITIAL_NOTIFICATIONS);
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
+
+  const unreadCount = notifications.filter((n) => n.unread).length;
+  const crumb = ROUTE_BREADCRUMB[location.pathname] ?? { domain: 'Workspace', page: 'Console' };
+
+  useEffect(() => {
+    setSidebarOpen(false);
+    setNotifOpen(false);
+    setProfileOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+      if (e.key === 'Escape') {
+        setSearchOpen(false);
+        setNotifOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (searchOpen) {
+      setTimeout(() => searchInputRef.current?.focus(), 40);
+    } else {
+      setSearchQuery('');
+    }
+  }, [searchOpen]);
+
+  useEffect(() => {
+    const onClickOutside = (e: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
+        setProfileOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    return () => document.removeEventListener('mousedown', onClickOutside);
+  }, []);
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return SEARCHABLE_ENTITIES.slice(0, 8);
+    return SEARCHABLE_ENTITIES.filter(
+      (item) => item.label.toLowerCase().includes(q) || item.sub.toLowerCase().includes(q)
+    );
+  }, [searchQuery]);
+
+  const markAllRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+    showToast('All system notifications marked as read.', 'info');
+  };
+
+  return (
+    <div className="min-h-screen bg-surface text-on-surface flex">
+      {/* Mobile Backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 bg-inverse-surface/40 backdrop-blur-xs z-40 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Persistent 4-Domain Sidebar */}
+      <aside
+        className={`fixed left-0 top-0 h-screen w-72 bg-surface-container-lowest border-r border-[#E2E8F0] shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-50 flex flex-col justify-between overflow-y-auto transition-transform duration-200 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
+        <div className="flex flex-col">
+          {/* Brand Logo Header */}
+          <div className="h-16 px-space-md flex items-center justify-between gap-space-sm border-b border-[#E2E8F0]/70">
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="flex items-center gap-space-sm text-left group"
+            >
+              <img
+                src="/sehati_logo.png"
+                alt="SEHATI Logo"
+                className="w-9 h-9 rounded-xl object-contain shadow-sm shrink-0 bg-primary-fixed/20 p-0.5"
+              />
+              <div className="flex flex-col">
+                <span className="font-title-sm text-title-sm text-on-surface leading-tight group-hover:text-primary transition-colors">
+                  SEHATI
+                </span>
+                <span className="font-label-sm text-[10px] text-on-surface-variant uppercase tracking-wider leading-none">
+                  Admin Console
+                </span>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/shell-architecture')}
+              title="Inspect Web Shell Architecture Spec"
+              className="px-2 py-0.5 rounded-full bg-surface-container hover:bg-secondary-container hover:text-on-secondary-container text-on-surface-variant font-label-sm text-[10px] transition-colors cursor-pointer"
+            >
+              v2.4
+            </button>
+          </div>
+
+          {/* Navigation Groups */}
+          <nav className="flex flex-col gap-space-sm px-space-sm py-space-sm">
+            {NAV_GROUPS.map((group) => (
+              <div key={group.title} className="flex flex-col gap-1">
+                <span className="px-space-sm pt-space-xs pb-1 font-label-sm text-[11px] uppercase tracking-wider text-outline">
+                  {group.title}
+                </span>
+                {group.items.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === '/'}
+                    className={({ isActive }) =>
+                      `flex items-center justify-between px-space-sm py-2 rounded-xl transition-all ${
+                        isActive
+                          ? 'bg-primary-container text-on-primary-container font-semibold shadow-sm'
+                          : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface'
+                      }`
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <div className="flex items-center gap-space-sm min-w-0">
+                          <span
+                            className={`material-symbols-outlined text-[20px] ${
+                              isActive ? 'text-on-primary-container' : ''
+                            }`}
+                          >
+                            {item.icon}
+                          </span>
+                          <span className="font-body-md-medium text-body-md-medium truncate">
+                            {item.label}
+                          </span>
+                        </div>
+                        {item.badge && (
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-label-sm text-[11px] shrink-0 ${
+                              isActive
+                                ? 'bg-white/20 text-white'
+                                : item.badgeClass ?? 'bg-surface-container text-on-surface'
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                        {item.pulse && (
+                          <span
+                            className={`h-2 w-2 rounded-full animate-pulse shrink-0 ${
+                              isActive ? 'bg-white' : 'bg-primary-fixed-dim'
+                            }`}
+                          />
+                        )}
+                      </>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+            ))}
+          </nav>
+        </div>
+
+        {/* Sidebar Footer Status */}
+        <div className="p-space-sm mt-space-sm">
+          <div className="p-space-sm rounded-xl bg-surface-container-low flex items-center justify-between border border-[#E2E8F0]/70">
+            <div className="flex items-center gap-space-xs">
+              <span className="h-2.5 w-2.5 rounded-full bg-primary inline-block" />
+              <div className="flex flex-col">
+                <span className="font-label-sm text-[11px] text-on-surface">System Active</span>
+                <span className="font-body-sm text-[11px] text-on-surface-variant">
+                  All Nodes Green
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/shell-architecture')}
+              className="text-outline hover:text-primary transition-colors p-1 rounded-lg hover:bg-surface-container"
+              title="Web Admin Shell Architecture & Docs"
+            >
+              <span className="material-symbols-outlined text-[20px]">help_outline</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Wrapper */}
+      <div className="flex-1 lg:pl-72 min-h-screen flex flex-col bg-surface w-full">
+        {/* Top Navigation Header */}
+        <header className="fixed top-0 left-0 lg:left-72 right-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-[#E2E8F0]/80 shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-30 px-4 lg:px-space-lg flex items-center justify-between gap-space-md">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden p-2 rounded-xl text-on-surface-variant hover:bg-surface-container-high"
+              aria-label="Open menu"
+            >
+              <span className="material-symbols-outlined text-[22px]">menu</span>
+            </button>
+            <div className="hidden sm:flex items-center gap-space-xs text-on-surface-variant font-body-sm truncate">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="text-primary font-body-md-medium hover:underline cursor-pointer"
+              >
+                SEHATI Admin
+              </button>
+              <span className="material-symbols-outlined text-[16px]">chevron_right</span>
+              <span className="text-on-surface-variant truncate">{crumb.domain}</span>
+              <span className="material-symbols-outlined text-[16px]">chevron_right</span>
+              <span className="text-on-surface font-body-md-medium truncate">{crumb.page}</span>
+            </div>
+          </div>
+
+          {/* Search Bar Trigger */}
+          <div className="flex-1 max-w-md mx-2 lg:mx-space-md">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="w-full h-10 pl-3.5 pr-2.5 bg-surface-container-low hover:bg-surface-container border border-[#E2E8F0] rounded-xl flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="material-symbols-outlined text-outline text-[20px]">search</span>
+                <span className="font-body-sm text-outline truncate">
+                  Search foods, users, audits, or logs...
+                </span>
+              </div>
+              <span className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-surface-container-lowest font-label-sm text-[11px] text-on-surface-variant shadow-xs shrink-0">
+                Ctrl + K
+              </span>
+            </button>
+          </div>
+
+          {/* Right Action Cluster */}
+          <div className="flex items-center gap-2 sm:gap-space-sm shrink-0">
+            <button
+              type="button"
+              onClick={() => navigate('/ai-monitoring')}
+              className="hidden xl:flex items-center gap-space-xs px-space-sm py-1.5 rounded-full bg-tertiary-fixed hover:bg-tertiary-fixed-dim/60 text-on-tertiary-fixed font-label-sm text-label-sm transition-colors cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[16px] text-tertiary">
+                auto_awesome
+              </span>
+              <span>Vision Engine Online</span>
+            </button>
+
+            {/* Notifications Popover */}
+            <div className="relative" ref={notifRef}>
+              <button
+                type="button"
+                onClick={() => setNotifOpen((p) => !p)}
+                className="relative p-2 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors cursor-pointer"
+                title="System Notifications"
+              >
+                <span className="material-symbols-outlined text-[22px]">notifications</span>
+                {unreadCount > 0 && (
+                  <span className="absolute top-1 right-1 h-4 min-w-[16px] px-1 rounded-full bg-error text-on-error font-label-sm text-[10px] flex items-center justify-center">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-surface-container-lowest rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden z-50">
+                  <div className="px-4 py-3 bg-surface-container-low flex items-center justify-between border-b border-[#E2E8F0]">
+                    <div className="flex items-center gap-2">
+                      <span className="font-title-sm text-title-sm text-on-surface">
+                        System Notifications
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-[10px]">
+                        {unreadCount} unread
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={markAllRead}
+                      className="font-label-sm text-[11px] text-primary hover:underline cursor-pointer"
+                    >
+                      Mark all read
+                    </button>
+                  </div>
+                  <div className="max-h-80 overflow-y-auto divide-y divide-[#E2E8F0]/60">
+                    {notifications.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => {
+                          setNotifications((prev) =>
+                            prev.map((item) =>
+                              item.id === n.id ? { ...item, unread: false } : item
+                            )
+                          );
+                          setNotifOpen(false);
+                          navigate(n.route);
+                        }}
+                        className={`w-full text-left px-4 py-3 hover:bg-surface-container-low transition-colors flex items-start gap-3 cursor-pointer ${
+                          n.unread ? 'bg-primary-fixed/10' : ''
+                        }`}
+                      >
+                        <div
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                            n.type === 'report'
+                              ? 'bg-error-container text-on-error-container'
+                              : n.type === 'submission'
+                              ? 'bg-secondary-container text-on-secondary-container'
+                              : n.type === 'ai'
+                              ? 'bg-tertiary-fixed text-on-tertiary-fixed'
+                              : 'bg-surface-container text-on-surface'
+                          }`}
+                        >
+                          <span className="material-symbols-outlined text-[16px]">
+                            {n.type === 'report'
+                              ? 'flag'
+                              : n.type === 'submission'
+                              ? 'barcode_scanner'
+                              : n.type === 'ai'
+                              ? 'smart_toy'
+                              : 'security'}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-label-sm text-on-surface truncate">
+                              {n.title}
+                            </span>
+                            {n.unread && (
+                              <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
+                            )}
+                          </div>
+                          <p className="font-body-sm text-on-surface-variant line-clamp-2 mt-0.5">
+                            {n.detail}
+                          </p>
+                          <span className="font-body-sm text-[11px] text-outline mt-1 block">
+                            {n.time}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => navigate('/nutrition-content')}
+              className="hidden sm:flex p-2 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors cursor-pointer"
+              title="Nutrition Library & Content"
+            >
+              <span className="material-symbols-outlined text-[22px]">menu_book</span>
+            </button>
+
+            {/* Admin Profile Dropdown */}
+            <div className="relative" ref={profileRef}>
+              <button
+                type="button"
+                onClick={() => setProfileOpen((p) => !p)}
+                className="flex items-center gap-space-sm pl-space-xs border-l border-[#E2E8F0] hover:bg-surface-container-low rounded-xl py-1 pr-2 transition-colors cursor-pointer"
+              >
+                <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
+                  <span className="material-symbols-outlined text-on-primary text-[18px]">
+                    admin_panel_settings
+                  </span>
+                </div>
+                <div className="hidden md:flex flex-col text-left">
+                  <span className="font-label-md text-label-md text-on-surface leading-tight">
+                    System Admin
+                  </span>
+                  <span className="font-body-sm text-[11px] text-on-surface-variant leading-none">
+                    admin@sehati.app
+                  </span>
+                </div>
+                <span className="material-symbols-outlined text-outline text-[18px]">
+                  expand_more
+                </span>
+              </button>
+
+              {profileOpen && (
+                <div className="absolute right-0 mt-2 w-64 bg-surface-container-lowest rounded-2xl shadow-2xl border border-[#E2E8F0] p-2 z-50">
+                  <div className="px-3 py-2 border-b border-[#E2E8F0] mb-1">
+                    <p className="font-label-md text-on-surface">System Administrator</p>
+                    <p className="font-body-sm text-outline">Tier 0 • Hardware 2FA Active</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/system-settings')}
+                    className="w-full px-3 py-2 rounded-xl hover:bg-surface-container-low text-left flex items-center gap-2.5 font-body-sm text-on-surface cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-primary">
+                      settings
+                    </span>
+                    <span>System Settings</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/roles-permissions')}
+                    className="w-full px-3 py-2 rounded-xl hover:bg-surface-container-low text-left flex items-center gap-2.5 font-body-sm text-on-surface cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-secondary">
+                      verified_user
+                    </span>
+                    <span>Roles &amp; Permissions</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/mobile-profile-preview')}
+                    className="w-full px-3 py-2 rounded-xl hover:bg-surface-container-low text-left flex items-center gap-2.5 font-body-sm text-on-surface cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-tertiary">
+                      smartphone
+                    </span>
+                    <span>Mobile Profile Settings View</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/shell-architecture')}
+                    className="w-full px-3 py-2 rounded-xl hover:bg-surface-container-low text-left flex items-center gap-2.5 font-body-sm text-on-surface cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-outline">
+                      desktop_windows
+                    </span>
+                    <span>Shell Architecture Spec</span>
+                  </button>
+                  <div className="border-t border-[#E2E8F0] mt-1 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        showToast('Session locked safely (Demo mode).', 'info');
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-error-container/40 text-left flex items-center gap-2.5 font-body-sm text-error cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">logout</span>
+                      <span>Lock Admin Console</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Main Viewport */}
+        <main className="w-full pt-16 bg-surface flex-1">{children}</main>
+      </div>
+
+      {/* Global Command Search Modal (Ctrl+K) */}
+      {searchOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-inverse-surface/40 backdrop-blur-sm flex items-start justify-center pt-20 p-4"
+          onClick={() => setSearchOpen(false)}
+        >
+          <div
+            className="bg-surface-container-lowest rounded-2xl shadow-2xl border border-[#E2E8F0] w-full max-w-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-[#E2E8F0]">
+              <span className="material-symbols-outlined text-primary text-[22px]">search</span>
+              <input
+                ref={searchInputRef}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Jump to module, user, food barcode, report, or AI error..."
+                className="flex-1 bg-transparent text-on-surface font-body-md focus:outline-none placeholder:text-outline"
+              />
+              <kbd className="px-2 py-0.5 rounded bg-surface-container text-outline font-mono text-[11px]">
+                ESC
+              </kbd>
+            </div>
+            <div className="max-h-80 overflow-y-auto p-2 flex flex-col gap-1">
+              {searchResults.length === 0 ? (
+                <div className="py-8 text-center text-outline font-body-sm">
+                  No matching SEHATI records found for "{searchQuery}".
+                </div>
+              ) : (
+                searchResults.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => {
+                      setSearchOpen(false);
+                      navigate(item.route);
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl hover:bg-surface-container-low flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary shrink-0">
+                        <span className="material-symbols-outlined text-[18px]">{item.icon}</span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-label-md text-on-surface truncate">{item.label}</p>
+                        <p className="font-body-sm text-outline truncate">{item.sub}</p>
+                      </div>
+                    </div>
+                    <span className="material-symbols-outlined text-outline text-[18px]">
+                      arrow_forward
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
