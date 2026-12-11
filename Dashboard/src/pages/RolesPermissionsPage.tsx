@@ -1,0 +1,488 @@
+import React, { useMemo, useState } from 'react';
+import { SmartImage } from '../components/SmartImage';
+import { useToast } from '../context/ToastContext';
+
+const PERMISSION_ROWS = [
+  { module: 'User Management', scope: 'View, suspend, deactivate, GDPR export', icon: 'group', superAdmin: 'Full Access', nutritionist: 'Read-Only', moderator: 'No Access', support: 'Lookup Only' },
+  { module: 'Product Submissions', scope: 'Review community labels, verify barcodes', icon: 'inventory_2', superAdmin: 'Full Access', nutritionist: 'Full Access', moderator: 'Full Access', support: 'Read-Only' },
+  { module: 'Food & Products Database', scope: 'Direct nutrient calculation, USDA sync', icon: 'nutrition', superAdmin: 'Full Access', nutritionist: 'Full Access', moderator: 'Review Only', support: 'No Access' },
+  { module: 'Nutrition Content & Recipes', scope: 'Publish clinical articles & meal libraries', icon: 'menu_book', superAdmin: 'Full Access', nutritionist: 'Full Access', moderator: 'Draft Only', support: 'No Access' },
+  { module: 'Meal Plans Management', scope: 'Curate and assign metabolic protocols', icon: 'calendar_today', superAdmin: 'Full Access', nutritionist: 'Full Access', moderator: 'No Access', support: 'No Access' },
+  { module: 'AI Monitoring & Telemetry', scope: 'Inspect vision scanner models, retraining loops', icon: 'memory', superAdmin: 'Full Access', nutritionist: 'Read-Only', moderator: 'No Access', support: 'No Access' },
+  { module: 'Reports Management', scope: 'User safety complaints & mislabel flags', icon: 'flag', superAdmin: 'Full Access', nutritionist: 'Clinical Flags', moderator: 'Full Access', support: 'Triage Only' },
+  { module: 'Roles & Permissions', scope: 'RBAC policy mapping, grant delegation', icon: 'verified_user', superAdmin: 'Full Access', nutritionist: 'No Access', moderator: 'No Access', support: 'No Access' },
+  { module: 'System Settings & API Keys', scope: 'Webhooks, environment secrets, caching', icon: 'settings', superAdmin: 'Full Access', nutritionist: 'No Access', moderator: 'No Access', support: 'No Access' },
+  { module: 'Activity Logs', scope: 'Comprehensive audit trail & mutation logs', icon: 'assignment', superAdmin: 'Full Access', nutritionist: 'Team Only', moderator: 'No Access', support: 'No Access' },
+];
+
+const STAFF_LIST = [
+  {
+    name: 'Dr. Sarah Jenkins',
+    email: 's.jenkins@sehati.clinic',
+    role: 'Clinical Nutritionist & Editor',
+    roleCls: 'bg-primary-fixed text-on-primary-fixed',
+    tfa: 'Enforced (FIDO2)',
+    active: '12 mins ago',
+    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuC6WTLBgTAm7UWNnnFqGJt6Wy1ZQbWjmAxRaVeNOr_QEu_tlCsZIl2Xg00Kq4P9zAY72g_Oj9xpm1A42_5NmZZivfE_xi14v10BTYwS8nDotB_xsja-jCLaKg7RtmOwO0UyflBrkNzs1l-3fOIqUilFDK1If-xMG2FbYQRHEcxYNF9zWBWqlZQULgs2Gyb61CAN_Mkwfe9K_uzsMNqh6S4Kc9i1-ikYo1K48V9bqtJu',
+  },
+  {
+    name: 'Alex Thorne',
+    email: 'a.thorne@sehati.app',
+    role: 'Super Administrator',
+    roleCls: 'bg-error-container text-on-error-container',
+    tfa: 'Hardware Token',
+    active: 'Just now',
+    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDZDhHRhkbuo0rO2guTIedNL0J9NLta5gpf_ycHxhTeIGqvuyRyt9w926O9PZptuAzsYdtqxHekaXJwUzy5c3AOknBjXEMifGF94tjrU_vZEXtS4oxqtlvEB9lwi9Cvb7poJ0wS0nW6U6UvwYyDwKRSdqhLJRNPdN4_4KcfcTpCtqZacdntQgERDhnYPM7x4fBAGTCEszBKmnYtCOLhFdssqqFVKkG_uqB0AAOcC9Vf',
+  },
+  {
+    name: 'Maya Lin',
+    email: 'm.lin@sehati.ops',
+    role: 'Moderation Specialist',
+    roleCls: 'bg-secondary-fixed text-on-secondary-fixed',
+    tfa: 'TOTP App',
+    active: '2 hours ago',
+    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuD5JA-Cu2iOVeQ9J48VmLZ5sWlWd9y1ztK1viKEcsUT2tM3jO3-sRE43MA1g34R0AHcymxwiBynMBjM1oUeWdy-39FvqXRigZ2v5LJQklxGRCUBBa6ASkPECSube71lbr53MCr5ZS-DKahMR3OKuwzxcy3kuSgpPTfn7tt6OXyb8dlq8iHd2eGKvmCW7XrvQEqeEkzomYgH_ebRS00LipSPfb6qfI_4kdzY6zbxwcgy',
+  },
+  {
+    name: 'Rohan Kumar',
+    email: 'r.kumar@sehati.support',
+    role: 'Support & Operations Agent',
+    roleCls: 'bg-surface-container-high text-on-surface',
+    tfa: 'SMS + App',
+    active: 'Yesterday, 18:40',
+    initials: 'RK',
+  },
+];
+
+function badgeStyle(val: string) {
+  if (val === 'Full Access') return 'bg-primary-container text-on-primary-container font-semibold';
+  if (val === 'No Access') return 'bg-surface-container-low text-outline';
+  if (val.includes('Only') || val === 'Clinical Flags')
+    return 'bg-secondary-container text-on-secondary-container';
+  return 'bg-surface-container-high text-on-surface';
+}
+
+export function RolesPermissionsPage() {
+  const { showToast } = useToast();
+  const [matrixSearch, setMatrixSearch] = useState('');
+  const [activeTab, setActiveTab] = useState<'staff' | 'policies'>('staff');
+  const [createRoleOpen, setCreateRoleOpen] = useState(false);
+  const [newRoleName, setNewRoleName] = useState('');
+  const [ipWhitelist, setIpWhitelist] = useState(true);
+  const [staffSearch, setStaffSearch] = useState('');
+
+  const filteredStaff = useMemo(() => {
+    const q = staffSearch.trim().toLowerCase();
+    if (!q) return STAFF_LIST;
+    return STAFF_LIST.filter(
+      (s) => s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q)
+    );
+  }, [staffSearch]);
+
+  const filteredMatrix = useMemo(() => {
+    const q = matrixSearch.trim().toLowerCase();
+    return PERMISSION_ROWS.filter(
+      (r) => !q || r.module.toLowerCase().includes(q) || r.scope.toLowerCase().includes(q)
+    );
+  }, [matrixSearch]);
+
+  return (
+    <div className="p-4 lg:p-space-lg max-w-[1560px] mx-auto w-full flex flex-col gap-space-xl">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md">
+        <div className="flex flex-col gap-space-xs max-w-3xl">
+          <div className="flex items-center gap-space-sm text-outline font-label-sm">
+            <span className="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm">
+              Security Layer 4
+            </span>
+            <span>•</span>
+            <span className="text-secondary font-medium">Zero-Trust Enforced</span>
+          </div>
+          <h1 className="font-headline-md text-headline-md text-on-surface font-bold tracking-tight">
+            Roles &amp; Access Permissions (RBAC)
+          </h1>
+          <p className="font-body-md text-on-surface-variant">
+            Define administrative roles, manage role-based access control, enforce least privilege,
+            and configure fine-grained module permissions for staff.
+          </p>
+        </div>
+        <div className="flex items-center gap-space-sm shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab('policies')}
+            className="h-11 px-space-md rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-md flex items-center gap-2 shadow-sm cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[18px]">verified_user</span>
+            <span>Audit Policy Settings</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setCreateRoleOpen(true)}
+            className="h-11 px-space-lg rounded-xl bg-primary hover:bg-primary-container text-on-primary font-label-md flex items-center gap-2 shadow-md cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[20px]">add_moderator</span>
+            <span>Create New Role</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 4 Role Tier Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-space-md">
+        {[
+          {
+            title: 'Super Administrator',
+            tier: 'Tier 0 • Root',
+            tierCls: 'bg-error text-on-error',
+            icon: 'admin_panel_settings',
+            iconCls: 'bg-error-container text-on-error-container',
+            desc: 'Unrestricted master privileges across core infrastructure, DB & secrets.',
+            staff: '2 users',
+            scope: '14 of 14 Modules',
+            guard: 'Hardware 2FA',
+          },
+          {
+            title: 'Clinical Nutritionist & Editor',
+            tier: 'Tier 1 • Medical',
+            tierCls: 'bg-primary-container text-on-primary-container',
+            icon: 'clinical_notes',
+            iconCls: 'bg-primary-fixed text-on-primary-fixed',
+            desc: 'Content, personalized meal plans, guidelines and dietary approval rules.',
+            staff: '5 users',
+            scope: '6 Nutrition Modules',
+            guard: 'App OTP',
+          },
+          {
+            title: 'Moderation Specialist',
+            tier: 'Tier 2 • Ops',
+            tierCls: 'bg-surface-container-high text-on-surface',
+            icon: 'policy',
+            iconCls: 'bg-secondary-fixed text-on-secondary-fixed',
+            desc: 'Reviews community submissions, nutrition labels, and reported logs.',
+            staff: '8 users',
+            scope: 'Moderation Queues',
+            guard: 'App OTP',
+          },
+          {
+            title: 'Support & Operations Agent',
+            tier: 'Tier 3 • Support',
+            tierCls: 'bg-surface-container-high text-on-surface',
+            icon: 'headset_mic',
+            iconCls: 'bg-tertiary-fixed text-on-tertiary-fixed',
+            desc: 'Read-only account triage, diagnostic lookups, ticket troubleshooting.',
+            staff: '12 users',
+            scope: 'Masked Lookups',
+            guard: 'SMS / Authenticator',
+          },
+        ].map((r) => (
+          <div
+            key={r.title}
+            className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between"
+          >
+            <div className="flex flex-col gap-space-sm">
+              <div className="flex items-center justify-between">
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${r.iconCls}`}>
+                  <span className="material-symbols-outlined text-[22px]">{r.icon}</span>
+                </div>
+                <span className={`px-2.5 py-0.5 rounded-full font-label-sm font-semibold ${r.tierCls}`}>
+                  {r.tier}
+                </span>
+              </div>
+              <div>
+                <h3 className="font-title-md text-on-surface font-bold">{r.title}</h3>
+                <p className="font-body-sm text-on-surface-variant mt-0.5">{r.desc}</p>
+              </div>
+            </div>
+            <div className="mt-space-lg pt-space-sm flex flex-col gap-space-xs bg-surface-container-low/60 -mx-space-md -mb-space-md p-space-md rounded-b-xl text-body-sm">
+              <div className="flex justify-between">
+                <span className="text-outline">Assigned Staff</span>
+                <span className="font-label-md font-bold">{r.staff}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-outline">Module Scope</span>
+                <span className="font-label-md text-primary font-semibold">{r.scope}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-outline">Security Guardrail</span>
+                <span className="font-medium">{r.guard}</span>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Granular Permission Matrix */}
+      <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-[#E2E8F0]/80 overflow-hidden flex flex-col">
+        <div className="p-space-lg bg-surface-container-low/40 flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+          <div>
+            <h2 className="font-title-md text-on-surface font-bold">
+              Administrative Permission Matrix
+            </h2>
+            <p className="font-body-sm text-outline mt-0.5">
+              Granular functional capability mapping across active SEHATI modules.
+            </p>
+          </div>
+          <div className="flex items-center gap-space-sm">
+            <input
+              value={matrixSearch}
+              onChange={(e) => setMatrixSearch(e.target.value)}
+              className="h-9 px-3 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] font-body-sm outline-none focus:ring-1 focus:ring-primary w-48"
+              placeholder="Filter modules..."
+              type="text"
+            />
+            <button
+              type="button"
+              onClick={() => showToast('Exported RBAC Permission Matrix (CSV).')}
+              className="h-9 px-3 rounded-lg bg-surface-container text-on-surface hover:bg-surface-container-high font-label-sm flex items-center gap-1.5 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[16px]">file_download</span>
+              <span>Export Matrix</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-surface-container-low/70 text-on-surface-variant font-label-sm uppercase tracking-wider">
+                <th className="py-space-md px-space-lg">Module &amp; Scope</th>
+                <th className="py-space-md px-space-md text-center">Super Admin</th>
+                <th className="py-space-md px-space-md text-center">Clinical Nutritionist</th>
+                <th className="py-space-md px-space-md text-center">Moderation Specialist</th>
+                <th className="py-space-md px-space-md text-center">Support Agent</th>
+              </tr>
+            </thead>
+            <tbody className="font-body-md text-on-surface divide-y divide-surface-container">
+              {filteredMatrix.map((row) => (
+                <tr key={row.module} className="hover:bg-surface-container-low/40">
+                  <td className="py-3 px-space-lg">
+                    <div className="flex items-center gap-space-sm">
+                      <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+                        <span className="material-symbols-outlined text-[18px]">{row.icon}</span>
+                      </div>
+                      <div>
+                        <span className="font-label-md text-on-surface block">{row.module}</span>
+                        <span className="font-body-sm text-outline">{row.scope}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-3 px-space-md text-center">
+                    <span className={`px-2.5 py-1 rounded-full font-label-sm ${badgeStyle(row.superAdmin)}`}>
+                      {row.superAdmin}
+                    </span>
+                  </td>
+                  <td className="py-3 px-space-md text-center">
+                    <span className={`px-2.5 py-1 rounded-full font-label-sm ${badgeStyle(row.nutritionist)}`}>
+                      {row.nutritionist}
+                    </span>
+                  </td>
+                  <td className="py-3 px-space-md text-center">
+                    <span className={`px-2.5 py-1 rounded-full font-label-sm ${badgeStyle(row.moderator)}`}>
+                      {row.moderator}
+                    </span>
+                  </td>
+                  <td className="py-3 px-space-md text-center">
+                    <span className={`px-2.5 py-1 rounded-full font-label-sm ${badgeStyle(row.support)}`}>
+                      {row.support}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Staff Assignments & Security Policies Tabs */}
+      <div className="bg-surface-container-lowest rounded-xl shadow-sm border border-[#E2E8F0]/80 overflow-hidden flex flex-col">
+        <div className="px-space-lg pt-space-md flex items-center justify-between bg-surface-container-low/30 border-b border-surface-container">
+          <div className="flex items-center gap-space-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab('staff')}
+              className={`px-space-md py-2.5 font-label-md relative cursor-pointer ${
+                activeTab === 'staff' ? 'text-primary font-bold border-b-2 border-primary' : 'text-on-surface-variant'
+              }`}
+            >
+              Assigned Staff Members (27)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('policies')}
+              className={`px-space-md py-2.5 font-label-md relative cursor-pointer ${
+                activeTab === 'policies' ? 'text-primary font-bold border-b-2 border-primary' : 'text-on-surface-variant'
+              }`}
+            >
+              Security &amp; Session Policies
+            </button>
+          </div>
+          <span className="px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm font-semibold">
+            Compliant
+          </span>
+        </div>
+
+        {activeTab === 'staff' ? (
+          <div className="overflow-x-auto">
+            <div className="px-space-lg py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm border-b border-surface-container">
+              <div className="flex items-baseline gap-2">
+                <span className="font-title-md text-title-md text-on-surface font-semibold">
+                  Active Operators
+                </span>
+                <span className="font-body-sm text-[11px] text-outline">
+                  (Filtered to active authenticated staff)
+                </span>
+              </div>
+              <div className="flex items-center gap-space-sm">
+                <input
+                  value={staffSearch}
+                  onChange={(e) => setStaffSearch(e.target.value)}
+                  placeholder="Search staff by name or email..."
+                  className="h-10 w-56 px-3.5 rounded-xl bg-surface-container-low font-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary"
+                  type="text"
+                />
+                <button
+                  type="button"
+                  onClick={() => showToast('Staff assignment wizard opened.', 'info')}
+                  className="h-10 px-space-md rounded-xl bg-secondary text-on-secondary font-label-md text-label-md hover:bg-secondary/90 flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[18px]">person_add</span>
+                  <span>Assign Staff</span>
+                </button>
+              </div>
+            </div>
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-surface-container-low/60 text-on-surface-variant font-label-sm uppercase tracking-wider">
+                  <th className="py-3 px-space-lg">Staff Member</th>
+                  <th className="py-3 px-space-md">Role Assigned</th>
+                  <th className="py-3 px-space-md">2FA Status</th>
+                  <th className="py-3 px-space-md">Last Active</th>
+                  <th className="py-3 px-space-lg text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-surface-container">
+                {filteredStaff.map((s) => (
+                  <tr key={s.email} className="hover:bg-surface-container-low/30">
+                    <td className="py-3.5 px-space-lg">
+                      <div className="flex items-center gap-3">
+                        <SmartImage
+                          src={s.img}
+                          alt={s.name}
+                          fallbackText={s.initials}
+                          className="w-9 h-9 rounded-full object-cover"
+                        />
+                        <div>
+                          <span className="font-label-md text-on-surface font-semibold block">
+                            {s.name}
+                          </span>
+                          <span className="font-body-sm text-outline">{s.email}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-space-md">
+                      <span className={`px-2.5 py-1 rounded-full font-label-sm font-semibold ${s.roleCls}`}>
+                        {s.role}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-space-md text-primary font-label-sm">{s.tfa}</td>
+                    <td className="py-3.5 px-space-md text-outline font-body-sm">{s.active}</td>
+                    <td className="py-3.5 px-space-lg text-right">
+                      <button
+                        type="button"
+                        onClick={() => showToast(`Opened role editor for ${s.name}.`, 'info')}
+                        className="px-2.5 py-1 rounded-lg hover:bg-surface-container text-primary font-label-sm font-semibold cursor-pointer"
+                      >
+                        Edit Role
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="p-space-lg grid grid-cols-1 md:grid-cols-3 gap-space-md">
+            <div className="p-space-md rounded-xl bg-surface-container-low flex flex-col justify-between gap-3">
+              <div>
+                <h4 className="font-title-sm text-on-surface font-bold">
+                  Inactivity Session Timeout
+                </h4>
+                <p className="font-body-sm text-on-surface-variant mt-1">
+                  Automatically invalidate active admin session tokens after 30 minutes idle.
+                </p>
+              </div>
+              <span className="font-label-sm text-primary">Active Enforced (30m)</span>
+            </div>
+            <div className="p-space-md rounded-xl bg-surface-container-low flex flex-col justify-between gap-3">
+              <div>
+                <h4 className="font-title-sm text-on-surface font-bold">Mandatory 2FA Policy</h4>
+                <p className="font-body-sm text-on-surface-variant mt-1">
+                  Prevent portal login without valid TOTP, WebAuthn, or Hardware security key.
+                </p>
+              </div>
+              <span className="font-label-sm text-secondary">Strict 100% Enforced</span>
+            </div>
+            <div className="p-space-md rounded-xl bg-surface-container-low flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between">
+                <h4 className="font-title-sm text-on-surface font-bold">Corporate IP Whitelist</h4>
+                <input
+                  type="checkbox"
+                  checked={ipWhitelist}
+                  onChange={(e) => {
+                    setIpWhitelist(e.target.checked);
+                    showToast(`Corporate IP Whitelist ${e.target.checked ? 'enabled' : 'disabled'}.`);
+                  }}
+                  className="w-4 h-4 accent-primary cursor-pointer"
+                />
+              </div>
+              <p className="font-body-sm text-on-surface-variant">
+                Restrict administrative access to designated corporate VPN gateways.
+              </p>
+              <span className="font-label-sm text-outline">3 CIDR Blocks Active</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Create Role Modal */}
+      {createRoleOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-inverse-surface/40 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setCreateRoleOpen(false)}
+        >
+          <div
+            className="bg-surface-container-lowest rounded-2xl shadow-2xl border border-[#E2E8F0] w-full max-w-md p-space-lg flex flex-col gap-space-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-headline-sm text-on-surface">Create Custom RBAC Role</h3>
+            <input
+              value={newRoleName}
+              onChange={(e) => setNewRoleName(e.target.value)}
+              placeholder="e.g. Regional Dietary Reviewer"
+              className="w-full h-11 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCreateRoleOpen(false)}
+                className="px-4 py-2 rounded-xl bg-surface-container text-on-surface font-label-md cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  showToast(`Created RBAC role "${newRoleName || 'Custom Role'}".`);
+                  setNewRoleName('');
+                  setCreateRoleOpen(false);
+                }}
+                className="px-4 py-2 rounded-xl bg-primary text-on-primary font-label-md cursor-pointer"
+              >
+                Save Role
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
