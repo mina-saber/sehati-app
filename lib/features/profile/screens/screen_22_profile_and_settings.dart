@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_text_field.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/user_profile_repository.dart';
 import '../data/profile_mock_data.dart';
 import '../widgets/biological_blueprint_card.dart';
 import '../widgets/profile_bottom_nav.dart';
@@ -49,6 +52,24 @@ class Screen22ProfileAndSettings extends StatefulWidget {
 class _Screen22ProfileAndSettingsState
     extends State<Screen22ProfileAndSettings> {
   ProfileOverviewData _profile = ProfileMockData.initialProfileOverview;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLiveProfile();
+  }
+
+  Future<void> _loadLiveProfile() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      return;
+    }
+    final ProfileOverviewData loaded =
+        await UserProfileRepository.fetchProfileOverview();
+    if (!mounted) return;
+    setState(() {
+      _profile = loaded;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -130,10 +151,20 @@ class _Screen22ProfileAndSettingsState
     );
   }
 
-  void _handleUnitChange(MeasurementUnitSystem nextSystem) {
+  Future<void> _handleUnitChange(MeasurementUnitSystem nextSystem) async {
     setState(() {
       _profile = _profile.copyWith(unitSystem: nextSystem);
     });
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      try {
+        await UserProfileRepository.updateUnitSystem(nextSystem);
+      } catch (error) {
+        if (!mounted) return;
+        showProfileToast(context, AuthRepository.friendlyErrorMessage(error));
+        return;
+      }
+    }
+    if (!mounted) return;
     final String msg = nextSystem == MeasurementUnitSystem.metric
         ? 'Units switched to Metric (kg, cm, ml)'
         : 'Units switched to Imperial (lbs, in, oz)';
@@ -430,25 +461,46 @@ class _Screen22ProfileAndSettingsState
                               final int nextFats =
                                   ((nextCalories * fatsPct / 100) / 9).round();
 
-                              setState(() {
-                                _profile = _profile.copyWith(
-                                  primaryObjective: selectedObjective,
-                                  currentWeightKg: nextCurrent,
-                                  targetWeightKg: nextTarget,
-                                  dailyCalories: nextCalories,
-                                  proteinGrams: nextProtein,
-                                  proteinPercent: proteinPct,
-                                  carbsGrams: nextCarbs,
-                                  carbsPercent: carbsPct,
-                                  fatsGrams: nextFats,
-                                  activityTier: selectedActivity,
+                                setState(() {
+                                  _profile = _profile.copyWith(
+                                    primaryObjective: selectedObjective,
+                                    currentWeightKg: nextCurrent,
+                                    targetWeightKg: nextTarget,
+                                    dailyCalories: nextCalories,
+                                    proteinGrams: nextProtein,
+                                    proteinPercent: proteinPct,
+                                    carbsGrams: nextCarbs,
+                                    carbsPercent: carbsPct,
+                                    fatsGrams: nextFats,
+                                    activityTier: selectedActivity,
+                                  );
+                                });
+                                Navigator.of(sheetContext).pop();
+                                if (SupabaseService.isInitialized &&
+                                    AuthRepository.currentUser != null) {
+                                  UserProfileRepository.updateBiologicalTargets(
+                                    primaryObjective: selectedObjective,
+                                    currentWeightKg: nextCurrent,
+                                    targetWeightKg: nextTarget,
+                                    dailyCalories: nextCalories,
+                                    proteinGrams: nextProtein,
+                                    carbsGrams: nextCarbs,
+                                    fatsGrams: nextFats,
+                                    activityTier: selectedActivity,
+                                  ).catchError((Object err) {
+                                    if (mounted) {
+                                      showProfileToast(
+                                        context,
+                                        AuthRepository.friendlyErrorMessage(
+                                            err),
+                                      );
+                                    }
+                                  });
+                                }
+                                showProfileToast(
+                                  context,
+                                  'Biological targets updated successfully',
                                 );
-                              });
-                              Navigator.of(sheetContext).pop();
-                              showProfileToast(
-                                context,
-                                'Biological targets updated successfully',
-                              );
                             },
                           ),
                         ),

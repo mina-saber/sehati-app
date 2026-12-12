@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_text_field.dart';
 import '../../../core/widgets/sehati_card.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/user_profile_repository.dart';
 import '../data/profile_mock_data.dart';
 import '../widgets/profile_bottom_nav.dart';
 import '../widgets/profile_toast.dart';
@@ -53,6 +56,24 @@ class _Screen23SettingsState extends State<Screen23Settings> {
 
   bool _aiTrainingConsent = true;
   bool _visionLogStorage = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLiveSettingsProfile();
+  }
+
+  Future<void> _loadLiveSettingsProfile() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      return;
+    }
+    final SettingsUserProfile loaded =
+        await UserProfileRepository.fetchSettingsProfile();
+    if (!mounted) return;
+    setState(() {
+      _user = loaded;
+    });
+  }
 
   int get _activeNotificationCount =>
       _notifications.where((NotificationToggleItem item) => item.enabled).length;
@@ -462,6 +483,20 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                             );
                           });
                           Navigator.of(sheetContext).pop();
+                          if (SupabaseService.isInitialized &&
+                              AuthRepository.currentUser != null) {
+                            UserProfileRepository.updateIdentity(
+                              fullName: nameCtrl.text.trim(),
+                              email: emailCtrl.text.trim(),
+                            ).catchError((Object err) {
+                              if (mounted) {
+                                showProfileToast(
+                                  context,
+                                  AuthRepository.friendlyErrorMessage(err),
+                                );
+                              }
+                            });
+                          }
                           showProfileToast(
                             context,
                             'Personal profile updated',

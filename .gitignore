@@ -52,3 +52,12 @@ Dashboard/node_modules/
 Dashboard/dist/
 Dashboard/.vite/
 Dashboard/*.tsbuildinfo
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+Dashboard/.env
+Dashboard/.env.*
+!Dashboard/.env.example
+supabase/.temp/

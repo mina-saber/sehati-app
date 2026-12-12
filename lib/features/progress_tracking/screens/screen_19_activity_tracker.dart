@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_app_bar.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/sehati_card.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/health_progress_repository.dart';
 import '../data/progress_mock_data.dart';
 import '../widgets/burn_summary_card.dart';
 import '../widgets/log_workout_sheet.dart';
@@ -32,12 +35,35 @@ class Screen19ActivityTracker extends StatefulWidget {
 }
 
 class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
-  late final List<WorkoutEntry> _workouts = List<WorkoutEntry>.of(
+  final List<WorkoutEntry> _workouts = List<WorkoutEntry>.of(
     mockTodayWorkouts,
   );
   int _activeMinutes = mockBaseActiveMinutes;
   int _steps = mockBaseSteps;
   String _syncLabel = '12m ago';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLiveWorkouts();
+  }
+
+  Future<void> _loadLiveWorkouts() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      return;
+    }
+    final List<WorkoutEntry> loaded =
+        await HealthProgressRepository.fetchTodayWorkouts();
+    if (!mounted) return;
+    setState(() {
+      _workouts
+        ..clear()
+        ..addAll(loaded);
+      _activeMinutes = loaded.fold<int>(0, (int sum, WorkoutEntry w) => sum + w.minutes);
+      _steps = loaded.fold<int>(0, (int sum, WorkoutEntry w) => sum + w.steps);
+      _syncLabel = 'Live Sync';
+    });
+  }
 
   int get _burned => _workouts.fold<int>(0, (int sum, WorkoutEntry w) => sum + w.kcal);
 
@@ -262,15 +288,35 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
       builder: (_) => LogWorkoutSheet(preset: preset),
     );
     if (entry == null || !mounted) return;
+
+    WorkoutEntry saved = entry;
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      try {
+        saved = await HealthProgressRepository.logWorkout(
+          title: entry.title,
+          presetType: preset?.id ?? 'custom',
+          durationMinutes: entry.minutes,
+          caloriesBurned: entry.kcal,
+          steps: entry.steps,
+          effortLevel: preset?.effort ?? 'Moderate exertion',
+        );
+      } catch (error) {
+        if (!mounted) return;
+        _toast(AuthRepository.friendlyErrorMessage(error));
+        return;
+      }
+    }
+
+    if (!mounted) return;
     setState(() {
-      _workouts.insert(0, entry);
-      _activeMinutes += entry.minutes;
-      _steps += entry.steps;
+      _workouts.insert(0, saved);
+      _activeMinutes += saved.minutes;
+      _steps += saved.steps;
     });
-    _toast('${entry.title} logged • ${entry.kcal} kcal');
+    _toast('${saved.title} logged • ${saved.kcal} kcal');
   }
 
-  void _removeWorkout(WorkoutEntry w) {
+  Future<void> _removeWorkout(WorkoutEntry w) async {
     final int index = _workouts.indexWhere((WorkoutEntry e) => e.id == w.id);
     if (index < 0) return;
     setState(() {
@@ -278,6 +324,10 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
       _activeMinutes = (_activeMinutes - w.minutes).clamp(0, 100000).toInt();
       _steps = (_steps - w.steps).clamp(0, 1000000).toInt();
     });
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      await HealthProgressRepository.deleteWorkout(w.id);
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -288,11 +338,27 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
           action: SnackBarAction(
             label: 'Undo',
             textColor: AppColors.primaryContainer,
-            onPressed: () {
+            onPressed: () async {
+              if (!mounted) return;
+              WorkoutEntry restored = w;
+              if (SupabaseService.isInitialized &&
+                  AuthRepository.currentUser != null) {
+                restored = await HealthProgressRepository.logWorkout(
+                  title: w.title,
+                  presetType: 'custom',
+                  durationMinutes: w.minutes,
+                  caloriesBurned: w.kcal,
+                  steps: w.steps,
+                );
+              }
+              if (!mounted) return;
               setState(() {
-                _workouts.insert(index.clamp(0, _workouts.length).toInt(), w);
-                _activeMinutes += w.minutes;
-                _steps += w.steps;
+                _workouts.insert(
+                  index.clamp(0, _workouts.length).toInt(),
+                  restored,
+                );
+                _activeMinutes += restored.minutes;
+                _steps += restored.steps;
               });
             },
           ),

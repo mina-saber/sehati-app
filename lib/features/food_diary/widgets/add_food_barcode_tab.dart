@@ -6,14 +6,18 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
 import '../data/food_diary_models.dart';
 
-/// Mock Barcode scanner tab view for Screen 12 (UI/UX only, zero camera/network).
-class AddFoodBarcodeTab extends StatelessWidget {
+/// Barcode scanner & product lookup tab view for Screen 12.
+class AddFoodBarcodeTab extends StatefulWidget {
   const AddFoodBarcodeTab({
     required this.scannedProduct,
     required this.flashlightOn,
     required this.onToggleFlashlight,
     required this.onSimulateNextScan,
     required this.onUseScannedProduct,
+    this.onLookupBarcode,
+    this.onRequestMissingProduct,
+    this.isLookingUp = false,
+    this.notFoundBarcode,
     super.key,
   });
 
@@ -22,10 +26,29 @@ class AddFoodBarcodeTab extends StatelessWidget {
   final VoidCallback onToggleFlashlight;
   final VoidCallback onSimulateNextScan;
   final VoidCallback onUseScannedProduct;
+  final ValueChanged<String>? onLookupBarcode;
+  final VoidCallback? onRequestMissingProduct;
+  final bool isLookingUp;
+  final String? notFoundBarcode;
+
+  @override
+  State<AddFoodBarcodeTab> createState() => _AddFoodBarcodeTabState();
+}
+
+class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
+  final TextEditingController _barcodeController = TextEditingController();
+
+  @override
+  void dispose() {
+    _barcodeController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final BarcodeProductItem scannedProduct = widget.scannedProduct;
     final FoodCatalogItem item = scannedProduct.item;
+    final bool flashlightOn = widget.flashlightOn;
 
     return Column(
       children: <Widget>[
@@ -84,7 +107,7 @@ class AddFoodBarcodeTab extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       IconButton(
-                        onPressed: onSimulateNextScan,
+                        onPressed: widget.onSimulateNextScan,
                         tooltip: 'Simulate another barcode',
                         style: IconButton.styleFrom(
                           backgroundColor: AppColors.surface.withValues(
@@ -96,7 +119,7 @@ class AddFoodBarcodeTab extends StatelessWidget {
                       ),
                       const SizedBox(width: AppSpacing.space4),
                       IconButton(
-                        onPressed: onToggleFlashlight,
+                        onPressed: widget.onToggleFlashlight,
                         tooltip: 'Flashlight toggle',
                         style: IconButton.styleFrom(
                           backgroundColor: flashlightOn
@@ -165,6 +188,84 @@ class AddFoodBarcodeTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.space16),
+        if (widget.onLookupBarcode != null) ...<Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: TextField(
+                  controller: _barcodeController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    hintText: 'Enter barcode (e.g. 033383002159)',
+                    prefixIcon: const Icon(Icons.qr_code_rounded, size: 18),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.space12,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: AppRadius.thumbnailBorderRadius,
+                    ),
+                  ),
+                  onSubmitted: (String value) {
+                    if (value.trim().isNotEmpty) {
+                      widget.onLookupBarcode!(value.trim());
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: AppSpacing.space8),
+              SizedBox(
+                height: 46,
+                child: FilledButton(
+                  onPressed: widget.isLookingUp
+                      ? null
+                      : () {
+                          final String code = _barcodeController.text.trim();
+                          if (code.isNotEmpty) {
+                            widget.onLookupBarcode!(code);
+                          }
+                        },
+                  child: widget.isLookingUp
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.onPrimary,
+                          ),
+                        )
+                      : const Text('Lookup'),
+                ),
+              ),
+            ],
+          ),
+          if (widget.notFoundBarcode != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.space8),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.space12),
+              decoration: BoxDecoration(
+                color: AppColors.warningContainer.withValues(alpha: 0.45),
+                borderRadius: AppRadius.thumbnailBorderRadius,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      'Barcode "${widget.notFoundBarcode}" not found in database.',
+                      style: AppTextStyles.bodySmall,
+                    ),
+                  ),
+                  if (widget.onRequestMissingProduct != null)
+                    TextButton(
+                      onPressed: widget.onRequestMissingProduct,
+                      child: const Text('Request Add'),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.space12),
+        ],
         SehatiCard(
           elevation: SehatiElevationLevel.level2,
           padding: AppSpacing.cardPadding,
@@ -276,7 +377,7 @@ class AddFoodBarcodeTab extends StatelessWidget {
                 width: double.infinity,
                 height: 44,
                 child: FilledButton.icon(
-                  onPressed: onUseScannedProduct,
+                  onPressed: widget.onUseScannedProduct,
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.primaryContainer,
                     foregroundColor: AppColors.primaryDark,
@@ -297,6 +398,14 @@ class AddFoodBarcodeTab extends StatelessWidget {
             ],
           ),
         ),
+        if (widget.onRequestMissingProduct != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.space8),
+          TextButton.icon(
+            onPressed: widget.onRequestMissingProduct,
+            icon: const Icon(Icons.add_box_outlined, size: 18),
+            label: const Text("Missing a packaged product? Submit request to SEHATI"),
+          ),
+        ],
       ],
     );
   }

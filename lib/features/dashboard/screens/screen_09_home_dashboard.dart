@@ -3,11 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_text_field.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/daily_sync_notifier.dart';
+import '../../../shared/repositories/daily_tracking_repository.dart';
+import '../../../shared/repositories/health_progress_repository.dart';
 import '../data/dashboard_mock_data.dart';
 import '../widgets/ai_insight_card.dart';
 import '../widgets/caloric_budget_card.dart';
@@ -61,22 +66,42 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
   void initState() {
     super.initState();
     _state = widget.initialState;
+    DailySyncNotifier.instance.addListener(_onDailySync);
+    _loadLiveDashboard();
   }
 
   @override
   void dispose() {
+    DailySyncNotifier.instance.removeListener(_onDailySync);
     _waterFeedbackTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
 
-  void _handleLogWater() {
-    _waterFeedbackTimer?.cancel();
+  void _onDailySync() {
+    _loadLiveDashboard();
+  }
+
+  Future<void> _loadLiveDashboard() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      return;
+    }
+    final HomeDashboardState live =
+        await DailyTrackingRepository.fetchDashboardState();
+    if (!mounted) return;
     setState(() {
-      final double nextWater = _state.waterLoggedLiters + 0.25;
+      _state = live;
+    });
+  }
+
+  Future<void> _handleLogWater() async {
+    _waterFeedbackTimer?.cancel();
+    final double optimisticNext = _state.waterLoggedLiters + 0.25;
+    setState(() {
       _state = _state.copyWith(
-        waterLoggedLiters:
-            nextWater > (_state.waterGoalLiters + 1.0) ? 0.25 : nextWater,
+        waterLoggedLiters: optimisticNext > (_state.waterGoalLiters + 1.5)
+            ? _state.waterLoggedLiters
+            : double.parse(optimisticNext.toStringAsFixed(2)),
       );
       _waterFeedbackActive = true;
     });
@@ -86,6 +111,26 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
         _waterFeedbackActive = false;
       });
     });
+
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      try {
+        final int updatedMl = await DailyTrackingRepository.addWaterMl(250);
+        if (!mounted) return;
+        setState(() {
+          _state = _state.copyWith(
+            waterLoggedLiters:
+                double.parse((updatedMl / 1000.0).toStringAsFixed(2)),
+          );
+        });
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(AuthRepository.friendlyErrorMessage(error))),
+          );
+      }
+    }
   }
 
   void _showPendingIntegrationMessage(String targetName) {
@@ -167,7 +212,7 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                 const SizedBox(height: AppSpacing.space16),
                 CustomButton(
                   text: 'Save Weight Check-in',
-                  onPressed: () {
+                  onPressed: () async {
                     if (!(formKey.currentState?.validate() ?? false)) return;
                     final double enteredWeight =
                         double.parse(controller.text.trim());
@@ -182,6 +227,26 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                       );
                     });
                     Navigator.of(sheetContext).pop();
+                    if (SupabaseService.isInitialized &&
+                        AuthRepository.currentUser != null) {
+                      try {
+                        await HealthProgressRepository.logWeight(
+                          weightKg: enteredWeight,
+                          date: DateTime.now(),
+                          contextTags: const <String>['Quick Check-in'],
+                        );
+                      } catch (error) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(
+                              content:
+                                  Text(AuthRepository.friendlyErrorMessage(error)),
+                            ),
+                          );
+                      }
+                    }
                   },
                 ),
               ],
@@ -380,16 +445,19 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
             ),
             // Scrollable Body
             Expanded(
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.screenMargin,
-                  AppSpacing.space12,
-                  AppSpacing.screenMargin,
-                  widget.showBottomNav
-                      ? AppSpacing.space32
-                      : AppSpacing.space24,
-                ),
+              child: RefreshIndicator(
+                onRefresh: _loadLiveDashboard,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  controller: _scrollController,
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.screenMargin,
+                    AppSpacing.space12,
+                    AppSpacing.screenMargin,
+                    widget.showBottomNav
+                        ? AppSpacing.space32
+                        : AppSpacing.space24,
+                  ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
@@ -486,6 +554,7 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                     ),
                   ],
                 ),
+              ),
               ),
             ),
           ],

@@ -33,6 +33,7 @@ class ProfileOverviewData {
     required this.membershipBadge,
     required this.streakDays,
     required this.avatarAssetPath,
+    this.avatarUrl,
     required this.primaryObjective,
     required this.progressPercent,
     required this.currentWeightKg,
@@ -61,6 +62,7 @@ class ProfileOverviewData {
   final String membershipBadge;
   final int streakDays;
   final String avatarAssetPath;
+  final String? avatarUrl;
   final String primaryObjective;
   final int progressPercent;
   final double currentWeightKg;
@@ -89,6 +91,7 @@ class ProfileOverviewData {
     String? membershipBadge,
     int? streakDays,
     String? avatarAssetPath,
+    String? avatarUrl,
     String? primaryObjective,
     int? progressPercent,
     double? currentWeightKg,
@@ -117,6 +120,7 @@ class ProfileOverviewData {
       membershipBadge: membershipBadge ?? this.membershipBadge,
       streakDays: streakDays ?? this.streakDays,
       avatarAssetPath: avatarAssetPath ?? this.avatarAssetPath,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       primaryObjective: primaryObjective ?? this.primaryObjective,
       progressPercent: progressPercent ?? this.progressPercent,
       currentWeightKg: currentWeightKg ?? this.currentWeightKg,
@@ -202,6 +206,7 @@ class SettingsUserProfile {
     required this.targetWeightLabel,
     required this.securityBadge,
     required this.avatarAssetPath,
+    this.avatarUrl,
   });
 
   final String fullName;
@@ -213,6 +218,7 @@ class SettingsUserProfile {
   final String targetWeightLabel;
   final String securityBadge;
   final String avatarAssetPath;
+  final String? avatarUrl;
 
   SettingsUserProfile copyWith({
     String? fullName,
@@ -220,6 +226,7 @@ class SettingsUserProfile {
     String? personalSummary,
     String? dietarySummary,
     String? targetWeightLabel,
+    String? avatarUrl,
   }) {
     return SettingsUserProfile(
       fullName: fullName ?? this.fullName,
@@ -231,6 +238,7 @@ class SettingsUserProfile {
       targetWeightLabel: targetWeightLabel ?? this.targetWeightLabel,
       securityBadge: securityBadge,
       avatarAssetPath: avatarAssetPath,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
     );
   }
 }

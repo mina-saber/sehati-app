@@ -6,10 +6,20 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:sehati_app/app/app.dart';
 import 'package:sehati_app/app/app_routes.dart';
+import 'package:sehati_app/core/supabase/supabase_service.dart';
 import 'package:sehati_app/core/theme/app_colors.dart';
 import 'package:sehati_app/core/theme/app_theme.dart';
+import 'package:sehati_app/features/dashboard/data/dashboard_mock_data.dart';
 import 'package:sehati_app/features/onboarding/screens/screen_01_splash_screen.dart';
 import 'package:sehati_app/features/onboarding/screens/screen_02_onboarding.dart';
+import 'package:sehati_app/features/profile/data/profile_mock_data.dart';
+import 'package:sehati_app/features/user_setup/data/user_setup_mock_data.dart';
+import 'package:sehati_app/features/user_setup/data/user_setup_models.dart';
+import 'package:sehati_app/shared/repositories/auth_repository.dart';
+import 'package:sehati_app/shared/repositories/daily_sync_notifier.dart';
+import 'package:sehati_app/shared/repositories/daily_tracking_repository.dart';
+import 'package:sehati_app/shared/repositories/health_progress_repository.dart';
+import 'package:sehati_app/shared/repositories/user_profile_repository.dart';
 
 Future<void> _loadBundleFonts() async {
   Future<void> loadFamily(String family, List<String> paths) async {
@@ -110,5 +120,91 @@ void main() {
         );
       }
     }
+  });
+
+  group('Supabase repositories offline safety & plan computation', () {
+    test('SupabaseService & AuthRepository fail safely when uninitialized', () async {
+      expect(SupabaseService.isInitialized, isFalse);
+      expect(SupabaseService.clientOrNull, isNull);
+      expect(await AuthRepository.hasCompletedSetup(), isFalse);
+
+      final ProfileOverviewData fallbackProfile =
+          await UserProfileRepository.fetchProfileOverview();
+      expect(fallbackProfile.fullName, ProfileMockData.initialProfileOverview.fullName);
+    });
+
+    test('buildPlanFromSetup computes dynamic TDEE and calorie targets', () {
+      const UserProfileSetupData profile = UserProfileSetupData(
+        unitSystem: MeasurementUnit.metric,
+        biologicalSex: BiologicalSex.male,
+        age: 30,
+        heightCm: 180,
+        weightKg: 85,
+        activityLevel: ActivityLevel.moderate,
+        estimatedBmr: 1825,
+      );
+      final HealthGoalsSetupData goals = HealthGoalsSetupData(
+        goalFocus: HealthGoalFocus.lose,
+        unitSystem: MeasurementUnit.metric,
+        currentWeightKg: 85,
+        targetWeightKg: 78,
+        dietaryPreferenceId: 'balanced',
+        selectedAllergies: const <String>[],
+        mealCadenceId: '3m1s',
+        paceSummary: UserSetupMockData.computePaceSummary(
+          goal: HealthGoalFocus.lose,
+          currentWeightKg: 85,
+          targetWeightKg: 78,
+          unitSystem: MeasurementUnit.metric,
+        ),
+      );
+
+      final PersonalizedPlanModel plan =
+          UserProfileRepository.buildPlanFromSetup(
+        firstName: 'Mina',
+        profile: profile,
+        goals: goals,
+      );
+
+      expect(plan.userName, 'Mina');
+      expect(plan.maintenanceTdeeKcal, greaterThan(2500));
+      expect(plan.calorieDeficitKcal, 400);
+      expect(
+        plan.dailyCalorieTarget,
+        plan.maintenanceTdeeKcal - plan.calorieDeficitKcal,
+      );
+      expect(plan.proteinGrams, greaterThan(100));
+    });
+
+    test('Daily & Health repositories degrade safely when offline', () async {
+      final dashboard = await DailyTrackingRepository.fetchDashboardState();
+      expect(dashboard.meals, isNotEmpty);
+
+      final diaryDays = await DailyTrackingRepository.fetchFoodDiaryDays();
+      expect(diaryDays.length, greaterThanOrEqualTo(3));
+
+      final weights = await HealthProgressRepository.fetchWeightHistory();
+      expect(weights.entries, isNotEmpty);
+
+      final workouts = await HealthProgressRepository.fetchTodayWorkouts();
+      expect(workouts, isNotEmpty);
+
+      expect(
+        DailyTrackingRepository.greetingForHour(9, 'Mina'),
+        'Good morning, Mina',
+      );
+      expect(
+        DailyTrackingRepository.greetingForHour(14, 'Kero'),
+        'Good afternoon, Kero',
+      );
+      expect(
+        DailyTrackingRepository.greetingForHour(20, 'Mina'),
+        'Good evening, Mina',
+      );
+
+      final int before = DailySyncNotifier.instance.version;
+      DailySyncNotifier.instance.notifyFoodChanged();
+      expect(DailySyncNotifier.instance.version, before + 1);
+    });
   });
 }

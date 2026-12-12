@@ -3,22 +3,25 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../shared/repositories/auth_repository.dart';
 import '../data/onboarding_mock_data.dart';
 import '../widgets/splash_glowing_icon.dart';
 import '../widgets/splash_status_capsules.dart';
 
 /// Screen 01: Branded Splash & AI Core Initialization Screen.
 ///
-/// Uses callbacks ([onGetStarted] and [onSignIn]) for navigation integration
-/// without coupling directly to centralized app routes.
+/// Uses callbacks ([onGetStarted], [onSignIn], and [onAuthenticatedSession])
+/// for navigation integration without coupling directly to centralized routes.
 class Screen01SplashScreen extends StatefulWidget {
   const Screen01SplashScreen({
     super.key,
     this.onGetStarted,
     this.onSignIn,
+    this.onAuthenticatedSession,
   });
 
   /// Triggered when the user taps "Get Started • Enter SEHATI".
@@ -26,6 +29,10 @@ class Screen01SplashScreen extends StatefulWidget {
 
   /// Triggered when the user taps "Sign In".
   final VoidCallback? onSignIn;
+
+  /// Triggered when an existing Supabase session is detected on launch.
+  /// The boolean indicates whether onboarding setup (`user_goals`) is complete.
+  final ValueChanged<bool>? onAuthenticatedSession;
 
   @override
   State<Screen01SplashScreen> createState() => _Screen01SplashScreenState();
@@ -50,6 +57,26 @@ class _Screen01SplashScreenState extends State<Screen01SplashScreen> {
         });
       },
     );
+    _checkExistingSession();
+  }
+
+  Future<void> _checkExistingSession() async {
+    if (!SupabaseService.isInitialized ||
+        AuthRepository.currentSession == null ||
+        widget.onAuthenticatedSession == null) {
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _isLaunching = true;
+        _actionStatusOverride = 'Restoring your SEHATI session...';
+      });
+    }
+
+    final bool setupDone = await AuthRepository.hasCompletedSetup();
+    if (!mounted) return;
+    widget.onAuthenticatedSession!(setupDone);
   }
 
   @override

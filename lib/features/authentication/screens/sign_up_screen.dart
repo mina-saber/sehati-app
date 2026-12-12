@@ -4,10 +4,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/sehati_card.dart';
+import '../../../shared/repositories/auth_repository.dart';
 import '../data/auth_mock_data.dart';
 import '../widgets/password_strength_meter.dart';
 import '../widgets/sign_up_header.dart';
@@ -46,16 +48,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: AuthMockData.demoSignUpName);
-    _emailController = TextEditingController(
-      text: AuthMockData.demoSignUpEmail,
-    );
-    _passwordController = TextEditingController(
-      text: AuthMockData.demoSignUpPassword,
-    );
-    _confirmPasswordController = TextEditingController(
-      text: AuthMockData.demoSignUpPassword,
-    );
+    _nameController = TextEditingController();
+    _emailController = TextEditingController();
+    _passwordController = TextEditingController();
+    _confirmPasswordController = TextEditingController();
     _termsRecognizer = TapGestureRecognizer()
       ..onTap = () => _showLegalInfoDialog(
             title: 'Terms of Service',
@@ -113,7 +109,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     );
   }
 
-  void _handleCreateAccount() {
+  Future<void> _handleCreateAccount() async {
     if (_isSubmitting) return;
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
@@ -141,32 +137,91 @@ class _SignUpScreenState extends State<SignUpScreen> {
       acceptedTerms: _acceptedTerms,
     );
 
+    if (SupabaseService.isInitialized) {
+      try {
+        final AuthActionResult result = await AuthRepository.signUpWithEmail(
+          fullName: draft.fullName,
+          email: draft.email,
+          password: _passwordController.text,
+        );
+        if (!mounted) return;
+        setState(() {
+          _isSubmitting = false;
+        });
+
+        if (result.requiresEmailConfirmation) {
+          await showDialog<void>(
+            context: context,
+            builder: (BuildContext dialogContext) {
+              return AlertDialog(
+                title: const Text('Confirm Your Email'),
+                content: Text(
+                  'Your SEHATI account was created! Please check ${draft.email} and click the confirmation link, then sign in.',
+                  style: AppTextStyles.bodyMedium,
+                ),
+                actions: <Widget>[
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(dialogContext).pop();
+                      _handleSignInTap();
+                    },
+                    child: const Text('Go to Sign In'),
+                  ),
+                ],
+              );
+            },
+          );
+          return;
+        }
+
+        _showSuccessAndProceed(draft, delayMs: 900);
+      } catch (error) {
+        if (!mounted) return;
+        setState(() {
+          _isSubmitting = false;
+        });
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(AuthRepository.friendlyErrorMessage(error)),
+              backgroundColor: AppColors.error,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
+      return;
+    }
+
     _submitTimer?.cancel();
     _submitTimer = Timer(const Duration(milliseconds: 600), () {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
       });
+      _showSuccessAndProceed(draft, delayMs: 1400);
+    });
+  }
 
-      bool isDialogOpen = true;
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (BuildContext dialogContext) {
-          return SignUpSuccessDialog(firstName: draft.firstName);
-        },
-      ).whenComplete(() {
-        isDialogOpen = false;
-      });
+  void _showSuccessAndProceed(SignUpDraftData draft, {required int delayMs}) {
+    bool isDialogOpen = true;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext dialogContext) {
+        return SignUpSuccessDialog(firstName: draft.firstName);
+      },
+    ).whenComplete(() {
+      isDialogOpen = false;
+    });
 
-      _dialogTimer?.cancel();
-      _dialogTimer = Timer(const Duration(milliseconds: 1400), () {
-        if (!mounted) return;
-        if (isDialogOpen) {
-          Navigator.of(context, rootNavigator: true).pop();
-        }
-        widget.onSignUpSuccess?.call(draft);
-      });
+    _dialogTimer?.cancel();
+    _dialogTimer = Timer(Duration(milliseconds: delayMs), () {
+      if (!mounted) return;
+      if (isDialogOpen) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+      widget.onSignUpSuccess?.call(draft);
     });
   }
 

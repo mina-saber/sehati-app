@@ -5,6 +5,7 @@ import '../features/dashboard/screens/screen_09_home_dashboard.dart';
 import '../features/food_diary/screens/food_diary_screen.dart';
 import '../features/profile/screens/screen_22_profile_and_settings.dart';
 import '../features/progress_tracking/screens/screen_18_progress_and_prediction.dart';
+import '../shared/repositories/auth_repository.dart';
 import 'app_routes.dart';
 
 /// Unified 5-tab main application shell using [SehatiBottomNavBar].
@@ -125,10 +126,14 @@ class _SehatiMainShellState extends State<SehatiMainShell> {
                 Navigator.of(context).pushNamed(AppRoutes.notifications),
             onNotificationPreferencesTap: () =>
                 Navigator.of(context).pushNamed(AppRoutes.settings),
-            onSignOut: () => Navigator.of(context).pushNamedAndRemoveUntil(
-              AppRoutes.signIn,
-              (Route<dynamic> route) => false,
-            ),
+            onSignOut: () async {
+              await AuthRepository.signOut();
+              if (!context.mounted) return;
+              Navigator.of(context).pushNamedAndRemoveUntil(
+                AppRoutes.signIn,
+                (Route<dynamic> route) => false,
+              );
+            },
           ),
         ],
       ),

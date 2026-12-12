@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
+import '../../../shared/repositories/auth_repository.dart';
 import '../data/auth_mock_data.dart';
 import '../widgets/forgot_password_widgets.dart';
 
@@ -80,7 +82,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     });
   }
 
-  void _handleSendResetLink() {
+  Future<void> _handleSendResetLink() async {
     if (_isSending) return;
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
@@ -92,6 +94,34 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     });
 
     final String email = _emailController.text.trim();
+    if (SupabaseService.isInitialized) {
+      try {
+        await AuthRepository.sendPasswordReset(email);
+        if (!mounted) return;
+        setState(() {
+          _isSending = false;
+          _showSuccessCard = true;
+        });
+        _startCooldown();
+        widget.onResetLinkSent?.call(email);
+      } catch (error) {
+        if (!mounted) return;
+        setState(() {
+          _isSending = false;
+        });
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(AuthRepository.friendlyErrorMessage(error)),
+              backgroundColor: AppColors.error,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
+      return;
+    }
+
     _sendTimer?.cancel();
     _sendTimer = Timer(const Duration(milliseconds: 550), () {
       if (!mounted) return;

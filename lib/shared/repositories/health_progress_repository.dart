@@ -1,0 +1,556 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/supabase/supabase_service.dart';
+import '../../features/health_tracking/data/health_tracking_mock_data.dart';
+import '../../features/nutrition_planner/data/nutrition_planner_mock_data.dart';
+import '../../features/nutrition_planner/data/nutrition_planner_models.dart';
+import '../../features/progress_tracking/data/progress_mock_data.dart';
+import 'daily_sync_notifier.dart';
+import 'daily_tracking_repository.dart';
+
+/// Weight history snapshot loaded from `user_profiles`, `user_goals`, and `weight_records`.
+class WeightHistorySnapshot {
+  const WeightHistorySnapshot({
+    required this.startingWeightKg,
+    required this.goalWeightKg,
+    required this.currentWeightKg,
+    required this.entries,
+  });
+
+  final double startingWeightKg;
+  final double goalWeightKg;
+  final double currentWeightKg;
+  final List<WeightLogEntry> entries;
+}
+
+/// Live progress trajectory snapshot for Screen 18.
+class ProgressOverviewSnapshot {
+  const ProgressOverviewSnapshot({
+    required this.summary,
+    required this.weightPoints,
+  });
+
+  final WeightSummary summary;
+  final List<double> weightPoints;
+}
+
+/// Repository powering Screen 17 (Weight Tracker), Screen 19 (Activity Tracker),
+/// Screen 14 (Nutrition Details), and Screen 18 (Progress & Prediction).
+abstract final class HealthProgressRepository {
+  /// Loads the user's weight entries and baseline/goal metrics.
+  static Future<WeightHistorySnapshot> fetchWeightHistory() async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      return WeightHistorySnapshot(
+        startingWeightKg: 64.5,
+        goalWeightKg: 58.0,
+        currentWeightKg: 61.2,
+        entries: List<WeightLogEntry>.of(
+          HealthTrackingMockData.initialWeightEntries,
+        ),
+      );
+    }
+
+    try {
+      final Map<String, dynamic>? profileRow = await client
+          .from('user_profiles')
+          .select('baseline_weight_kg, current_weight_kg')
+          .eq('id', user.id)
+          .maybeSingle();
+
+      final Map<String, dynamic>? goalRow = await client
+          .from('user_goals')
+          .select('target_weight_kg')
+          .eq('user_id', user.id)
+          .eq('is_active', true)
+          .order('created_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+
+      final List<dynamic> rows = await client
+          .from('weight_records')
+          .select('id, weight_kg, recorded_date, context_tags, note, is_baseline')
+          .eq('user_id', user.id)
+          .order('recorded_date', ascending: false)
+          .order('created_at', ascending: false)
+          .limit(40);
+
+      final double currentWeight =
+          _asDouble(profileRow?['current_weight_kg']) ?? 65.0;
+      final double startingWeight =
+          _asDouble(profileRow?['baseline_weight_kg']) ?? currentWeight;
+      final double goalWeight =
+          _asDouble(goalRow?['target_weight_kg']) ?? currentWeight;
+
+      final List<Map<String, dynamic>> rawList =
+          rows.whereType<Map<String, dynamic>>().toList();
+      final List<WeightLogEntry> entries = <WeightLogEntry>[];
+
+      for (int i = 0; i < rawList.length; i++) {
+        final Map<String, dynamic> row = rawList[i];
+        final double w = _asDouble(row['weight_kg']) ?? currentWeight;
+        final double? olderWeight = i + 1 < rawList.length
+            ? _asDouble(rawList[i + 1]['weight_kg'])
+            : null;
+        final String? changeLabel;
+        if (olderWeight == null) {
+          changeLabel = null;
+        } else {
+          final double diff = w - olderWeight;
+          changeLabel = diff == 0
+              ? '0.0 kg'
+              : '${diff > 0 ? '+' : ''}${diff.toStringAsFixed(1)} kg';
+        }
+
+        final List<String> tags = (row['context_tags'] as List<dynamic>?)
+                ?.map((dynamic e) => e.toString())
+                .toList() ??
+            const <String>[];
+        final String note = (row['note'] as String?)?.trim() ?? '';
+        final String contextText = <String>[
+          ...tags,
+          if (note.isNotEmpty) note,
+        ].join(', ');
+
+        final DateTime parsedDate =
+            DateTime.tryParse((row['recorded_date'] as String?) ?? '') ??
+                DateTime.now();
+
+        entries.add(
+          WeightLogEntry(
+            id: row['id'].toString(),
+            weight: w,
+            date: parsedDate,
+            context: contextText.isEmpty ? 'Check-in' : contextText,
+            changeLabel: changeLabel,
+            isBaseline: (row['is_baseline'] as bool?) ?? false,
+          ),
+        );
+      }
+
+      return WeightHistorySnapshot(
+        startingWeightKg: startingWeight,
+        goalWeightKg: goalWeight,
+        currentWeightKg:
+            entries.isNotEmpty ? entries.first.weight : currentWeight,
+        entries: entries,
+      );
+    } catch (error) {
+      debugPrint('Failed to load weight history: $error');
+      return WeightHistorySnapshot(
+        startingWeightKg: 64.5,
+        goalWeightKg: 58.0,
+        currentWeightKg: 61.2,
+        entries: List<WeightLogEntry>.of(
+          HealthTrackingMockData.initialWeightEntries,
+        ),
+      );
+    }
+  }
+
+  /// Inserts a new weigh-in into `public.weight_records` and updates
+  /// `user_profiles.current_weight_kg`.
+  static Future<WeightLogEntry> logWeight({
+    required double weightKg,
+    required DateTime date,
+    List<String> contextTags = const <String>[],
+    String? note,
+    String? changeLabel,
+  }) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    final double roundedWeight = double.parse(weightKg.toStringAsFixed(1));
+    final String cleanNote = note?.trim() ?? '';
+    final String contextText = <String>[
+      ...contextTags,
+      if (cleanNote.isNotEmpty) cleanNote,
+    ].join(', ');
+
+    if (client == null || user == null) {
+      return WeightLogEntry(
+        id: '${date.millisecondsSinceEpoch}',
+        weight: roundedWeight,
+        date: date,
+        context: contextText.isEmpty ? 'No context added' : contextText,
+        changeLabel: changeLabel,
+      );
+    }
+
+    final Map<String, dynamic> inserted = await client
+        .from('weight_records')
+        .insert(<String, dynamic>{
+          'user_id': user.id,
+          'weight_kg': roundedWeight,
+          'recorded_date': DailyTrackingRepository.isoDate(date),
+          'context_tags': contextTags,
+          if (cleanNote.isNotEmpty) 'note': cleanNote,
+          'is_baseline': false,
+        })
+        .select('id')
+        .single();
+
+    await client
+        .from('user_profiles')
+        .update(<String, dynamic>{'current_weight_kg': roundedWeight})
+        .eq('id', user.id);
+
+    DailySyncNotifier.instance.notifyWeightChanged();
+
+    return WeightLogEntry(
+      id: inserted['id'].toString(),
+      weight: roundedWeight,
+      date: date,
+      context: contextText.isEmpty ? 'Check-in' : contextText,
+      changeLabel: changeLabel,
+    );
+  }
+
+  /// Deletes a non-baseline weight record from `public.weight_records`.
+  static Future<void> deleteWeightEntry(String entryId) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final int? dbId = int.tryParse(entryId);
+    if (client == null || dbId == null) return;
+
+    await client.from('weight_records').delete().eq('id', dbId);
+    DailySyncNotifier.instance.notifyWeightChanged();
+  }
+
+  /// Loads today's workouts from `public.physical_activity_logs`.
+  static Future<List<WorkoutEntry>> fetchTodayWorkouts() async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      return List<WorkoutEntry>.of(mockTodayWorkouts);
+    }
+
+    try {
+      final String todayIso = DailyTrackingRepository.isoDate(DateTime.now());
+      final List<dynamic> rows = await client
+          .from('physical_activity_logs')
+          .select()
+          .eq('user_id', user.id)
+          .eq('activity_date', todayIso)
+          .order('logged_at', ascending: false);
+
+      return rows
+          .whereType<Map<String, dynamic>>()
+          .map(_mapWorkoutEntry)
+          .toList(growable: true);
+    } catch (error) {
+      debugPrint('Failed to load workouts: $error');
+      return List<WorkoutEntry>.of(mockTodayWorkouts);
+    }
+  }
+
+  /// Inserts a workout into `public.physical_activity_logs` and updates
+  /// `daily_nutrition_summaries` (`burned_calories`, `active_minutes`, `steps`).
+  static Future<WorkoutEntry> logWorkout({
+    required String title,
+    required String presetType,
+    required int durationMinutes,
+    required int caloriesBurned,
+    int steps = 0,
+    String effortLevel = 'Moderate exertion',
+  }) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    final DateTime now = DateTime.now();
+    final String timeStr = _formatTime(now);
+    final String detail =
+        '$durationMinutes mins • ${steps > 0 ? "$steps steps • " : "$effortLevel • "}$timeStr';
+
+    if (client == null || user == null) {
+      return WorkoutEntry(
+        id: '${now.microsecondsSinceEpoch}',
+        title: title,
+        detail: detail,
+        kcal: caloriesBurned,
+        minutes: durationMinutes,
+        steps: steps,
+        icon: _iconForPreset(presetType),
+      );
+    }
+
+    final String todayIso = DailyTrackingRepository.isoDate(now);
+    final Map<String, dynamic> inserted = await client
+        .from('physical_activity_logs')
+        .insert(<String, dynamic>{
+          'user_id': user.id,
+          'activity_date': todayIso,
+          'title': title.trim(),
+          'preset_type': presetType,
+          'duration_minutes': durationMinutes,
+          'calories_burned': caloriesBurned,
+          'steps': steps,
+          'effort_level': effortLevel,
+        })
+        .select('id')
+        .single();
+
+    await _recomputeTodayActivitySummary(client, user.id, todayIso);
+    DailySyncNotifier.instance.notifyActivityChanged();
+
+    return WorkoutEntry(
+      id: inserted['id'].toString(),
+      title: title.trim(),
+      detail: detail,
+      kcal: caloriesBurned,
+      minutes: durationMinutes,
+      steps: steps,
+      icon: _iconForPreset(presetType),
+    );
+  }
+
+  /// Deletes a workout log from `public.physical_activity_logs` and updates today's summary.
+  static Future<void> deleteWorkout(String id) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    final int? dbId = int.tryParse(id);
+    if (client == null || user == null || dbId == null) return;
+
+    await client.from('physical_activity_logs').delete().eq('id', dbId);
+    final String todayIso = DailyTrackingRepository.isoDate(DateTime.now());
+    await _recomputeTodayActivitySummary(client, user.id, todayIso);
+    DailySyncNotifier.instance.notifyActivityChanged();
+  }
+
+  /// Loads today's live Nutrition Details summary for Screen 14.
+  static Future<List<NutritionDaySummary>> fetchNutritionSummaries() async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      return List<NutritionDaySummary>.of(NutritionPlannerMockData.daySummaries);
+    }
+
+    try {
+      final days = await DailyTrackingRepository.fetchFoodDiaryDays();
+      final List<NutritionDaySummary> summaries = <NutritionDaySummary>[];
+      for (int i = 0; i < days.length; i++) {
+        final d = days[i];
+        final int proteinG = d.consumedProtein.round();
+        final int carbsG = d.consumedCarbs.round();
+        final int fatG = d.consumedFat.round();
+        final int remainingCals = (d.calorieBudget - d.consumedCalories).clamp(0, d.calorieBudget);
+        final String pace = d.consumedCalories == 0
+            ? 'Ready to Log'
+            : (d.consumedCalories <= d.calorieBudget ? 'On Pace' : 'Over Target');
+
+        summaries.add(
+          NutritionDaySummary(
+            id: d.id,
+            dateLabel: '${d.dayLabel}, ${d.dateBadge} • ${d.weekdayLabel}',
+            shortPickerLabel: '${d.dayLabel} (${d.dateBadge})',
+            consumedCalories: d.consumedCalories,
+            targetCalories: d.calorieBudget,
+            paceStatus: pace,
+            macros: <MacroDetail>[
+              MacroDetail(
+                id: 'protein',
+                name: 'Protein',
+                currentGrams: proteinG,
+                targetGrams: d.proteinGoal,
+                helperText: 'Supports lean muscle preservation',
+                topSources: d.entries
+                    .take(3)
+                    .map((e) => '${e.name} (${e.proteinGrams.round()}g)')
+                    .toList(),
+              ),
+              MacroDetail(
+                id: 'carbs',
+                name: 'Carbohydrates',
+                currentGrams: carbsG,
+                targetGrams: d.carbsGoal,
+                helperText: 'Primary daily training & brain fuel',
+                topSources: d.entries
+                    .take(3)
+                    .map((e) => '${e.name} (${e.carbsGrams.round()}g)')
+                    .toList(),
+              ),
+              MacroDetail(
+                id: 'fats',
+                name: 'Healthy Fats',
+                currentGrams: fatG,
+                targetGrams: d.fatGoal,
+                helperText: 'Hormone & micronutrient absorption',
+                topSources: d.entries
+                    .take(3)
+                    .map((e) => '${e.name} (${e.fatGrams.round()}g)')
+                    .toList(),
+              ),
+            ],
+            bioInsightTitle: 'Daily Energy Balance',
+            bioInsightBadge: 'Live Sync',
+            bioInsightMessage: d.consumedCalories == 0
+                ? 'Start logging meals to receive real-time macro guidance tailored to your ${d.calorieBudget} kcal target.'
+                : 'You have $remainingCals kcal remaining today. Focus remaining meals on lean protein (${(d.proteinGoal - proteinG).clamp(0, d.proteinGoal)}g left).',
+            micronutrients: NutritionPlannerMockData.daySummaries.first.micronutrients,
+            waterLiters: d.hydrationMl / 1000.0,
+            waterTargetLiters: d.hydrationGoalMl / 1000.0,
+            recommendedDinner:
+                NutritionPlannerMockData.daySummaries.first.recommendedDinner,
+          ),
+        );
+      }
+      return summaries;
+    } catch (error) {
+      debugPrint('Failed to load nutrition details: $error');
+      return List<NutritionDaySummary>.of(NutritionPlannerMockData.daySummaries);
+    }
+  }
+
+  /// Loads weight summary & adherence for Screen 18 (Progress & Prediction).
+  static Future<ProgressOverviewSnapshot> fetchProgressOverview() async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      return ProgressOverviewSnapshot(
+        summary: mockWeightSummary,
+        weightPoints: const <double>[64.5, 62.1, 61.4, 61.2],
+      );
+    }
+
+    try {
+      final WeightHistorySnapshot weightData = await fetchWeightHistory();
+      final Map<String, dynamic>? goalRow = await client
+          .from('user_goals')
+          .select('calorie_deficit_kcal')
+          .eq('user_id', user.id)
+          .eq('is_active', true)
+          .order('created_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+
+      final int deficit = (_asInt(goalRow?['calorie_deficit_kcal']) ?? 400).abs();
+      final List<double> chronological = weightData.entries.reversed
+          .map((WeightLogEntry e) => e.weight)
+          .toList(growable: false);
+
+      return ProgressOverviewSnapshot(
+        summary: WeightSummary(
+          current: weightData.currentWeightKg,
+          target: weightData.goalWeightKg,
+          defaultDeficit: deficit < 150 ? 400 : deficit,
+          adherencePercent: weightData.entries.isNotEmpty ? 92 : 100,
+          baseDate: DateTime.now(),
+        ),
+        weightPoints: chronological.isNotEmpty
+            ? chronological
+            : <double>[weightData.currentWeightKg],
+      );
+    } catch (error) {
+      debugPrint('Failed to load progress summary: $error');
+      return ProgressOverviewSnapshot(
+        summary: mockWeightSummary,
+        weightPoints: const <double>[64.5, 62.1, 61.4, 61.2],
+      );
+    }
+  }
+
+  static Future<void> _recomputeTodayActivitySummary(
+    SupabaseClient client,
+    String userId,
+    String dateIso,
+  ) async {
+    final List<dynamic> rows = await client
+        .from('physical_activity_logs')
+        .select('calories_burned, duration_minutes, steps')
+        .eq('user_id', userId)
+        .eq('activity_date', dateIso);
+
+    int totalBurned = 0;
+    int totalMins = 0;
+    int totalSteps = 0;
+    for (final dynamic item in rows) {
+      if (item is Map<String, dynamic>) {
+        totalBurned += _asInt(item['calories_burned']) ?? 0;
+        totalMins += _asInt(item['duration_minutes']) ?? 0;
+        totalSteps += _asInt(item['steps']) ?? 0;
+      }
+    }
+
+    final Map<String, dynamic>? existing = await client
+        .from('daily_nutrition_summaries')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('summary_date', dateIso)
+        .maybeSingle();
+
+    if (existing != null) {
+      await client.from('daily_nutrition_summaries').update(<String, dynamic>{
+        'burned_calories': totalBurned,
+        'active_minutes': totalMins,
+        'steps': totalSteps,
+      }).eq('id', existing['id']);
+    } else {
+      await client.from('daily_nutrition_summaries').insert(<String, dynamic>{
+        'user_id': userId,
+        'summary_date': dateIso,
+        'burned_calories': totalBurned,
+        'active_minutes': totalMins,
+        'steps': totalSteps,
+      });
+    }
+  }
+
+  static WorkoutEntry _mapWorkoutEntry(Map<String, dynamic> row) {
+    final String preset = (row['preset_type'] as String?) ?? 'custom';
+    final int mins = _asInt(row['duration_minutes']) ?? 20;
+    final int kcal = _asInt(row['calories_burned']) ?? 0;
+    final int steps = _asInt(row['steps']) ?? 0;
+    final String effort =
+        (row['effort_level'] as String?) ?? 'Moderate exertion';
+    final DateTime? loggedAt =
+        DateTime.tryParse((row['logged_at'] as String?) ?? '')?.toLocal();
+    final String timeStr = loggedAt != null ? _formatTime(loggedAt) : 'Today';
+    final String detail =
+        '$mins mins • ${steps > 0 ? "$steps steps • " : "$effort • "}$timeStr';
+
+    return WorkoutEntry(
+      id: row['id'].toString(),
+      title: (row['title'] as String?) ?? 'Workout',
+      detail: detail,
+      kcal: kcal,
+      minutes: mins,
+      steps: steps,
+      icon: _iconForPreset(preset),
+    );
+  }
+
+  static IconData _iconForPreset(String preset) {
+    switch (preset) {
+      case 'walk':
+        return Icons.directions_walk;
+      case 'run':
+        return Icons.directions_run;
+      case 'cycle':
+        return Icons.directions_bike;
+      case 'yoga':
+        return Icons.self_improvement;
+      case 'gym':
+      default:
+        return Icons.fitness_center;
+    }
+  }
+
+  static int? _asInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.round();
+    if (value is String) return int.tryParse(value);
+    return null;
+  }
+
+  static double? _asDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
+  }
+
+  static String _formatTime(DateTime dt) {
+    final int h = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final String m = dt.minute.toString().padLeft(2, '0');
+    final String suffix = dt.hour >= 12 ? 'PM' : 'AM';
+    return '$h:$m $suffix';
+  }
+}

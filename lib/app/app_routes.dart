@@ -22,7 +22,20 @@ import '../features/progress_tracking/screens/screen_19_activity_tracker.dart';
 import '../features/user_setup/data/user_setup_models.dart';
 import '../features/user_setup/screens/screen_06_personal_profile_setup.dart';
 import '../features/user_setup/screens/screen_07_health_and_goals_setup.dart';
+import '../shared/repositories/auth_repository.dart';
 import 'app_shell.dart';
+
+/// Route arguments passed from Screen 07 (`HealthAndGoalsSetupScreen`)
+/// to Screen 08 (`Screen08AiPersonalizedPlan`).
+class SetupPlanFlowArgs {
+  const SetupPlanFlowArgs({
+    this.profile,
+    required this.goals,
+  });
+
+  final UserProfileSetupData? profile;
+  final HealthGoalsSetupData goals;
+}
 
 /// Centralized route definitions and user-flow wiring for all 23 SEHATI screens.
 abstract final class AppRoutes {
@@ -105,6 +118,11 @@ abstract final class AppRoutes {
           builder: (BuildContext context) => Screen01SplashScreen(
             onGetStarted: () => Navigator.of(context).pushNamed(onboarding),
             onSignIn: () => Navigator.of(context).pushNamed(signIn),
+            onAuthenticatedSession: (bool hasSetup) =>
+                Navigator.of(context).pushNamedAndRemoveUntil(
+              hasSetup ? homeDashboard : personalProfileSetup,
+              (Route<dynamic> route) => false,
+            ),
           ),
         );
 
@@ -122,6 +140,11 @@ abstract final class AppRoutes {
         return MaterialPageRoute<void>(
           settings: routeSettings,
           builder: (BuildContext context) => SignInScreen(
+            onAuthenticated: (bool hasSetup) =>
+                Navigator.of(context).pushNamedAndRemoveUntil(
+              hasSetup ? homeDashboard : personalProfileSetup,
+              (Route<dynamic> route) => false,
+            ),
             onSignInSuccess: (_) =>
                 Navigator.of(context).pushNamedAndRemoveUntil(
               homeDashboard,
@@ -143,7 +166,10 @@ abstract final class AppRoutes {
           settings: routeSettings,
           builder: (BuildContext context) => SignUpScreen(
             onSignUpSuccess: (_) =>
-                Navigator.of(context).pushNamed(personalProfileSetup),
+                Navigator.of(context).pushNamedAndRemoveUntil(
+              personalProfileSetup,
+              (Route<dynamic> route) => false,
+            ),
             onSignInTap: () {
               if (Navigator.of(context).canPop()) {
                 Navigator.of(context).pop();
@@ -197,15 +223,27 @@ abstract final class AppRoutes {
           builder: (BuildContext context) => HealthAndGoalsSetupScreen(
             profileData: profileData,
             onBack: () => Navigator.of(context).maybePop(),
-            onGeneratePlan: (_) =>
-                Navigator.of(context).pushNamed(aiPersonalizedPlan),
+            onGeneratePlan: (HealthGoalsSetupData goals) =>
+                Navigator.of(context).pushNamed(
+              aiPersonalizedPlan,
+              arguments: SetupPlanFlowArgs(
+                profile: profileData,
+                goals: goals,
+              ),
+            ),
           ),
         );
 
       case aiPersonalizedPlan:
+        final SetupPlanFlowArgs? flowArgs =
+            routeSettings.arguments is SetupPlanFlowArgs
+                ? routeSettings.arguments as SetupPlanFlowArgs
+                : null;
         return MaterialPageRoute<void>(
           settings: routeSettings,
           builder: (BuildContext context) => Screen08AiPersonalizedPlan(
+            profileSetup: flowArgs?.profile,
+            goalsSetup: flowArgs?.goals,
             onBack: () => Navigator.of(context).maybePop(),
             onEditProfile: () => Navigator.of(context).maybePop(),
             onAcceptPlan: (_) => Navigator.of(context).pushNamedAndRemoveUntil(
@@ -398,15 +436,22 @@ abstract final class AppRoutes {
             onAnalyticsTap: () => _navigateToShellTab(context, 3),
             onNotificationsTap: () =>
                 Navigator.of(context).pushNamed(notifications),
-            onSignOut: () => Navigator.of(context).pushNamedAndRemoveUntil(
-              signIn,
-              (Route<dynamic> route) => false,
-            ),
-            onAccountDeleted: () =>
-                Navigator.of(context).pushNamedAndRemoveUntil(
-              splash,
-              (Route<dynamic> route) => false,
-            ),
+            onSignOut: () async {
+              await AuthRepository.signOut();
+              if (!context.mounted) return;
+              Navigator.of(context).pushNamedAndRemoveUntil(
+                signIn,
+                (Route<dynamic> route) => false,
+              );
+            },
+            onAccountDeleted: () async {
+              await AuthRepository.signOut();
+              if (!context.mounted) return;
+              Navigator.of(context).pushNamedAndRemoveUntil(
+                splash,
+                (Route<dynamic> route) => false,
+              );
+            },
           ),
         );
 
@@ -416,6 +461,11 @@ abstract final class AppRoutes {
           builder: (BuildContext context) => Screen01SplashScreen(
             onGetStarted: () => Navigator.of(context).pushNamed(onboarding),
             onSignIn: () => Navigator.of(context).pushNamed(signIn),
+            onAuthenticatedSession: (bool hasSetup) =>
+                Navigator.of(context).pushNamedAndRemoveUntil(
+              hasSetup ? homeDashboard : personalProfileSetup,
+              (Route<dynamic> route) => false,
+            ),
           ),
         );
     }

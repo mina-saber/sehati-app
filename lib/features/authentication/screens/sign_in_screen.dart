@@ -1,27 +1,37 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
+import '../../../shared/repositories/auth_repository.dart';
 import '../data/auth_mock_data.dart';
 import '../widgets/sign_in_header_widgets.dart';
 import '../widgets/social_sign_in_section.dart';
 
-/// Screen 03: Sign In screen with quick demo autofill, validation, and social auth.
+/// Screen 03: Sign In screen with Supabase Auth, Google Sign-In, and validation.
 class SignInScreen extends StatefulWidget {
   const SignInScreen({
     super.key,
     this.onSignInSuccess,
+    this.onAuthenticated,
     this.onForgotPasswordTap,
     this.onCreateAccountTap,
     this.onSocialSignIn,
   });
 
   final ValueChanged<AuthDemoUser>? onSignInSuccess;
+
+  /// Triggered after real Supabase authentication completes.
+  /// The boolean indicates whether user setup (`user_goals`) is already saved.
+  final ValueChanged<bool>? onAuthenticated;
+
   final VoidCallback? onForgotPasswordTap;
   final VoidCallback? onCreateAccountTap;
   final ValueChanged<String>? onSocialSignIn;
@@ -37,24 +47,38 @@ class _SignInScreenState extends State<SignInScreen> {
 
   bool _obscurePassword = true;
   bool _rememberMe = true;
-  bool _isEmailValid = true;
+  bool _isEmailValid = false;
   bool _isSubmitting = false;
   bool _showSuccessAlert = false;
+  bool _awaitingExternalOAuth = false;
+  String _welcomeName = AuthMockData.demoUser.firstName;
   Timer? _submitTimer;
   Timer? _routeTimer;
+  StreamSubscription<AuthState>? _authSub;
 
   @override
   void initState() {
     super.initState();
-    _emailController = TextEditingController(text: AuthMockData.demoUser.email);
-    _passwordController = TextEditingController(
-      text: AuthMockData.demoUser.password,
-    );
-    _isEmailValid = AuthMockData.isValidEmail(_emailController.text);
+    _emailController = TextEditingController();
+    _passwordController = TextEditingController();
+    _isEmailValid = false;
+    _authSub = AuthRepository.onAuthStateChange.listen((AuthState state) async {
+      if (!_awaitingExternalOAuth ||
+          state.event != AuthChangeEvent.signedIn ||
+          !mounted) {
+        return;
+      }
+      _awaitingExternalOAuth = false;
+      final bool hasSetup =
+          await AuthRepository.hasCompletedSetup(state.session?.user.id);
+      if (!mounted) return;
+      _completeRealLogin(user: state.session?.user, hasCompletedSetup: hasSetup);
+    });
   }
 
   @override
   void dispose() {
+    _authSub?.cancel();
     _submitTimer?.cancel();
     _routeTimer?.cancel();
     _emailController.dispose();
@@ -89,7 +113,7 @@ class _SignInScreenState extends State<SignInScreen> {
     });
   }
 
-  void _handleSignIn() {
+  Future<void> _handleSignIn() async {
     if (_isSubmitting) return;
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
@@ -101,12 +125,34 @@ class _SignInScreenState extends State<SignInScreen> {
       _showSuccessAlert = false;
     });
 
+    if (SupabaseService.isInitialized) {
+      try {
+        final AuthActionResult result = await AuthRepository.signInWithEmail(
+          email: _emailController.text,
+          password: _passwordController.text,
+        );
+        if (!mounted) return;
+        _completeRealLogin(
+          user: result.user,
+          hasCompletedSetup: result.hasCompletedSetup,
+        );
+      } catch (error) {
+        if (!mounted) return;
+        setState(() {
+          _isSubmitting = false;
+        });
+        _showErrorSnackBar(AuthRepository.friendlyErrorMessage(error));
+      }
+      return;
+    }
+
     _submitTimer?.cancel();
     _submitTimer = Timer(const Duration(milliseconds: 900), () {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
         _showSuccessAlert = true;
+        _welcomeName = AuthMockData.demoUser.firstName;
       });
 
       _routeTimer?.cancel();
@@ -117,7 +163,82 @@ class _SignInScreenState extends State<SignInScreen> {
     });
   }
 
-  void _handleSocialAuth(String provider) {
+  void _completeRealLogin({
+    required User? user,
+    required bool hasCompletedSetup,
+  }) {
+    final String? metaName =
+        ((user?.userMetadata?['full_name'] ?? user?.userMetadata?['name'])
+                as String?)
+            ?.trim();
+    final String fallbackName =
+        (user?.email ?? '').split('@').first.trim();
+    final String displayFirst = (metaName != null && metaName.isNotEmpty)
+        ? metaName.split(RegExp(r'\s+')).first
+        : (fallbackName.isNotEmpty ? fallbackName : 'Member');
+
+    setState(() {
+      _isSubmitting = false;
+      _showSuccessAlert = true;
+      _welcomeName = displayFirst;
+    });
+
+    _routeTimer?.cancel();
+    _routeTimer = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted) return;
+      if (widget.onAuthenticated != null) {
+        widget.onAuthenticated!(hasCompletedSetup);
+      } else {
+        widget.onSignInSuccess?.call(AuthMockData.demoUser);
+      }
+    });
+  }
+
+  Future<void> _handleSocialAuth(String provider) async {
+    if (_isSubmitting) return;
+
+    if (provider == 'Apple' &&
+        (kIsWeb ||
+            (defaultTargetPlatform != TargetPlatform.iOS &&
+                defaultTargetPlatform != TargetPlatform.macOS))) {
+      _showErrorSnackBar(
+        'Apple Sign-In is available on iOS devices. Please use Google or Email.',
+        isError: false,
+      );
+      return;
+    }
+
+    if (SupabaseService.isInitialized && provider == 'Google') {
+      setState(() {
+        _isSubmitting = true;
+        _showSuccessAlert = false;
+      });
+      try {
+        final AuthActionResult? result = await AuthRepository.signInWithGoogle();
+        if (!mounted) return;
+        if (result == null) {
+          setState(() => _isSubmitting = false);
+          return;
+        }
+        if (result.pendingExternalOAuth) {
+          setState(() {
+            _isSubmitting = false;
+            _awaitingExternalOAuth = true;
+          });
+          return;
+        }
+        _completeRealLogin(
+          user: result.user,
+          hasCompletedSetup: result.hasCompletedSetup,
+        );
+      } catch (error) {
+        if (!mounted) return;
+        setState(() => _isSubmitting = false);
+        _showErrorSnackBar(AuthRepository.friendlyErrorMessage(error));
+      }
+      return;
+    }
+
     if (widget.onSocialSignIn != null) {
       widget.onSocialSignIn!(provider);
       return;
@@ -127,6 +248,18 @@ class _SignInScreenState extends State<SignInScreen> {
         content: Text('Continuing with $provider (Demo UI mode)...'),
       ),
     );
+  }
+
+  void _showErrorSnackBar(String message, {bool isError = true}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: isError ? AppColors.error : AppColors.textPrimary,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   void _handleForgotPassword() {
@@ -474,7 +607,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             const SizedBox(width: 6.0),
                             Flexible(
                               child: Text(
-                                'Welcome, ${AuthMockData.demoUser.firstName}! Routing to your Dashboard...',
+                                'Welcome, $_welcomeName! Routing to your Dashboard...',
                                 textAlign: TextAlign.center,
                                 style: AppTextStyles.labelChip.copyWith(
                                   color: AppColors.primaryDark,

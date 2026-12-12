@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/sehati_card.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/daily_sync_notifier.dart';
+import '../../../shared/repositories/health_progress_repository.dart';
 import '../data/progress_mock_data.dart';
 import '../widgets/pt_app_header.dart';
 import '../widgets/pt_bottom_nav.dart';
@@ -53,17 +57,49 @@ class _Screen18ProgressAndPredictionState
 
   int _rangeIndex = 1; // 3M
   int _deficit = mockWeightSummary.defaultDeficit;
+  WeightSummary _summary = mockWeightSummary;
+  List<double> _weightPoints = const <double>[];
 
-  double get _velocity => _deficit * 0.0012;
+  @override
+  void initState() {
+    super.initState();
+    DailySyncNotifier.instance.addListener(_onDailySync);
+    _loadLiveProgress();
+  }
+
+  @override
+  void dispose() {
+    DailySyncNotifier.instance.removeListener(_onDailySync);
+    super.dispose();
+  }
+
+  void _onDailySync() {
+    _loadLiveProgress();
+  }
+
+  Future<void> _loadLiveProgress() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      return;
+    }
+    final ProgressOverviewSnapshot snapshot =
+        await HealthProgressRepository.fetchProgressOverview();
+    if (!mounted) return;
+    setState(() {
+      _summary = snapshot.summary;
+      _deficit = snapshot.summary.defaultDeficit;
+      _weightPoints = snapshot.weightPoints;
+    });
+  }
+
+  double get _velocity => (_deficit <= 0 ? 350 : _deficit) * 0.0012;
 
   int get _weeks {
-    final double remaining =
-        mockWeightSummary.current - mockWeightSummary.target;
-    return (remaining / _velocity).ceil();
+    final double remaining = (_summary.current - _summary.target).abs();
+    return (remaining / _velocity).ceil().clamp(0, 260);
   }
 
   DateTime get _goalDate =>
-      mockWeightSummary.baseDate.add(Duration(days: _weeks * 7));
+      _summary.baseDate.add(Duration(days: _weeks * 7));
 
   String get _shortDate => '${_months[_goalDate.month - 1]} ${_goalDate.day}';
   String get _longDate => '$_shortDate, ${_goalDate.year}';
@@ -74,10 +110,39 @@ class _Screen18ProgressAndPredictionState
     return 'Optimal';
   }
 
+  WeightRangeData _resolvedRange() {
+    final WeightRangeData base = mockWeightRanges[_rangeIndex];
+    if (_weightPoints.length < 2) return base;
+
+    final List<double> allVals = <double>[..._weightPoints, _summary.target];
+    final double minVal = allVals.reduce((double a, double b) => a < b ? a : b);
+    final double maxVal = allVals.reduce((double a, double b) => a > b ? a : b);
+    final double span = (maxVal - minVal).abs() < 0.5 ? 2.0 : (maxVal - minVal);
+
+    final List<Offset> normalized = List<Offset>.generate(_weightPoints.length, (
+      int i,
+    ) {
+      final double x = 0.06 + (0.54 * i / (_weightPoints.length - 1));
+      final double y = (0.15 + 0.65 * ((maxVal - _weightPoints[i]) / span))
+          .clamp(0.08, 0.88);
+      return Offset(x, y);
+    });
+
+    final double targetY =
+        (0.15 + 0.65 * ((maxVal - _summary.target) / span)).clamp(0.1, 0.92);
+    return WeightRangeData(
+      label: base.label,
+      pastLabel: '${_weightPoints.length} logs',
+      actual: normalized,
+      forecastEnd: Offset(0.97, targetY),
+      forecastBend: base.forecastBend,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final WeightSummary summary = mockWeightSummary;
-    final WeightRangeData range = mockWeightRanges[_rangeIndex];
+    final WeightSummary summary = _summary;
+    final WeightRangeData range = _resolvedRange();
 
     final List<_QuickToolItem> quickTools = <_QuickToolItem>[
       _QuickToolItem(

@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/daily_sync_notifier.dart';
+import '../../../shared/repositories/daily_tracking_repository.dart';
+import '../../../shared/repositories/health_progress_repository.dart';
 import '../data/nutrition_planner_mock_data.dart';
 import '../data/nutrition_planner_models.dart';
 import '../widgets/bio_insight_banner.dart';
@@ -40,8 +45,9 @@ class Screen14NutritionDetails extends StatefulWidget {
 
 class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
   late List<NutritionDaySummary> _summaries;
-  int _selectedDayIndex = 2; // Today, Oct 24 • Wednesday
+  int _selectedDayIndex = 2; // Default to Today in mock mode
   bool _isWeeklyMode = false;
+  bool _hasLoadedLive = false;
 
   @override
   void initState() {
@@ -49,6 +55,36 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
     _summaries = List<NutritionDaySummary>.of(
       NutritionPlannerMockData.daySummaries,
     );
+    DailySyncNotifier.instance.addListener(_onDailySync);
+    _loadLiveSummaries();
+  }
+
+  @override
+  void dispose() {
+    DailySyncNotifier.instance.removeListener(_onDailySync);
+    super.dispose();
+  }
+
+  void _onDailySync() {
+    _loadLiveSummaries();
+  }
+
+  Future<void> _loadLiveSummaries() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      return;
+    }
+    final List<NutritionDaySummary> live =
+        await HealthProgressRepository.fetchNutritionSummaries();
+    if (!mounted || live.isEmpty) return;
+    setState(() {
+      _summaries = live;
+      if (!_hasLoadedLive) {
+        _hasLoadedLive = true;
+        _selectedDayIndex = live.length >= 3 ? 1 : 0;
+      } else if (_selectedDayIndex >= _summaries.length) {
+        _selectedDayIndex = _summaries.length - 1;
+      }
+    });
   }
 
   NutritionDaySummary get _currentSummary => _summaries[_selectedDayIndex];
@@ -59,7 +95,7 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _logWater() {
+  Future<void> _logWater() async {
     final NutritionDaySummary current = _currentSummary;
     final double maxWater = current.waterTargetLiters + 0.5;
     if (current.waterLiters >= maxWater) {
@@ -74,6 +110,12 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
       _summaries[_selectedDayIndex] = current.copyWith(waterLiters: clamped);
     });
 
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      final DateTime? targetDate = DateTime.tryParse(current.id);
+      await DailyTrackingRepository.addWaterMl(250, date: targetDate);
+    }
+
+    if (!mounted) return;
     final int pct = ((clamped / current.waterTargetLiters) * 100).round();
     _showSnackBar(
       pct >= 100

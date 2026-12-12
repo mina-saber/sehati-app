@@ -116,6 +116,8 @@ class FoodCatalogItem {
     this.isShowcaseDefault = false,
     this.macroHighlight = MacroHighlight.none,
     this.fatLabelOverride,
+    this.foodProductId,
+    this.mealId,
   });
 
   final String id;
@@ -135,6 +137,8 @@ class FoodCatalogItem {
   final bool isShowcaseDefault;
   final MacroHighlight macroHighlight;
   final String? fatLabelOverride;
+  final int? foodProductId;
+  final int? mealId;
 
   LoggedFoodEntry toLoggedEntry({
     required MealType mealType,
@@ -155,6 +159,8 @@ class FoodCatalogItem {
       source: source,
       imageAssetPath: imageAssetPath,
       emoji: emoji,
+      foodProductId: foodProductId,
+      mealId: mealId,
     );
   }
 }
@@ -190,6 +196,8 @@ class LoggedFoodEntry {
     this.source = FoodEntrySource.search,
     this.imageAssetPath,
     this.emoji = '🍽️',
+    this.foodProductId,
+    this.mealId,
   });
 
   final String id;
@@ -205,6 +213,8 @@ class LoggedFoodEntry {
   final FoodEntrySource source;
   final String? imageAssetPath;
   final String emoji;
+  final int? foodProductId;
+  final int? mealId;
 
   int get calories => (baseCalories * portionFactor).round();
   double get proteinGrams => baseProteinGrams * portionFactor;
@@ -236,6 +246,8 @@ class LoggedFoodEntry {
     FoodEntrySource? source,
     String? imageAssetPath,
     String? emoji,
+    int? foodProductId,
+    int? mealId,
   }) {
     return LoggedFoodEntry(
       id: id ?? this.id,
@@ -251,6 +263,8 @@ class LoggedFoodEntry {
       source: source ?? this.source,
       imageAssetPath: imageAssetPath ?? this.imageAssetPath,
       emoji: emoji ?? this.emoji,
+      foodProductId: foodProductId ?? this.foodProductId,
+      mealId: mealId ?? this.mealId,
     );
   }
 }

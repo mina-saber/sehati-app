@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_text_field.dart';
 import '../../../core/widgets/sehati_bottom_nav_bar.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/health_progress_repository.dart';
 import '../data/health_tracking_mock_data.dart';
 
 part '../widgets/weight_tracker_widgets.dart';
@@ -29,8 +32,6 @@ class Screen17WeightTracker extends StatefulWidget {
 }
 
 class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
-  static const double _startingWeight = 64.5;
-  static const double _goalWeight = 58.0;
   static const double _minimumWeight = 30.0;
   static const double _maximumWeight = 250.0;
   static final DateTime _demoDate = DateTime(2025, 10, 24);
@@ -46,8 +47,10 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
   late DateTime _selectedDate;
   final Set<String> _selectedContexts = <String>{'Fasted'};
   final TextEditingController _noteController = TextEditingController(
-    text: 'Post morning workout, fasted',
+    text: 'Morning check-in',
   );
+  double _startingWeight = 64.5;
+  double _goalWeight = 58.0;
   double _currentWeight = 61.2;
 
   @override
@@ -56,7 +59,23 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
     _entries = List<WeightLogEntry>.of(
       HealthTrackingMockData.initialWeightEntries,
     );
-    _selectedDate = _demoDate;
+    _selectedDate = SupabaseService.isInitialized ? DateTime.now() : _demoDate;
+    _loadLiveWeightHistory();
+  }
+
+  Future<void> _loadLiveWeightHistory() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      return;
+    }
+    final WeightHistorySnapshot snapshot =
+        await HealthProgressRepository.fetchWeightHistory();
+    if (!mounted) return;
+    setState(() {
+      _startingWeight = snapshot.startingWeightKg;
+      _goalWeight = snapshot.goalWeightKg;
+      _currentWeight = snapshot.currentWeightKg;
+      _entries = List<WeightLogEntry>.of(snapshot.entries);
+    });
   }
 
   @override
@@ -66,15 +85,15 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
   }
 
   double get _progress {
-    return ((_startingWeight - _currentWeight) /
-            (_startingWeight - _goalWeight))
-        .clamp(0.0, 1.0);
+    final double total = (_startingWeight - _goalWeight).abs();
+    if (total < 0.1) return 0.0;
+    return ((_startingWeight - _currentWeight).abs() / total).clamp(0.0, 1.0);
   }
 
-  double get _remainingWeight => (_currentWeight - _goalWeight).clamp(0, 250);
+  double get _remainingWeight => (_currentWeight - _goalWeight).abs();
 
   double get _previousWeight {
-    if (_entries.length > 1) return _entries[1].weight;
+    if (_entries.isEmpty) return _currentWeight;
     return _entries.first.weight;
   }
 
@@ -111,7 +130,7 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
     }
   }
 
-  void _saveEntry() {
+  Future<void> _saveEntry() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     FocusScope.of(context).unfocus();
     final double change = _currentWeight - _previousWeight;
@@ -120,27 +139,32 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
         : '${change > 0 ? '+' : ''}${change.toStringAsFixed(1)} kg';
     final String note = _noteController.text.trim();
     final String normalizedNote = note.toLowerCase();
-    final String contexts = <String>[
+    final List<String> tags = <String>[
       for (final String selectedContext in _selectedContexts)
         if (!normalizedNote.contains(selectedContext.toLowerCase()))
           selectedContext,
-      if (note.isNotEmpty) note,
-    ].join(', ');
-    final WeightLogEntry entry = WeightLogEntry(
-      id: '${_selectedDate.millisecondsSinceEpoch}-${DateTime.now().microsecondsSinceEpoch}',
-      weight: _currentWeight,
-      date: _selectedDate,
-      context: contexts.isEmpty ? 'No context added' : contexts,
-      changeLabel: changeLabel,
-    );
+    ];
 
-    setState(() {
-      _entries.add(entry);
-      _entries.sort(
-        (WeightLogEntry a, WeightLogEntry b) => b.date.compareTo(a.date),
+    try {
+      final WeightLogEntry entry = await HealthProgressRepository.logWeight(
+        weightKg: _currentWeight,
+        date: _selectedDate,
+        contextTags: tags,
+        note: note,
+        changeLabel: changeLabel,
       );
-    });
-    _showMessage('Weight entry saved.');
+      if (!mounted) return;
+      setState(() {
+        _entries.add(entry);
+        _entries.sort(
+          (WeightLogEntry a, WeightLogEntry b) => b.date.compareTo(a.date),
+        );
+      });
+      _showMessage('Weight entry saved.');
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage(AuthRepository.friendlyErrorMessage(error));
+    }
   }
 
   String _formatDate(DateTime date) {
@@ -162,9 +186,11 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
   }
 
   String get _dateBadge {
-    if (_selectedDate.year == _demoDate.year &&
-        _selectedDate.month == _demoDate.month &&
-        _selectedDate.day == _demoDate.day) {
+    final DateTime reference =
+        SupabaseService.isInitialized ? DateTime.now() : _demoDate;
+    if (_selectedDate.year == reference.year &&
+        _selectedDate.month == reference.month &&
+        _selectedDate.day == reference.day) {
       return 'Today, ${_formatDate(_selectedDate)}';
     }
     return _formatDate(_selectedDate);
@@ -175,8 +201,9 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
       context: context,
       builder: (BuildContext context) => AlertDialog(
         title: const Text('Weight goals'),
-        content: const Text(
-          'Starting weight: 64.5 kg\nTarget weight: 58.0 kg\n'
+        content: Text(
+          'Starting weight: ${_startingWeight.toStringAsFixed(1)} kg\n'
+          'Target weight: ${_goalWeight.toStringAsFixed(1)} kg\n'
           'Units: kilograms',
         ),
         actions: <Widget>[
@@ -265,6 +292,17 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
         () =>
             _entries.removeWhere((WeightLogEntry item) => item.id == entry.id),
       );
+      if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+        try {
+          await HealthProgressRepository.deleteWeightEntry(entry.id);
+        } catch (error) {
+          if (mounted) {
+            _showMessage(AuthRepository.friendlyErrorMessage(error));
+          }
+          return;
+        }
+      }
+      if (!mounted) return;
       _showMessage('Weight entry deleted.');
     }
   }

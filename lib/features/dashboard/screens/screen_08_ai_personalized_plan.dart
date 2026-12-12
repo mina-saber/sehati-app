@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/sehati_card.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/user_profile_repository.dart';
+import '../../user_setup/data/user_setup_mock_data.dart';
+import '../../user_setup/data/user_setup_models.dart';
 import '../data/dashboard_mock_data.dart';
 import '../widgets/plan_macro_card.dart';
 import '../widgets/target_adjuster_panel.dart';
@@ -13,11 +18,13 @@ import '../widgets/target_adjuster_panel.dart';
 /// Screen 08 — AI Personalized Plan (`screen_08_ai_personalized_plan`).
 ///
 /// Displays the user's clinically calibrated daily calorie target, macro split,
-/// hydration & pace projections, and local interactive target customization.
+/// hydration & pace projections, and persists accepted targets to Supabase.
 class Screen08AiPersonalizedPlan extends StatefulWidget {
   const Screen08AiPersonalizedPlan({
     super.key,
     this.initialPlan = DashboardMockData.initialPlan,
+    this.profileSetup,
+    this.goalsSetup,
     this.onAcceptPlan,
     this.onEditProfile,
     this.onBack,
@@ -25,6 +32,12 @@ class Screen08AiPersonalizedPlan extends StatefulWidget {
 
   /// Initial plan fixture (local mock data by default).
   final PersonalizedPlanModel initialPlan;
+
+  /// Optional personal biometrics passed from Screen 06.
+  final UserProfileSetupData? profileSetup;
+
+  /// Optional goal preferences passed from Screen 07.
+  final HealthGoalsSetupData? goalsSetup;
 
   /// Callback invoked when the user taps "Accept Plan & Go to Dashboard".
   final ValueChanged<PersonalizedPlanModel>? onAcceptPlan;
@@ -42,17 +55,39 @@ class Screen08AiPersonalizedPlan extends StatefulWidget {
 
 class _Screen08AiPersonalizedPlanState
     extends State<Screen08AiPersonalizedPlan> {
-  static const int _minDeficit = 200;
+  static const int _minDeficit = -500;
   static const int _maxDeficit = 750;
   static const int _deficitStep = 50;
 
   late PersonalizedPlanModel _plan;
   bool _isCustomizerVisible = false;
+  bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
-    _plan = widget.initialPlan;
+    if (widget.profileSetup != null && widget.goalsSetup != null) {
+      _plan = UserProfileRepository.buildPlanFromSetup(
+        firstName: 'Friend',
+        profile: widget.profileSetup!,
+        goals: widget.goalsSetup!,
+      );
+    } else {
+      _plan = widget.initialPlan;
+    }
+    _hydrateSignedInName();
+  }
+
+  Future<void> _hydrateSignedInName() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      return;
+    }
+    final String firstName =
+        await UserProfileRepository.resolveUserDisplayFirstName();
+    if (!mounted) return;
+    setState(() {
+      _plan = _plan.copyWith(userName: firstName);
+    });
   }
 
   String _formatNumber(int value) {
@@ -80,7 +115,67 @@ class _Screen08AiPersonalizedPlanState
     });
   }
 
-  void _handleAcceptPlan() {
+  Future<void> _handleAcceptPlan() async {
+    if (_isSaving) return;
+
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      setState(() => _isSaving = true);
+      try {
+        final UserProfileSetupData profile = widget.profileSetup ??
+            UserProfileSetupData(
+              unitSystem: MeasurementUnit.metric,
+              biologicalSex: BiologicalSex.female,
+              age: UserSetupMockData.defaultAge,
+              heightCm: UserSetupMockData.defaultHeightCm,
+              weightKg: UserSetupMockData.defaultWeightKg,
+              activityLevel: ActivityLevel.light,
+              estimatedBmr: UserSetupMockData.calculateMifflinStJeorBmr(
+                weightKg: UserSetupMockData.defaultWeightKg,
+                heightCm: UserSetupMockData.defaultHeightCm,
+                age: UserSetupMockData.defaultAge,
+                sex: BiologicalSex.female,
+              ),
+            );
+        final HealthGoalsSetupData goals = widget.goalsSetup ??
+            HealthGoalsSetupData(
+              goalFocus: HealthGoalFocus.lose,
+              unitSystem: profile.unitSystem,
+              currentWeightKg: profile.weightKg,
+              targetWeightKg: UserSetupMockData.defaultTargetWeightKg,
+              dietaryPreferenceId: 'balanced',
+              selectedAllergies: const <String>[],
+              mealCadenceId: '3m1s',
+              paceSummary: UserSetupMockData.computePaceSummary(
+                goal: HealthGoalFocus.lose,
+                currentWeightKg: profile.weightKg,
+                targetWeightKg: UserSetupMockData.defaultTargetWeightKg,
+                unitSystem: profile.unitSystem,
+              ),
+            );
+
+        await UserProfileRepository.saveInitialSetupAndPlan(
+          profile: profile,
+          goals: goals,
+          plan: _plan,
+        );
+      } catch (error) {
+        if (!mounted) return;
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(AuthRepository.friendlyErrorMessage(error)),
+              backgroundColor: AppColors.error,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        return;
+      }
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+    }
+
     if (widget.onAcceptPlan != null) {
       widget.onAcceptPlan!(_plan);
       return;
@@ -371,8 +466,11 @@ class _Screen08AiPersonalizedPlanState
 
               // Primary CTA & Secondary Actions
               CustomButton(
-                text: 'Accept Plan & Go to Dashboard',
+                text: _isSaving
+                    ? 'Saving Your Plan...'
+                    : 'Accept Plan & Go to Dashboard',
                 trailingIcon: const Icon(Icons.arrow_forward_rounded),
+                isLoading: _isSaving,
                 onPressed: _handleAcceptPlan,
               ),
               const SizedBox(height: AppSpacing.space8),

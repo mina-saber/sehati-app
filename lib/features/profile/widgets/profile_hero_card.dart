@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/sehati_avatar_image.dart';
 import '../../../core/widgets/sehati_card.dart';
 import '../data/profile_mock_data.dart';
 
@@ -75,14 +76,10 @@ class ProfileHeroCard extends StatelessWidget {
                             ],
                           ),
                           child: ClipOval(
-                            child: Image.asset(
-                              profile.avatarAssetPath,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => const Icon(
-                                Icons.person_rounded,
-                                size: 48,
-                                color: AppColors.textMuted,
-                              ),
+                            child: SehatiAvatarImage(
+                              avatarUrl: profile.avatarUrl,
+                              assetPath: profile.avatarAssetPath,
+                              fallbackIconSize: 48,
                             ),
                           ),
                         ),

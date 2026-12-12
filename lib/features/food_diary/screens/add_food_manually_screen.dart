@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/daily_tracking_repository.dart';
 import '../data/food_diary_mock_data.dart';
 import '../data/food_diary_models.dart';
 import '../widgets/add_food_barcode_tab.dart';
@@ -19,6 +22,7 @@ class AddFoodManuallyScreen extends StatefulWidget {
     this.initialMealType = MealType.lunch,
     this.currentDailyCalories = FoodDiaryMockData.defaultCurrentCalories,
     this.dailyCalorieBudget = FoodDiaryMockData.defaultCalorieBudget,
+    this.targetDate,
     this.popOnAdd = false,
     this.onFoodAdded,
     this.onBackTap,
@@ -28,6 +32,7 @@ class AddFoodManuallyScreen extends StatefulWidget {
   final MealType initialMealType;
   final int currentDailyCalories;
   final int dailyCalorieBudget;
+  final DateTime? targetDate;
   final bool popOnAdd;
   final ValueChanged<LoggedFoodEntry>? onFoodAdded;
   final VoidCallback? onBackTap;
@@ -48,10 +53,15 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
   late FoodCatalogItem _selectedFood;
   double _portionFactor = 1.0;
   bool _justLogged = false;
+  bool _isSaving = false;
+  List<FoodCatalogItem> _supabaseCatalog = const <FoodCatalogItem>[];
 
   // Barcode tab state
   int _barcodeIndex = 0;
   bool _flashlightOn = false;
+  bool _isLookingUpBarcode = false;
+  BarcodeProductItem? _lookedUpBarcodeProduct;
+  String? _notFoundBarcode;
 
   // Custom tab form state
   final GlobalKey<FormState> _customFormKey = GlobalKey<FormState>();
@@ -71,6 +81,30 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
       text: FoodDiaryMockData.initialSearchQuery,
     );
     _selectedFood = FoodDiaryMockData.catalogItems.first;
+    _loadSupabaseCatalog();
+  }
+
+  Future<void> _loadSupabaseCatalog() async {
+    if (!SupabaseService.isInitialized) return;
+    final List<FoodCatalogItem> liveItems =
+        await DailyTrackingRepository.fetchSupabaseCatalog();
+    if (!mounted || liveItems.isEmpty) return;
+    setState(() {
+      _supabaseCatalog = liveItems;
+    });
+  }
+
+  List<FoodCatalogItem> get _mergedCatalog {
+    if (_supabaseCatalog.isEmpty) return FoodDiaryMockData.catalogItems;
+    final Set<String> seenNames = _supabaseCatalog
+        .map((FoodCatalogItem item) => item.name.toLowerCase())
+        .toSet();
+    return <FoodCatalogItem>[
+      ..._supabaseCatalog,
+      ...FoodDiaryMockData.catalogItems.where(
+        (FoodCatalogItem item) => !seenNames.contains(item.name.toLowerCase()),
+      ),
+    ];
   }
 
   @override
@@ -86,16 +120,33 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
   }
 
   List<FoodCatalogItem> get _filteredCatalog {
+    final List<FoodCatalogItem> sourceList = _mergedCatalog;
     if (_isInitialShowcaseState &&
         _searchController.text.trim() == FoodDiaryMockData.initialSearchQuery &&
         _activeFilter == FoodFilterChip.highProtein) {
-      return FoodDiaryMockData.catalogItems
+      final List<FoodCatalogItem> liveMatches = _supabaseCatalog
+          .where(
+            (FoodCatalogItem item) =>
+                item.name.toLowerCase().contains('chicken') &&
+                item.isHighProtein,
+          )
+          .toList(growable: false);
+      final List<FoodCatalogItem> defaults = FoodDiaryMockData.catalogItems
           .where((FoodCatalogItem item) => item.isShowcaseDefault)
           .toList(growable: false);
+      if (liveMatches.isEmpty) return defaults;
+      final Set<String> names =
+          liveMatches.map((FoodCatalogItem e) => e.name.toLowerCase()).toSet();
+      return <FoodCatalogItem>[
+        ...liveMatches,
+        ...defaults.where(
+          (FoodCatalogItem e) => !names.contains(e.name.toLowerCase()),
+        ),
+      ];
     }
 
     final String query = _searchController.text.trim().toLowerCase();
-    return FoodDiaryMockData.catalogItems.where((FoodCatalogItem item) {
+    return sourceList.where((FoodCatalogItem item) {
       final bool matchesQuery = query.isEmpty ||
           item.name.toLowerCase().contains(query) ||
           item.servingDescription.toLowerCase().contains(query);
@@ -192,18 +243,44 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
     );
   }
 
-  void _commitSelectedFood() {
+  Future<void> _commitSelectedFood() async {
+    if (_isSaving) return;
     final FoodEntrySource source = switch (_inputMode) {
       AddFoodInputMode.search => FoodEntrySource.search,
       AddFoodInputMode.barcode => FoodEntrySource.barcode,
       AddFoodInputMode.custom => FoodEntrySource.custom,
     };
 
-    final LoggedFoodEntry entry = _selectedFood.toLoggedEntry(
+    LoggedFoodEntry entry = _selectedFood.toLoggedEntry(
       mealType: _targetMeal,
       portionFactor: _portionFactor,
       source: source,
     );
+
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      setState(() => _isSaving = true);
+      try {
+        entry = await DailyTrackingRepository.addFoodLog(
+          entry,
+          date: widget.targetDate,
+        );
+      } catch (error) {
+        if (!mounted) return;
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(AuthRepository.friendlyErrorMessage(error)),
+              backgroundColor: AppColors.error,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        return;
+      }
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+    }
 
     widget.onFoodAdded?.call(entry);
 
@@ -232,6 +309,147 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
         _justLogged = false;
       });
     });
+  }
+
+  Future<void> _lookupBarcode(String barcode) async {
+    setState(() {
+      _isLookingUpBarcode = true;
+      _notFoundBarcode = null;
+    });
+    final BarcodeProductItem? found =
+        await DailyTrackingRepository.lookupBarcode(barcode);
+    if (!mounted) return;
+    setState(() {
+      _isLookingUpBarcode = false;
+      if (found != null) {
+        _lookedUpBarcodeProduct = found;
+        _selectedFood = found.item;
+        _portionFactor = 1.0;
+      } else {
+        _notFoundBarcode = barcode;
+      }
+    });
+  }
+
+  Future<void> _openMissingProductSheet() async {
+    final GlobalKey<FormState> formKey = GlobalKey<FormState>();
+    final TextEditingController nameCtrl = TextEditingController();
+    final TextEditingController brandCtrl = TextEditingController();
+    final TextEditingController barcodeCtrl = TextEditingController(
+      text: _notFoundBarcode ?? '',
+    );
+    final TextEditingController calCtrl = TextEditingController();
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) {
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.screenMargin,
+            AppSpacing.space20,
+            AppSpacing.screenMargin,
+            MediaQuery.of(sheetContext).viewInsets.bottom + AppSpacing.space24,
+          ),
+          child: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  const Text(
+                    'Request Missing Product',
+                    style: AppTextStyles.headlineMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Submitted products are reviewed by SEHATI admins before joining the verified catalog.',
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.space12),
+                  TextFormField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Product Name *',
+                      hintText: 'e.g. Almarai Greek Yogurt',
+                    ),
+                    validator: (String? v) => (v == null || v.trim().length < 2)
+                        ? 'Enter product name'
+                        : null,
+                  ),
+                  const SizedBox(height: AppSpacing.space8),
+                  TextFormField(
+                    controller: brandCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Brand (optional)',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.space8),
+                  TextFormField(
+                    controller: barcodeCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Barcode (optional)',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.space8),
+                  TextFormField(
+                    controller: calCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Calories per serving (optional)',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.space16),
+                  FilledButton(
+                    onPressed: () async {
+                      if (!(formKey.currentState?.validate() ?? false)) return;
+                      try {
+                        await DailyTrackingRepository.submitProductRequest(
+                          productName: nameCtrl.text.trim(),
+                          brand: brandCtrl.text.trim(),
+                          barcode: barcodeCtrl.text.trim(),
+                          calories: int.tryParse(calCtrl.text.trim()),
+                        );
+                        if (!sheetContext.mounted) return;
+                        Navigator.of(sheetContext).pop();
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Product request submitted for admin review!',
+                            ),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      } catch (error) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content:
+                                Text(AuthRepository.friendlyErrorMessage(error)),
+                            backgroundColor: AppColors.error,
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text('Submit Request'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    nameCtrl.dispose();
+    brandCtrl.dispose();
+    barcodeCtrl.dispose();
+    calCtrl.dispose();
   }
 
   Future<void> _showMealSelectorSheet() async {
@@ -292,7 +510,7 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final BarcodeProductItem scannedProduct =
+    final BarcodeProductItem scannedProduct = _lookedUpBarcodeProduct ??
         FoodDiaryMockData.barcodeProducts[_barcodeIndex];
 
     return Scaffold(
@@ -409,6 +627,8 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
                       AddFoodInputMode.barcode => AddFoodBarcodeTab(
                           scannedProduct: scannedProduct,
                           flashlightOn: _flashlightOn,
+                          isLookingUp: _isLookingUpBarcode,
+                          notFoundBarcode: _notFoundBarcode,
                           onToggleFlashlight: () {
                             setState(() {
                               _flashlightOn = !_flashlightOn;
@@ -416,10 +636,14 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
                           },
                           onSimulateNextScan: () {
                             setState(() {
+                              _lookedUpBarcodeProduct = null;
+                              _notFoundBarcode = null;
                               _barcodeIndex = (_barcodeIndex + 1) %
                                   FoodDiaryMockData.barcodeProducts.length;
                             });
                           },
+                          onLookupBarcode: _lookupBarcode,
+                          onRequestMissingProduct: _openMissingProductSheet,
                           onUseScannedProduct: () {
                             _selectFoodItem(scannedProduct.item);
                             ScaffoldMessenger.of(context).showSnackBar(

@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/daily_sync_notifier.dart';
+import '../../../shared/repositories/daily_tracking_repository.dart';
 import '../data/food_diary_mock_data.dart';
 import '../data/food_diary_models.dart';
 import '../widgets/food_diary_bottom_nav.dart';
@@ -48,13 +52,46 @@ class FoodDiaryScreen extends StatefulWidget {
 }
 
 class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
-  late final List<DayDiaryData> _days;
-  int _selectedDayIndex = 1; // Default to Today (Oct 24)
+  late List<DayDiaryData> _days;
+  int _selectedDayIndex = 1; // Default to Today
 
   @override
   void initState() {
     super.initState();
     _days = FoodDiaryMockData.createInitialDays();
+    DailySyncNotifier.instance.addListener(_onDailySync);
+    _loadLiveDiary();
+  }
+
+  @override
+  void dispose() {
+    DailySyncNotifier.instance.removeListener(_onDailySync);
+    super.dispose();
+  }
+
+  void _onDailySync() {
+    _loadLiveDiary();
+  }
+
+  DateTime _dateForSelectedDay() {
+    final DateTime now = DateTime.now();
+    final int offset = _selectedDayIndex - 1;
+    return DateTime(now.year, now.month, now.day + offset);
+  }
+
+  Future<void> _loadLiveDiary() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      return;
+    }
+    final List<DayDiaryData> liveDays =
+        await DailyTrackingRepository.fetchFoodDiaryDays();
+    if (!mounted || liveDays.isEmpty) return;
+    setState(() {
+      _days = liveDays;
+      if (_selectedDayIndex >= _days.length) {
+        _selectedDayIndex = _days.length - 1;
+      }
+    });
   }
 
   DayDiaryData get _currentDay => _days[_selectedDayIndex];
@@ -102,16 +139,24 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
           initialMealType: mealType,
           currentDailyCalories: _currentDay.consumedCalories,
           dailyCalorieBudget: _currentDay.calorieBudget,
+          targetDate: _dateForSelectedDay(),
           popOnAdd: true,
         ),
       ),
     );
 
     if (addedEntry != null && mounted) {
-      final List<LoggedFoodEntry> updatedEntries = List<LoggedFoodEntry>.from(
-        _currentDay.entries,
-      )..add(addedEntry);
-      _updateCurrentDay(_currentDay.copyWith(entries: updatedEntries));
+      final bool alreadySynced =
+          SupabaseService.isInitialized && AuthRepository.currentUser != null;
+      if (!alreadySynced) {
+        final List<LoggedFoodEntry> updatedEntries = List<LoggedFoodEntry>.from(
+          _currentDay.entries,
+        )..add(addedEntry);
+        _updateCurrentDay(_currentDay.copyWith(entries: updatedEntries));
+      } else {
+        await _loadLiveDiary();
+      }
+      if (!mounted) return;
       _showInfoSnackBar(
         'Added ${addedEntry.name} to ${addedEntry.mealType.label}',
       );
@@ -229,20 +274,41 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
           .map((LoggedFoodEntry e) => e.id == updated.id ? updated : e)
           .toList(growable: false);
       _updateCurrentDay(_currentDay.copyWith(entries: updatedList));
+      if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+        try {
+          await DailyTrackingRepository.updateFoodLog(updated);
+        } catch (error) {
+          if (mounted) {
+            _showInfoSnackBar(AuthRepository.friendlyErrorMessage(error));
+          }
+        }
+      }
     }
   }
 
-  void _handleDeleteEntry(LoggedFoodEntry entry) {
+  Future<void> _handleDeleteEntry(LoggedFoodEntry entry) async {
     final int index = _currentDay.entries.indexWhere(
       (LoggedFoodEntry e) => e.id == entry.id,
     );
     if (index == -1) return;
 
+    final DateTime entryDate = _dateForSelectedDay();
     final List<LoggedFoodEntry> nextEntries = List<LoggedFoodEntry>.from(
       _currentDay.entries,
     )..removeAt(index);
     _updateCurrentDay(_currentDay.copyWith(entries: nextEntries));
 
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      try {
+        await DailyTrackingRepository.deleteFoodLog(entry.id);
+      } catch (error) {
+        if (mounted) {
+          _showInfoSnackBar(AuthRepository.friendlyErrorMessage(error));
+        }
+      }
+    }
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -250,22 +316,38 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
         behavior: SnackBarBehavior.floating,
         action: SnackBarAction(
           label: 'Undo',
-          onPressed: () {
+          onPressed: () async {
             if (!mounted) return;
-            final List<LoggedFoodEntry> restored = List<LoggedFoodEntry>.from(
-              _currentDay.entries,
-            );
-            restored.insert(index.clamp(0, restored.length), entry);
-            _updateCurrentDay(_currentDay.copyWith(entries: restored));
+            if (SupabaseService.isInitialized &&
+                AuthRepository.currentUser != null) {
+              await DailyTrackingRepository.addFoodLog(entry, date: entryDate);
+            } else {
+              final List<LoggedFoodEntry> restored =
+                  List<LoggedFoodEntry>.from(_currentDay.entries);
+              restored.insert(index.clamp(0, restored.length), entry);
+              _updateCurrentDay(_currentDay.copyWith(entries: restored));
+            }
           },
         ),
       ),
     );
   }
 
-  void _addWater(int mlDelta) {
+  Future<void> _addWater(int mlDelta) async {
     final int nextHydration = (_currentDay.hydrationMl + mlDelta).clamp(0, 6000);
     _updateCurrentDay(_currentDay.copyWith(hydrationMl: nextHydration));
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      try {
+        await DailyTrackingRepository.addWaterMl(
+          mlDelta,
+          date: _dateForSelectedDay(),
+        );
+      } catch (error) {
+        if (mounted) {
+          _showInfoSnackBar(AuthRepository.friendlyErrorMessage(error));
+        }
+      }
+    }
   }
 
   Future<void> _showDayPickerSheet() async {
@@ -404,14 +486,17 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
       ),
       body: SafeArea(
         top: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.screenMargin,
-            AppSpacing.space8,
-            AppSpacing.screenMargin,
-            AppSpacing.space32,
-          ),
-          children: <Widget>[
+        child: RefreshIndicator(
+          onRefresh: _loadLiveDiary,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenMargin,
+              AppSpacing.space8,
+              AppSpacing.screenMargin,
+              AppSpacing.space32,
+            ),
+            children: <Widget>[
             _DateNavigationStrip(
               dayLabel: day.dayLabel,
               dateBadge: day.dateBadge,
@@ -440,13 +525,14 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
               ),
               const SizedBox(height: AppSpacing.space16),
             ],
-            HydrationCard(
-              hydrationMl: day.hydrationMl,
-              goalMl: day.hydrationGoalMl,
-              onAddWater: () => _addWater(250),
-              onTapCard: _showHydrationOptionsSheet,
-            ),
-          ],
+              HydrationCard(
+                hydrationMl: day.hydrationMl,
+                goalMl: day.hydrationGoalMl,
+                onAddWater: () => _addWater(250),
+                onTapCard: _showHydrationOptionsSheet,
+              ),
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: widget.showBottomNav
