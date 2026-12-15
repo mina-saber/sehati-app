@@ -1,5 +1,11 @@
 import "https://deno.land/std@0.224.0/http/server.ts";
 
+// Ambient declaration so local IDE TypeScript checks recognize Supabase's Deno global.
+declare const Deno: {
+  env: { get(key: string): string | undefined };
+  serve(handler: (req: Request) => Response | Promise<Response>): void;
+};
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -87,52 +93,64 @@ async function handleStt(
     return jsonResponse({ error: "Missing audio_base64 payload" }, 400);
   }
   const mimeType = String(body.mime_type ?? "audio/wav").trim() || "audio/wav";
-  const lang = String(body.language ?? "").trim().toLowerCase();
+  const lang = String(body.language ?? "en").trim().toLowerCase() === "ar"
+    ? "ar"
+    : "en";
+  const altLang = lang === "ar" ? "en" : "ar";
   const audioBytes = decodeBase64(audioBase64);
 
-  const tryTranscribe = async (model: string, languageParam: string) => {
+  const transcribeWith = async (
+    model: string,
+    languageParam: string,
+  ): Promise<{ transcript: string; confidence: number; language: string } | null> => {
     const params = new URLSearchParams({
       model,
       smart_format: "true",
       punctuate: "true",
+      language: languageParam,
     });
-    if (languageParam === "ar" || languageParam === "en") {
-      params.set("language", languageParam);
-    } else {
-      params.set("detect_language", "true");
-    }
 
-    return await fetch(`https://api.deepgram.com/v1/listen?${params.toString()}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Token ${deepgramKey}`,
-        "Content-Type": mimeType,
+    const requestBody = new Blob([audioBytes.slice().buffer], { type: mimeType });
+    const resp = await fetch(
+      `https://api.deepgram.com/v1/listen?${params.toString()}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Token ${deepgramKey}`,
+          "Content-Type": mimeType,
+        },
+        body: requestBody,
       },
-      body: audioBytes,
-    });
+    );
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const alt = data?.results?.channels?.[0]?.alternatives?.[0];
+    const transcript = String(alt?.transcript ?? "").trim();
+    const confidence = Number(alt?.confidence ?? 0);
+    return { transcript, confidence, language: languageParam };
   };
 
-  let resp = await tryTranscribe("nova-3", lang === "ar" ? "ar" : lang === "en" ? "en" : "multi");
-  if (!resp.ok) {
-    resp = await tryTranscribe("nova-2", lang === "ar" ? "ar" : "en");
-  }
-  if (!resp.ok) {
-    const errText = await resp.text();
-    return jsonResponse({ error: `Deepgram STT failed (${resp.status}): ${errText}` }, 502);
-  }
+  let best =
+    (await transcribeWith("nova-3", lang)) ??
+    (await transcribeWith("nova-2", lang));
 
-  const data = await resp.json();
-  const transcript = String(
-    data?.results?.channels?.[0]?.alternatives?.[0]?.transcript ?? "",
-  ).trim();
-  const detectedLang = String(
-    data?.results?.channels?.[0]?.detected_language ?? lang ?? "en",
-  );
+  if (!best || !best.transcript || best.confidence < 0.45) {
+    const fallback =
+      (await transcribeWith("nova-3", altLang)) ??
+      (await transcribeWith("nova-2", altLang));
+    if (
+      fallback &&
+      fallback.transcript &&
+      (!best || !best.transcript || fallback.confidence > best.confidence)
+    ) {
+      best = fallback;
+    }
+  }
 
   return jsonResponse({
     mode: "deepgram_stt",
-    transcript,
-    detected_language: detectedLang,
+    transcript: best?.transcript ?? "",
+    detected_language: best?.language ?? lang,
   });
 }
 

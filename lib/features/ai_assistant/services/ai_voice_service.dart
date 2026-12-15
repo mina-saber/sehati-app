@@ -5,6 +5,19 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:record/record.dart';
 
+/// Result of stopping a microphone recording session.
+class VoiceRecordingResult {
+  const VoiceRecordingResult({
+    this.bytes,
+    this.isSilent = false,
+    this.peakAmplitude = 0,
+  });
+
+  final Uint8List? bytes;
+  final bool isSilent;
+  final int peakAmplitude;
+}
+
 /// Handles microphone voice recording (for Deepgram STT) and bilingual
 /// voice playback (Deepgram Aura MP3 for English, `flutter_tts` for Arabic
 /// and offline fallback) in Screen 20 (`AiNutritionAssistantScreen`).
@@ -54,23 +67,58 @@ class AiVoiceService {
 
   /// Stops active recording and returns raw WAV bytes (deleting temp file).
   Future<Uint8List?> stopRecordingAndReadBytes() async {
+    final VoiceRecordingResult result = await stopRecordingAndReadResult();
+    return result.bytes;
+  }
+
+  /// Stops active recording, measures PCM16 peak amplitude to detect muted
+  /// hardware/emulator microphones, and returns [VoiceRecordingResult].
+  Future<VoiceRecordingResult> stopRecordingAndReadResult() async {
     try {
       final String? path = await _audioRecorder.stop() ?? _activeRecordingPath;
       _activeRecordingPath = null;
-      if (path == null || path.isEmpty) return null;
+      if (path == null || path.isEmpty) {
+        return const VoiceRecordingResult();
+      }
 
       final File file = File(path);
-      if (!await file.exists()) return null;
+      if (!await file.exists()) {
+        return const VoiceRecordingResult();
+      }
       final Uint8List bytes = await file.readAsBytes();
       try {
         await file.delete();
       } catch (_) {}
-      return bytes.isEmpty ? null : bytes;
+      if (bytes.length <= 44) {
+        return const VoiceRecordingResult();
+      }
+
+      final int peakAmplitude = _computePcm16Peak(bytes);
+      final bool isSilent = peakAmplitude < 20;
+      debugPrint(
+        'Voice WAV captured: ${bytes.length} bytes, peakAmplitude=$peakAmplitude, isSilent=$isSilent',
+      );
+      return VoiceRecordingResult(
+        bytes: bytes,
+        isSilent: isSilent,
+        peakAmplitude: peakAmplitude,
+      );
     } catch (error) {
       debugPrint('Voice recording stop skipped: $error');
       _activeRecordingPath = null;
-      return null;
+      return const VoiceRecordingResult();
     }
+  }
+
+  static int _computePcm16Peak(Uint8List wavBytes) {
+    if (wavBytes.length <= 44) return 0;
+    final ByteData data = ByteData.sublistView(wavBytes);
+    int peak = 0;
+    for (int i = 44; i + 1 < wavBytes.length; i += 2) {
+      final int sample = data.getInt16(i, Endian.little).abs();
+      if (sample > peak) peak = sample;
+    }
+    return peak;
   }
 
   /// Stops any ongoing playback (Deepgram audio or device TTS).

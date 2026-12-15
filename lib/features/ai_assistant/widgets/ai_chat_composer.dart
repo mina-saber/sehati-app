@@ -19,6 +19,7 @@ class AiChatComposer extends StatelessWidget {
     required this.onPromptChipTap,
     super.key,
     this.focusNode,
+    this.isTranscribing = false,
   });
 
   final GlobalKey<FormState> formKey;
@@ -26,6 +27,7 @@ class AiChatComposer extends StatelessWidget {
   final FocusNode? focusNode;
   final List<QuickPromptChip> promptChips;
   final bool isVoiceListening;
+  final bool isTranscribing;
   final VoidCallback onSend;
   final VoidCallback onVoiceToggle;
   final ValueChanged<QuickPromptChip> onPromptChipTap;
@@ -115,7 +117,7 @@ class AiChatComposer extends StatelessWidget {
                 child: Row(
                   children: <Widget>[
                     InkWell(
-                      onTap: onVoiceToggle,
+                      onTap: isTranscribing ? null : onVoiceToggle,
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                       child: AnimatedContainer(
                         duration: AppConstants.shortAnimation,
@@ -127,15 +129,26 @@ class AiChatComposer extends StatelessWidget {
                               : AppColors.accentAIContainer,
                           borderRadius: BorderRadius.circular(AppRadius.sm),
                         ),
-                        child: Icon(
-                          isVoiceListening
-                              ? Icons.graphic_eq_rounded
-                              : Icons.mic_none_rounded,
-                          color: isVoiceListening
-                              ? AppColors.onPrimary
-                              : AppColors.accentAI,
-                          size: 20,
-                        ),
+                        child: isTranscribing
+                            ? const Center(
+                                child: SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.accentAI,
+                                  ),
+                                ),
+                              )
+                            : Icon(
+                                isVoiceListening
+                                    ? Icons.graphic_eq_rounded
+                                    : Icons.mic_none_rounded,
+                                color: isVoiceListening
+                                    ? AppColors.onPrimary
+                                    : AppColors.accentAI,
+                                size: 20,
+                              ),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.space8),
@@ -159,17 +172,22 @@ class AiChatComposer extends StatelessWidget {
                           color: colors.onSurface,
                         ),
                         decoration: InputDecoration(
-                          hintText: isVoiceListening
+                          hintText: isTranscribing
                               ? context.tr(
-                                  'Listening to your nutrition question...',
-                                  'أستمع إلى سؤالك الغذائي...',
+                                  'Converting voice to text...',
+                                  'جاري تحويل الصوت إلى نص...',
                                 )
-                              : context.tr(
-                                  'Ask SEHATI AI anything about your diet...',
-                                  'اسأل مساعد SEHATI الذكي عن نظامك الغذائي...',
-                                ),
+                              : isVoiceListening
+                                  ? context.tr(
+                                      'Listening... tap mic again to send',
+                                      'أستمع الآن... اضغط المايك مجدداً للإرسال',
+                                    )
+                                  : context.tr(
+                                      'Ask SEHATI AI anything about your diet...',
+                                      'اسأل مساعد SEHATI الذكي عن نظامك الغذائي...',
+                                    ),
                           hintStyle: AppTextStyles.bodyMedium.copyWith(
-                            color: isVoiceListening
+                            color: (isVoiceListening || isTranscribing)
                                 ? AppColors.accentAI
                                 : colors.onSurfaceVariant,
                           ),

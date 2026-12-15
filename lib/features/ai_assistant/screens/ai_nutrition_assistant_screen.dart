@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -55,6 +54,7 @@ class _AiNutritionAssistantScreenState
   late List<AiChatMessage> _messages;
   late bool _isInitialLoading;
   bool _isVoiceListening = false;
+  bool _isTranscribing = false;
   bool _isCoachTyping = false;
   String? _speakingMessageId;
   Timer? _replyTimer;
@@ -212,7 +212,7 @@ class _AiNutritionAssistantScreenState
   }
 
   Future<void> _handleVoiceToggle() async {
-    if (_isCoachTyping) return;
+    if (_isCoachTyping || _isTranscribing) return;
 
     if (!_isVoiceListening) {
       await _voiceService.stopSpeaking();
@@ -241,34 +241,62 @@ class _AiNutritionAssistantScreenState
       return;
     }
 
-    setState(() => _isVoiceListening = false);
-    final Uint8List? audioBytes =
-        await _voiceService.stopRecordingAndReadBytes();
-    if (!mounted) return;
-    if (audioBytes == null || audioBytes.isEmpty) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              context.tr(
-                'No voice audio captured. Please try again.',
-                'لم يتم التقاط صوت. حاول مرة أخرى.',
-              ),
-            ),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      return;
-    }
+    setState(() {
+      _isVoiceListening = false;
+      _isTranscribing = true;
+    });
 
-    final String lang = AppLocaleController.isArabic ? 'ar' : 'en';
-    final String? transcript =
-        await PlannerAndAssistantRepository.transcribeVoiceAudio(
-      audioBytes,
-      mimeType: 'audio/wav',
-      language: lang,
-    );
+    String? transcript;
+    try {
+      final VoiceRecordingResult recording =
+          await _voiceService.stopRecordingAndReadResult();
+      if (!mounted) return;
+      if (recording.bytes == null || recording.bytes!.isEmpty) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                context.tr(
+                  'No voice audio captured. Please try again.',
+                  'لم يتم التقاط صوت. حاول مرة أخرى.',
+                ),
+              ),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        return;
+      }
+
+      if (recording.isSilent) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                context.tr(
+                  'Microphone captured silence. If using Android Emulator, enable "Virtual microphone uses host audio input" in Emulator (...) -> Microphone.',
+                  'الميكروفون لم يلتقط أي صوت. إذا كنت تستخدم الإيميوليتر، فعّل خيار المايك من إعدادات الإيميوليتر (... ← Microphone).',
+                ),
+              ),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 5),
+            ),
+          );
+        return;
+      }
+
+      final String lang = AppLocaleController.isArabic ? 'ar' : 'en';
+      transcript = await PlannerAndAssistantRepository.transcribeVoiceAudio(
+        recording.bytes!,
+        mimeType: 'audio/wav',
+        language: lang,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isTranscribing = false);
+      }
+    }
     if (!mounted) return;
 
     if (transcript == null || transcript.trim().isEmpty) {
@@ -499,6 +527,7 @@ class _AiNutritionAssistantScreenState
               focusNode: _inputFocusNode,
               promptChips: AiAssistantMockData.quickPromptChips,
               isVoiceListening: _isVoiceListening,
+              isTranscribing: _isTranscribing,
               onSend: _handleSendMessage,
               onVoiceToggle: _handleVoiceToggle,
               onPromptChipTap: _handlePromptChipTap,
@@ -538,24 +567,28 @@ class _CoachTypingIndicator extends StatelessWidget {
           ),
         ),
         const SizedBox(width: AppSpacing.space8),
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.space16,
-            vertical: AppSpacing.space12,
-          ),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: colors.outline, width: 0.8),
-          ),
-          child: Text(
-            context.tr(
-              'SEHATI Coach is analyzing your metabolic balance...',
-              'مساعد SEHATI الذكي يحلل توازنك الغذائي...',
+        Flexible(
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.space16,
+              vertical: AppSpacing.space12,
             ),
-            style: AppTextStyles.bodySmall.copyWith(
-              color: AppColors.accentAI,
-              fontWeight: FontWeight.w500,
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: colors.outline, width: 0.8),
+            ),
+            child: Text(
+              context.tr(
+                'SEHATI Coach is analyzing your metabolic balance...',
+                'مساعد SEHATI الذكي يحلل توازنك الغذائي...',
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.bodySmall.copyWith(
+                color: AppColors.accentAI,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ),
