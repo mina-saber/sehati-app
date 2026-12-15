@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
@@ -154,8 +155,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
@@ -177,11 +179,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     Padding(
-                      padding: const EdgeInsets.only(left: AppSpacing.space4),
+                      padding: const EdgeInsetsDirectional.only(
+                        start: AppSpacing.space4,
+                      ),
                       child: Text(
-                        'Registered Email Address',
+                        context.tr('Registered Email Address', 'البريد الإلكتروني المسجل'),
                         style: AppTextStyles.labelButton.copyWith(
-                          color: AppColors.textSecondary,
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -197,7 +201,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         textInputAction: TextInputAction.done,
                         onChanged: (_) => setState(() {}),
                         onFieldSubmitted: (_) => _handleSendResetLink(),
-                        style: AppTextStyles.bodyMediumStrong,
+                        style: AppTextStyles.bodyMediumStrong.copyWith(
+                          color: colors.onSurface,
+                        ),
                         decoration: InputDecoration(
                           hintText: 'name@domain.com',
                           prefixIcon: const Icon(
@@ -208,33 +214,39 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           suffixIcon: _emailController.text.isNotEmpty
                               ? IconButton(
                                   onPressed: _clearEmail,
-                                  tooltip: 'Clear field',
-                                  icon: const Icon(
+                                  tooltip: context.tr('Clear field', 'مسح الحقل'),
+                                  icon: Icon(
                                     Icons.cancel_outlined,
                                     size: 18.0,
-                                    color: AppColors.textMuted,
+                                    color: colors.onSurfaceVariant,
                                   ),
                                 )
                               : null,
                           border: OutlineInputBorder(
                             borderRadius: AppRadius.cardBorderRadius,
-                            borderSide: const BorderSide(
-                              color: AppColors.border,
+                            borderSide: BorderSide(
+                              color: colors.outline,
                             ),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: AppRadius.cardBorderRadius,
-                            borderSide: const BorderSide(
-                              color: AppColors.border,
+                            borderSide: BorderSide(
+                              color: colors.outline,
                             ),
                           ),
                         ),
                         validator: (String? value) {
                           if (value == null || value.trim().isEmpty) {
-                            return 'Please enter your registered email';
+                            return context.tr(
+                              'Please enter your registered email',
+                              'يرجى إدخال بريدك الإلكتروني المسجل',
+                            );
                           }
                           if (!AuthMockData.isValidEmail(value)) {
-                            return 'Please enter a valid email address';
+                            return context.tr(
+                              'Please enter a valid email address',
+                              'أدخل بريداً إلكترونياً صحيحاً',
+                            );
                           }
                           return null;
                         },
@@ -249,9 +261,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               Container(
                 padding: AppSpacing.cardPadding,
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant.withValues(alpha: 0.7),
+                  color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
                   borderRadius: AppRadius.cardBorderRadius,
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: colors.outline),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -270,16 +282,22 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            AuthMockData.tokenizationTitle,
+                            context.tr(
+                              AuthMockData.tokenizationTitle,
+                              'تشفير آمن للاستعادة',
+                            ),
                             style: AppTextStyles.labelChip.copyWith(
                               color: AppColors.accentAI,
                             ),
                           ),
                           const SizedBox(height: 2.0),
                           Text(
-                            AuthMockData.tokenizationNote,
+                            context.tr(
+                              AuthMockData.tokenizationNote,
+                              'سيتم إرسال رابط آمن لإعادة تعيين كلمة المرور إلى بريدك المسجل.',
+                            ),
                             style: AppTextStyles.bodySmall.copyWith(
-                              color: AppColors.textSecondary,
+                              color: colors.onSurfaceVariant,
                               height: 1.4,
                             ),
                           ),
@@ -293,7 +311,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
               // Primary CTA
               CustomButton(
-                text: _isSending ? 'Sending Reset Link...' : 'Send Reset Link',
+                text: _isSending
+                    ? context.tr('Sending Reset Link...', 'جاري إرسال الرابط...')
+                    : context.tr('Send Reset Link', 'إرسال رابط الاستعادة'),
                 leadingIcon: const Icon(Icons.send_outlined),
                 borderRadius: AppRadius.sm,
                 isLoading: _isSending,
@@ -320,9 +340,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               Column(
                 children: <Widget>[
                   Text(
-                    'Remembered your credentials?',
+                    context.tr('Remembered your credentials?', 'تذكرت كلمة المرور؟'),
                     style: AppTextStyles.bodySmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.space4),
@@ -330,7 +350,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     onPressed: _handleReturnToSignIn,
                     icon: const Icon(Icons.keyboard_backspace_rounded, size: 18.0),
                     label: Text(
-                      'Return to Sign In',
+                      context.tr('Return to Sign In', 'العودة لتسجيل الدخول'),
                       style: AppTextStyles.titleSmall.copyWith(
                         color: AppColors.primary,
                       ),

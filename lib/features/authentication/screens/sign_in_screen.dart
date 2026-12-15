@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
@@ -301,6 +302,11 @@ class _SignInScreenState extends State<SignInScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              const Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: LanguageToggleChip(),
+              ),
+              const SizedBox(height: AppSpacing.space8),
               const SignInBrandHeader(),
               const SizedBox(height: AppSpacing.space24),
               QuickDemoProfileBanner(
@@ -318,7 +324,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: <Widget>[
                         Text(
-                          'Email Address',
+                          context.tr('Email Address', 'البريد الإلكتروني'),
                           style: AppTextStyles.labelChip.copyWith(
                             color: AppColors.textSecondary,
                           ),
@@ -410,7 +416,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: <Widget>[
                         Text(
-                          'Password',
+                          context.tr('Password', 'كلمة المرور'),
                           style: AppTextStyles.labelChip.copyWith(
                             color: AppColors.textSecondary,
                           ),
@@ -538,7 +544,7 @@ class _SignInScreenState extends State<SignInScreen> {
                                 ),
                                 const SizedBox(width: AppSpacing.space8),
                                 Text(
-                                  'Remember me',
+                                  context.tr('Remember me', 'تذكرني'),
                                   style: AppTextStyles.bodySmall.copyWith(
                                     color: AppColors.textSecondary,
                                   ),
@@ -558,7 +564,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
                           child: Text(
-                            'Forgot Password?',
+                            context.tr('Forgot Password?', 'نسيت كلمة المرور؟'),
                             style: AppTextStyles.labelChip.copyWith(
                               color: AppColors.primary,
                             ),
@@ -571,8 +577,8 @@ class _SignInScreenState extends State<SignInScreen> {
                     // Primary Sign In CTA
                     CustomButton(
                       text: _isSubmitting
-                          ? 'Verifying Health Pass...'
-                          : 'Sign In',
+                          ? context.tr('Verifying Health Pass...', 'جارٍ التحقق...')
+                          : context.tr('Sign In', 'تسجيل الدخول'),
                       trailingIcon: const Icon(Icons.arrow_forward_rounded),
                       borderRadius: AppRadius.sm,
                       isLoading: _isSubmitting,

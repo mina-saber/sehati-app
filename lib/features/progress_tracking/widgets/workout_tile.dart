@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -14,6 +15,7 @@ class WorkoutTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return SehatiCard(
       padding: AppSpacing.cardPadding,
       child: Row(
@@ -31,7 +33,9 @@ class WorkoutTile extends StatelessWidget {
                   entry.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.titleMedium,
+                  style: AppTextStyles.titleMedium.copyWith(
+                    color: colors.onSurface,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.space4),
                 Text(
@@ -39,7 +43,7 @@ class WorkoutTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
               ],
@@ -56,7 +60,12 @@ class WorkoutTile extends StatelessWidget {
                   AppTextStyles.titleLarge.copyWith(color: AppColors.primary),
                 ),
               ),
-              const Text('kcal', style: AppTextStyles.bodySmall),
+              Text(
+                context.tr('kcal', 'سعرة'),
+                style: AppTextStyles.bodySmall.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
             ],
           ),
         ],

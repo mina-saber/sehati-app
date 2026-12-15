@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -20,11 +21,12 @@ class AiInsightCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final String proteinTargetText =
         remainingProteinGrams > 0 ? '${remainingProteinGrams}g more protein' : 'your 110g protein goal';
 
     return SehatiCard(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       elevation: SehatiElevationLevel.level0,
       onTap: onTap,
       padding: const EdgeInsets.all(AppSpacing.space16),
@@ -35,8 +37,8 @@ class AiInsightCard extends StatelessWidget {
             width: 34,
             height: 34,
             margin: const EdgeInsets.only(top: 2),
-            decoration: const BoxDecoration(
-              color: AppColors.accentAIContainer,
+            decoration: BoxDecoration(
+              color: colors.tertiaryContainer,
               shape: BoxShape.circle,
             ),
             child: const Icon(
@@ -56,7 +58,7 @@ class AiInsightCard extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     Text(
-                      'AI INSIGHT',
+                      context.tr('AI INSIGHT', 'توصية ذكية'),
                       style: AppTextStyles.labelSmall.copyWith(
                         color: AppColors.accentAI,
                         fontWeight: FontWeight.w700,
@@ -73,7 +75,7 @@ class AiInsightCard extends StatelessWidget {
                         borderRadius: AppRadius.pillBorderRadius,
                       ),
                       child: Text(
-                        'RECOMMENDED',
+                        context.tr('RECOMMENDED', 'موصى به'),
                         style: AppTextStyles.labelSmall.copyWith(
                           fontSize: 10,
                           color: AppColors.accentAI,
@@ -88,27 +90,46 @@ class AiInsightCard extends StatelessWidget {
                 Text.rich(
                   TextSpan(
                     style: AppTextStyles.bodySmall.copyWith(
-                      color: AppColors.textPrimary,
+                      color: colors.onSurface,
                       height: 1.5,
                     ),
-                    children: <InlineSpan>[
-                      const TextSpan(text: 'To hit '),
-                      TextSpan(
-                        text: remainingProteinGrams > 0
-                            ? '110g protein'
-                            : proteinTargetText,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const TextSpan(text: ' goal within your remaining '),
-                      TextSpan(
-                        text: '$remainingCalories kcal',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const TextSpan(
-                        text:
-                            ', consider a grilled salmon salad or crisp tofu quinoa bowl for dinner.',
-                      ),
-                    ],
+                    children: context.isArabic
+                        ? <InlineSpan>[
+                            const TextSpan(text: 'لتحقيق هدف '),
+                            TextSpan(
+                              text: remainingProteinGrams > 0
+                                  ? '110 جم بروتين'
+                                  : '$remainingProteinGrams جم بروتين إضافي',
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const TextSpan(text: ' ضمن السعرات المتبقية ('),
+                            TextSpan(
+                              text: '$remainingCalories سعرة',
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const TextSpan(
+                              text:
+                                  ')، جرّب سلطة السلمون المشوي أو طبق التوفو بالكينوا للعشاء.',
+                            ),
+                          ]
+                        : <InlineSpan>[
+                            const TextSpan(text: 'To hit '),
+                            TextSpan(
+                              text: remainingProteinGrams > 0
+                                  ? '110g protein'
+                                  : proteinTargetText,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const TextSpan(text: ' goal within your remaining '),
+                            TextSpan(
+                              text: '$remainingCalories kcal',
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const TextSpan(
+                              text:
+                                  ', consider a grilled salmon salad or crisp tofu quinoa bowl for dinner.',
+                            ),
+                          ],
                   ),
                 ),
               ],

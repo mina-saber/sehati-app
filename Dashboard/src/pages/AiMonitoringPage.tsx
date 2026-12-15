@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
+import { fetchAiMonitoringData, formatRelativeTime } from '../services/adminApi';
 
 interface AiErrorRow {
   id: string;
@@ -132,15 +133,69 @@ export function AiMonitoringPage() {
   const [timeRange, setTimeRange] = useState('24h');
   const [modelFilter, setModelFilter] = useState('all');
   const [activityFilter, setActivityFilter] = useState<'all' | 'Food Recognition' | 'Weight Prediction'>('all');
-  const [errors, setErrors] = useState<AiErrorRow[]>(INITIAL_ERRORS);
+  const [errors, setErrors] = useState<AiErrorRow[]>([]);
+  const [activityRows, setActivityRows] = useState<
+    { req: string; service: string; user: string; time: string; ms: string; status: string }[]
+  >([]);
   const [inspectedErrorId, setInspectedErrorId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchAiMonitoringData()
+      .then(({ scans, predictions }) => {
+        if (!active) return;
+        const flaggedErrors: AiErrorRow[] = scans
+          .filter((s) => s.status !== 'completed' || s.userCorrected || s.errorCode != null)
+          .map((s) => ({
+            id: `#${s.id.slice(0, 6).toUpperCase()}`,
+            reqId: s.id.slice(0, 10),
+            service: 'Food Recognition',
+            code: s.errorCode || (s.userCorrected ? 'USER_CORRECTED_OUTPUT' : 'SCAN_FALLBACK'),
+            detail: `${s.detectedTitle || 'Food scan'} • ${s.calories ?? 0} kcal`,
+            timestamp: formatRelativeTime(s.createdAt),
+            fallback: s.userCorrected ? 'User Corrected' : 'Fallback Applied',
+            resolved: s.status === 'completed',
+            device: s.modelVersion || 'vision-v2',
+            confidence: s.confidenceScore != null ? s.confidenceScore.toFixed(2) : 'N/A',
+            latency: 'Live',
+            img: s.imageUrl ?? undefined,
+            jsonPayload: JSON.stringify(s, null, 2),
+          }));
+
+        const scanActivity = scans.map((s) => ({
+          req: `#SCN-${s.id.slice(0, 6).toUpperCase()}`,
+          service: 'Food Recognition',
+          user: s.userId.slice(0, 8),
+          time: formatRelativeTime(s.createdAt),
+          ms: s.confidenceScore != null ? `${Math.round(s.confidenceScore * 100)}% conf` : 'N/A',
+          status: s.status,
+        }));
+        const predActivity = predictions.map((p) => ({
+          req: `#WGT-${p.id.slice(0, 6).toUpperCase()}`,
+          service: 'Weight Prediction',
+          user: p.userId.slice(0, 8),
+          time: formatRelativeTime(p.createdAt),
+          ms: `${p.predictedWeightKg} kg (${p.horizonDays}d)`,
+          status: 'Completed 200 OK',
+        }));
+
+        setErrors(flaggedErrors);
+        setActivityRows([...scanActivity, ...predActivity]);
+      })
+      .catch((err) => {
+        if (active) showToast(`Failed to load AI telemetry: ${String(err)}`, 'error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   const filteredActivity = useMemo(
     () =>
-      ACTIVITY_ROWS.filter(
+      activityRows.filter(
         (r) => activityFilter === 'all' || r.service === activityFilter
       ),
-    [activityFilter]
+    [activityRows, activityFilter]
   );
 
   const inspectedError = errors.find((e) => e.id === inspectedErrorId) ?? null;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -21,6 +22,7 @@ class WeeklyRhythmCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return SehatiCard(
       padding: AppSpacing.cardPadding,
       borderRadius: AppRadius.card,
@@ -34,12 +36,20 @@ class WeeklyRhythmCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    const Text('Weekly Rhythm', style: AppTextStyles.titleLarge),
+                    Text(
+                      context.tr('Weekly Rhythm', 'الإيقاع الأسبوعي'),
+                      style: AppTextStyles.titleLarge.copyWith(
+                        color: colors.onSurface,
+                      ),
+                    ),
                     const SizedBox(height: 2),
                     Text(
-                      '$completedDays of 7 days completed target',
+                      context.tr(
+                        '$completedDays of 7 days completed target',
+                        'تم إنجاز $completedDays من أصل 7 أيام',
+                      ),
                       style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -51,7 +61,7 @@ class WeeklyRhythmCard extends StatelessWidget {
                   vertical: AppSpacing.space4,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.accentAIContainer,
+                  color: colors.tertiaryContainer,
                   borderRadius: AppRadius.pillBorderRadius,
                 ),
                 child: Row(
@@ -64,7 +74,7 @@ class WeeklyRhythmCard extends StatelessWidget {
                     ),
                     const SizedBox(width: AppSpacing.space4),
                     Text(
-                      'Streak: ${streakDays}d',
+                      context.tr('Streak: ${streakDays}d', 'سلسلة: $streakDays ي'),
                       style: AppTextStyles.labelChip.copyWith(
                         color: AppColors.primary,
                       ),
@@ -82,7 +92,7 @@ class WeeklyRhythmCard extends StatelessWidget {
               children: <Widget>[
                 for (int i = 0; i < mockWeeklyRhythm.length; i++) ...<Widget>[
                   if (i > 0) const SizedBox(width: AppSpacing.space4),
-                  Expanded(child: _bar(i)),
+                  Expanded(child: _bar(context, i)),
                 ],
               ],
             ),
@@ -92,13 +102,14 @@ class WeeklyRhythmCard extends StatelessWidget {
     );
   }
 
-  Widget _bar(int i) {
+  Widget _bar(BuildContext context, int i) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final WeeklyBar bar = mockWeeklyRhythm[i];
     final bool isToday = i == mockTodayIndex;
     final bool isFuture = i > mockTodayIndex;
     final Color color = isToday
         ? AppColors.primary
-        : (isFuture ? AppColors.accentAIContainer : AppColors.primaryContainer);
+        : (isFuture ? colors.tertiaryContainer : colors.primaryContainer);
 
     return Column(
       mainAxisAlignment: MainAxisAlignment.end,
@@ -117,7 +128,7 @@ class WeeklyRhythmCard extends StatelessWidget {
           bar.day,
           style: AppTextStyles.labelMedium.copyWith(
             fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
-            color: isToday ? AppColors.primary : AppColors.textSecondary,
+            color: isToday ? AppColors.primary : colors.onSurfaceVariant,
           ),
         ),
       ],

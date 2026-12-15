@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -27,6 +28,14 @@ class WeightChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final String localizedPastLabel = context.isArabic
+        ? data.pastLabel
+            .replaceAll('logs', 'سجل')
+            .replaceAll('days', 'يوم')
+            .replaceAll('mo', 'ش')
+        : data.pastLabel;
+
     return SehatiCard(
       padding: AppSpacing.cardPadding,
       borderRadius: AppRadius.lg,
@@ -40,9 +49,9 @@ class WeightChartCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    'Current Weight',
+                    context.tr('Current Weight', 'الوزن الحالي'),
                     style: AppTextStyles.labelMedium.copyWith(
-                      color: AppColors.textSecondary,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -51,11 +60,15 @@ class WeightChartCard extends StatelessWidget {
                       children: <InlineSpan>[
                         TextSpan(
                           text: currentWeight.toStringAsFixed(1),
-                          style: AppTextStyles.metricDisplay,
+                          style: AppTextStyles.metricDisplay.copyWith(
+                            color: colors.onSurface,
+                          ),
                         ),
-                        const TextSpan(
-                          text: ' kg',
-                          style: AppTextStyles.titleMedium,
+                        TextSpan(
+                          text: context.tr(' kg', ' كجم'),
+                          style: AppTextStyles.titleMedium.copyWith(
+                            color: colors.onSurface,
+                          ),
                         ),
                       ],
                     ),
@@ -76,7 +89,7 @@ class WeightChartCard extends StatelessWidget {
                       ),
                       const SizedBox(width: AppSpacing.space4),
                       Text(
-                        'Target',
+                        context.tr('Target', 'الهدف'),
                         style: AppTextStyles.labelMedium.copyWith(
                           color: AppColors.accentAI,
                         ),
@@ -90,12 +103,16 @@ class WeightChartCard extends StatelessWidget {
                         TextSpan(
                           text: targetWeight.toStringAsFixed(1),
                           style: AppTextStyles.tabular(
-                            AppTextStyles.headlineMedium,
+                            AppTextStyles.headlineMedium.copyWith(
+                              color: colors.onSurface,
+                            ),
                           ),
                         ),
-                        const TextSpan(
-                          text: ' kg',
-                          style: AppTextStyles.bodyMedium,
+                        TextSpan(
+                          text: context.tr(' kg', ' كجم'),
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            color: colors.onSurface,
+                          ),
                         ),
                       ],
                     ),
@@ -127,9 +144,12 @@ class WeightChartCard extends StatelessWidget {
               Flexible(
                 flex: 3,
                 child: Text(
-                  'Actual (${data.pastLabel})',
+                  context.tr(
+                    'Actual (${data.pastLabel})',
+                    'الفعلي ($localizedPastLabel)',
+                  ),
                   style: AppTextStyles.labelMedium.copyWith(
-                    color: AppColors.textPrimary,
+                    color: colors.onSurface,
                   ),
                 ),
               ),
@@ -144,7 +164,10 @@ class WeightChartCard extends StatelessWidget {
               Flexible(
                 flex: 4,
                 child: Text(
-                  'AI Forecast (−$deficit kcal/d)',
+                  context.tr(
+                    'AI Forecast (−$deficit kcal/d)',
+                    'توقع AI (−$deficit سعرة/ي)',
+                  ),
                   style: AppTextStyles.labelMedium.copyWith(
                     color: AppColors.accentAI,
                   ),
@@ -156,7 +179,7 @@ class WeightChartCard extends StatelessWidget {
                 child: Text(
                   endDateLabel,
                   style: AppTextStyles.labelMedium.copyWith(
-                    color: AppColors.textPrimary,
+                    color: colors.onSurface,
                   ),
                 ),
               ),
@@ -170,29 +193,34 @@ class WeightChartCard extends StatelessWidget {
               vertical: AppSpacing.space8,
             ),
             decoration: BoxDecoration(
-              color: AppColors.surfaceVariant,
+              color: colors.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(AppRadius.sm),
             ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  const Icon(
+                  Icon(
                     Icons.blur_on,
                     size: 16,
-                    color: AppColors.textMuted,
+                    color: colors.onSurfaceVariant,
                   ),
                   const SizedBox(width: 6),
-                  const Text(
-                    'Uncertainty Margin: ',
-                    style: AppTextStyles.bodySmall,
+                  Text(
+                    context.tr('Uncertainty Margin: ', 'هامش التغيّر: '),
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                   Text(
-                    '±0.4 kg metabolic variance',
+                    context.tr(
+                      '±0.4 kg metabolic variance',
+                      '±0.4 كجم تباين أيضي',
+                    ),
                     style: AppTextStyles.labelChip.copyWith(
-                      color: AppColors.textPrimary,
+                      color: colors.onSurface,
                     ),
                   ),
                 ],

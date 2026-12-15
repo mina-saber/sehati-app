@@ -1,5 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useToast } from '../context/ToastContext';
+import {
+  createGlobalRecommendation,
+  fetchRecommendations,
+} from '../services/adminApi';
 
 interface TipItem {
   id: string;
@@ -85,16 +89,50 @@ const INITIAL_TIPS: TipItem[] = [
 
 export function TipsRecommendationsPage() {
   const { showToast } = useToast();
-  const [tips, setTips] = useState<TipItem[]>(INITIAL_TIPS);
+  const [tips, setTips] = useState<TipItem[]>([]);
   const [catTab, setCatTab] = useState('All Tips');
   const [search, setSearch] = useState('');
   const [triggerFilter, setTriggerFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
-  const [selectedId, setSelectedId] = useState('t1');
+  const [selectedId, setSelectedId] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetchRecommendations()
+      .then((rows) => {
+        if (!active) return;
+        const mapped: TipItem[] = rows.map((r) => ({
+          id: r.id,
+          title: r.title,
+          desc: r.description,
+          category:
+            r.category.includes('swap') || r.category.includes('alternative')
+              ? 'Healthy Alternatives'
+              : r.category.includes('nudge')
+              ? 'Meal Nudge'
+              : 'Daily Wisdom',
+          trigger: r.reason || (r.isGlobal ? 'Global Tip' : 'Personalized'),
+          goal: 'All Goals',
+          engagement: 'Live',
+          helpful: r.isGlobal ? 'Global' : 'User-specific',
+          status: 'Active',
+          icon: 'lightbulb',
+          iconCls: 'bg-primary-fixed text-on-primary-fixed',
+        }));
+        setTips(mapped);
+        if (mapped.length > 0) setSelectedId((prev) => prev || mapped[0].id);
+      })
+      .catch((err) => {
+        if (active) showToast(`Failed to load recommendations: ${String(err)}`, 'error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -133,28 +171,44 @@ export function TipsRecommendationsPage() {
 
   const activeTip = tips.find((t) => t.id === selectedId) ?? tips[0];
 
-  const handleAddTip = (e: React.FormEvent) => {
+  const handleAddTip = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    const item: TipItem = {
-      id: `t-${Date.now()}`,
-      title: newTitle.trim(),
-      desc: newDesc.trim() || 'Smart contextual recommendation delivered in-app.',
-      category: 'Daily Wisdom',
-      trigger: 'Post-Meal Log',
-      goal: 'All Goals',
-      engagement: 'New',
-      helpful: '0 helpful',
-      status: 'Active',
-      icon: 'lightbulb',
-      iconCls: 'bg-primary-fixed text-on-primary-fixed',
-    };
-    setTips((prev) => [item, ...prev]);
-    setSelectedId(item.id);
-    setNewTitle('');
-    setNewDesc('');
-    setAddOpen(false);
-    showToast(`Added "${item.title}" to Tips queue.`);
+    try {
+      await createGlobalRecommendation({
+        category: 'daily_wisdom',
+        title: newTitle.trim(),
+        description: newDesc.trim() || 'Smart contextual recommendation delivered in-app.',
+        reason: 'Published from SEHATI Admin Console',
+      });
+      const rows = await fetchRecommendations();
+      const mapped: TipItem[] = rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        desc: r.description,
+        category:
+          r.category.includes('swap') || r.category.includes('alternative')
+            ? 'Healthy Alternatives'
+            : r.category.includes('nudge')
+            ? 'Meal Nudge'
+            : 'Daily Wisdom',
+        trigger: r.reason || (r.isGlobal ? 'Global Tip' : 'Personalized'),
+        goal: 'All Goals',
+        engagement: 'Live',
+        helpful: r.isGlobal ? 'Global' : 'User-specific',
+        status: 'Active',
+        icon: 'lightbulb',
+        iconCls: 'bg-primary-fixed text-on-primary-fixed',
+      }));
+      setTips(mapped);
+      if (mapped.length > 0) setSelectedId(mapped[0].id);
+      setNewTitle('');
+      setNewDesc('');
+      setAddOpen(false);
+      showToast(`Published "${newTitle.trim()}" to Supabase Recommendations.`);
+    } catch (err) {
+      showToast(`Failed to publish tip: ${String(err)}`, 'error');
+    }
   };
 
   return (

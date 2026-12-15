@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_text_field.dart';
+import '../../../core/widgets/sehati_avatar_image.dart';
 import '../../../shared/repositories/auth_repository.dart';
 import '../../../shared/repositories/daily_sync_notifier.dart';
 import '../../../shared/repositories/daily_tracking_repository.dart';
@@ -58,6 +60,7 @@ class Screen09HomeDashboard extends StatefulWidget {
 
 class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
   late HomeDashboardState _state;
+  late bool _isInitialLoading;
   bool _waterFeedbackActive = false;
   Timer? _waterFeedbackTimer;
   final ScrollController _scrollController = ScrollController();
@@ -66,6 +69,8 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
   void initState() {
     super.initState();
     _state = widget.initialState;
+    _isInitialLoading =
+        SupabaseService.isInitialized && AuthRepository.currentUser != null;
     DailySyncNotifier.instance.addListener(_onDailySync);
     _loadLiveDashboard();
   }
@@ -84,14 +89,24 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
 
   Future<void> _loadLiveDashboard() async {
     if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      if (_isInitialLoading && mounted) {
+        setState(() => _isInitialLoading = false);
+      }
       return;
     }
-    final HomeDashboardState live =
-        await DailyTrackingRepository.fetchDashboardState();
-    if (!mounted) return;
-    setState(() {
-      _state = live;
-    });
+    try {
+      final HomeDashboardState live =
+          await DailyTrackingRepository.fetchDashboardState();
+      if (!mounted) return;
+      setState(() {
+        _state = live;
+        _isInitialLoading = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isInitialLoading = false);
+      }
+    }
   }
 
   Future<void> _handleLogWater() async {
@@ -168,9 +183,11 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
-                    const Text(
-                      'Weight Check-in',
-                      style: AppTextStyles.headlineMedium,
+                    Text(
+                      sheetContext.tr('Weight Check-in', 'تسجيل الوزن'),
+                      style: AppTextStyles.headlineMedium.copyWith(
+                        color: Theme.of(sheetContext).colorScheme.onSurface,
+                      ),
                     ),
                     if (widget.onWeightTrackerTap != null)
                       TextButton(
@@ -178,21 +195,25 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                           Navigator.of(sheetContext).pop();
                           widget.onWeightTrackerTap!();
                         },
-                        child: const Text('History'),
+                        child: Text(sheetContext.tr('History', 'السجل')),
                       ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.space4),
                 Text(
-                  _state.lastWeightNote,
+                  sheetContext.isArabic
+                      ? _state.lastWeightNote
+                          .replaceAll('Last recorded:', 'آخر تسجيل:')
+                          .replaceAll('(Just now)', '(الآن)')
+                      : _state.lastWeightNote,
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.space16),
                 CustomTextField(
                   controller: controller,
-                  label: 'Today\'s Weight (kg)',
+                  label: sheetContext.tr("Today's Weight (kg)", 'وزن اليوم (كجم)'),
                   hintText: 'e.g. 61.2',
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -200,18 +221,24 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                   prefixIcon: const Icon(Icons.monitor_weight_outlined),
                   validator: (String? value) {
                     if (value == null || value.trim().isEmpty) {
-                      return 'Please enter your current weight.';
+                      return sheetContext.tr(
+                        'Please enter your current weight.',
+                        'من فضلك أدخل وزنك الحالي.',
+                      );
                     }
                     final double? parsed = double.tryParse(value.trim());
                     if (parsed == null || parsed < 25 || parsed > 300) {
-                      return 'Enter a valid weight between 25 and 300 kg.';
+                      return sheetContext.tr(
+                        'Enter a valid weight between 25 and 300 kg.',
+                        'أدخل وزناً صحيحاً بين 25 و300 كجم.',
+                      );
                     }
                     return null;
                   },
                 ),
                 const SizedBox(height: AppSpacing.space16),
                 CustomButton(
-                  text: 'Save Weight Check-in',
+                  text: sheetContext.tr('Save Weight Check-in', 'حفظ الوزن'),
                   onPressed: () async {
                     if (!(formKey.currentState?.validate() ?? false)) return;
                     final double enteredWeight =
@@ -276,15 +303,20 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const Text(
-                'Quick Log Dinner',
-                style: AppTextStyles.headlineMedium,
+              Text(
+                sheetContext.tr('Quick Log Dinner', 'تسجيل سريع للعشاء'),
+                style: AppTextStyles.headlineMedium.copyWith(
+                  color: Theme.of(sheetContext).colorScheme.onSurface,
+                ),
               ),
               const SizedBox(height: AppSpacing.space4),
               Text(
-                'Recommended options for your ${_state.caloriesRemaining} kcal remaining budget:',
+                sheetContext.tr(
+                  'Recommended options for your ${_state.caloriesRemaining} kcal remaining budget:',
+                  'خيارات مقترحة ضمن المتبقي لك (${_state.caloriesRemaining} سعرة):',
+                ),
                 style: AppTextStyles.bodySmall.copyWith(
-                  color: AppColors.textSecondary,
+                  color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: AppSpacing.space16),
@@ -357,26 +389,26 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                 style: AppTextStyles.bodyMedium,
               ),
               const SizedBox(height: AppSpacing.space16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: <Widget>[
-                  _MacroDetailChip(
-                    label: 'Protein',
-                    grams: meal.proteinGrams,
-                    color: AppColors.macroProtein,
-                  ),
-                  _MacroDetailChip(
-                    label: 'Carbs',
-                    grams: meal.carbsGrams,
-                    color: AppColors.macroCarbs,
-                  ),
-                  _MacroDetailChip(
-                    label: 'Fats',
-                    grams: meal.fatsGrams,
-                    color: AppColors.macroFat,
-                  ),
-                ],
-              ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: <Widget>[
+                    _MacroDetailChip(
+                      label: sheetContext.tr('Protein', 'بروتين'),
+                      grams: meal.proteinGrams,
+                      color: AppColors.macroProtein,
+                    ),
+                    _MacroDetailChip(
+                      label: sheetContext.tr('Carbs', 'كربوهيدرات'),
+                      grams: meal.carbsGrams,
+                      color: AppColors.macroCarbs,
+                    ),
+                    _MacroDetailChip(
+                      label: sheetContext.tr('Fats', 'دهون'),
+                      grams: meal.fatsGrams,
+                      color: AppColors.macroFat,
+                    ),
+                  ],
+                ),
             ],
           ),
         );
@@ -403,7 +435,12 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const Text('Notifications', style: AppTextStyles.headlineMedium),
+              Text(
+                sheetContext.tr('Notifications', 'الإشعارات'),
+                style: AppTextStyles.headlineMedium.copyWith(
+                  color: Theme.of(sheetContext).colorScheme.onSurface,
+                ),
+              ),
               const SizedBox(height: AppSpacing.space12),
               ...DashboardMockData.notifications.map(
                 (({String title, String body, String time}) item) => ListTile(
@@ -431,7 +468,7 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -439,13 +476,16 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
             // Top App Header
             _DashboardTopHeader(
               avatarAssetPath: _state.avatarAssetPath,
+              avatarUrl: _isInitialLoading ? null : _state.avatarUrl,
               onNotificationsTap: _handleNotificationsTap,
               onProfileTap: widget.onProfileTap ??
                   () => _showPendingIntegrationMessage('Profile & Settings'),
             ),
             // Scrollable Body
             Expanded(
-              child: RefreshIndicator(
+              child: _isInitialLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : RefreshIndicator(
                 onRefresh: _loadLiveDashboard,
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -466,7 +506,9 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                       children: <Widget>[
                         Flexible(
                           child: Text(
-                            _state.greeting,
+                            context.isArabic
+                                ? _state.greeting.replaceFirst('Good afternoon,', 'أهلاً،').replaceFirst('Good morning,', 'صباح الخير،').replaceFirst('Good evening,', 'مساء الخير،')
+                                : _state.greeting,
                             style: AppTextStyles.headlineLarge,
                           ),
                         ),
@@ -495,7 +537,10 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                         ),
                         const SizedBox(width: AppSpacing.space8),
                         Text(
-                          '🔥 Day ${_state.streakDays} Streak',
+                          context.tr(
+                            '🔥 Day ${_state.streakDays} Streak',
+                            '🔥 سلسلة ${_state.streakDays} يوم',
+                          ),
                           style: AppTextStyles.labelSmall.copyWith(
                             color: AppColors.primary,
                             fontWeight: FontWeight.w700,
@@ -586,23 +631,26 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
 class _DashboardTopHeader extends StatelessWidget {
   const _DashboardTopHeader({
     required this.avatarAssetPath,
+    this.avatarUrl,
     required this.onNotificationsTap,
     required this.onProfileTap,
   });
 
   final String avatarAssetPath;
+  final String? avatarUrl;
   final VoidCallback onNotificationsTap;
   final VoidCallback onProfileTap;
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
       height: 60,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenMargin),
       decoration: BoxDecoration(
-        color: AppColors.surface.withValues(alpha: 0.92),
-        border: const Border(
-          bottom: BorderSide(color: AppColors.border, width: 0.8),
+        color: colors.surface.withValues(alpha: 0.94),
+        border: Border(
+          bottom: BorderSide(color: colors.outline, width: 0.8),
         ),
         boxShadow: AppShadows.level0,
       ),
@@ -634,9 +682,9 @@ class _DashboardTopHeader extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'Daily Dashboard',
+                    context.tr('Daily Dashboard', 'لوحة المتابعة اليومية'),
                     style: AppTextStyles.labelSmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: colors.onSurfaceVariant,
                       height: 1.2,
                     ),
                   ),
@@ -648,12 +696,12 @@ class _DashboardTopHeader extends StatelessWidget {
             children: <Widget>[
               IconButton(
                 onPressed: onNotificationsTap,
-                icon: const Icon(
+                icon: Icon(
                   Icons.notifications_none_rounded,
                   size: 22,
-                  color: AppColors.textSecondary,
+                  color: colors.onSurfaceVariant,
                 ),
-                tooltip: 'Notifications',
+                tooltip: context.tr('Notifications', 'الإشعارات'),
               ),
               const SizedBox(width: 4),
               InkWell(
@@ -672,9 +720,10 @@ class _DashboardTopHeader extends StatelessWidget {
                         ),
                       ),
                       child: ClipOval(
-                        child: Image.asset(
-                          avatarAssetPath,
-                          fit: BoxFit.cover,
+                        child: SehatiAvatarImage(
+                          avatarUrl: avatarUrl,
+                          assetPath: avatarAssetPath,
+                          fallbackIconSize: 20,
                         ),
                       ),
                     ),

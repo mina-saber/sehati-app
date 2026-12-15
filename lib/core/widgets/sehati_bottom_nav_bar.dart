@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_constants.dart';
+import '../localization/app_localizations.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_shadows.dart';
 import '../theme/app_text_styles.dart';
@@ -31,13 +32,16 @@ class SehatiBottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface.withValues(alpha: 0.96),
-        border: const Border(
-          top: BorderSide(color: AppColors.border, width: 1.0),
+        color: colors.surface.withValues(alpha: 0.96),
+        border: Border(
+          top: BorderSide(color: colors.outline, width: 1.0),
         ),
-        boxShadow: AppShadows.level2,
+        boxShadow: Theme.of(context).brightness == Brightness.dark
+            ? AppShadows.level0
+            : AppShadows.level2,
       ),
       child: SafeArea(
         top: false,
@@ -49,7 +53,7 @@ class SehatiBottomNavBar extends StatelessWidget {
                 child: _NavTabItem(
                   icon: Icons.home_outlined,
                   activeIcon: Icons.home_rounded,
-                  label: 'Home',
+                  label: context.tr('Home', 'الرئيسية'),
                   isActive: currentIndex == 0,
                   onTap: () => onTabSelected(0),
                 ),
@@ -58,7 +62,7 @@ class SehatiBottomNavBar extends StatelessWidget {
                 child: _NavTabItem(
                   icon: Icons.menu_book_outlined,
                   activeIcon: Icons.menu_book_rounded,
-                  label: 'Diary',
+                  label: context.tr('Diary', 'اليوميات'),
                   isActive: currentIndex == 1,
                   onTap: () => onTabSelected(1),
                 ),
@@ -74,7 +78,11 @@ class SehatiBottomNavBar extends StatelessWidget {
                 child: _NavTabItem(
                   icon: fourthTabIcon,
                   activeIcon: fourthTabIcon,
-                  label: fourthTabLabel,
+                  label: fourthTabLabel == 'Analytics'
+                      ? context.tr('Analytics', 'التحليلات')
+                      : fourthTabLabel == 'Goals'
+                          ? context.tr('Goals', 'الأهداف')
+                          : fourthTabLabel,
                   isActive: currentIndex == 3,
                   onTap: () => onTabSelected(3),
                 ),
@@ -83,7 +91,7 @@ class SehatiBottomNavBar extends StatelessWidget {
                 child: _NavTabItem(
                   icon: Icons.person_outline_rounded,
                   activeIcon: Icons.person_rounded,
-                  label: 'Profile',
+                  label: context.tr('Profile', 'حسابي'),
                   isActive: currentIndex == 4,
                   onTap: () => onTabSelected(4),
                 ),
@@ -113,7 +121,9 @@ class _NavTabItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color color = isActive ? AppColors.primary : AppColors.textSecondary;
+    final Color color = isActive
+        ? AppColors.primary
+        : Theme.of(context).colorScheme.onSurfaceVariant;
 
     return InkWell(
       onTap: onTap,
@@ -181,7 +191,7 @@ class _CenterScanAiItem extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              'Scan AI',
+              context.tr('Scan AI', 'فحص AI'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyles.labelSmall.copyWith(

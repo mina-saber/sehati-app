@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../data/user_setup_mock_data.dart';
@@ -169,14 +170,22 @@ class _HealthAndGoalsSetupScreenState extends State<HealthAndGoalsSetupScreen> {
 
   String? _validateTargetWeight(String? value) {
     final double? parsed = double.tryParse(value?.trim() ?? '');
-    if (parsed == null) return 'Enter your target weight';
+    if (parsed == null) {
+      return context.tr('Enter your target weight', 'أدخل الوزن المستهدف');
+    }
     if (_unitSystem == MeasurementUnit.metric) {
       if (parsed < 30 || parsed > 300) {
-        return 'Target weight must be 30–300 kg';
+        return context.tr(
+          'Target weight must be 30–300 kg',
+          'يجب أن يكون الوزن المستهدف بين ٣٠ و٣٠٠ كجم',
+        );
       }
     } else {
       if (parsed < 66 || parsed > 661) {
-        return 'Target weight must be 66–661 lbs';
+        return context.tr(
+          'Target weight must be 66–661 lbs',
+          'يجب أن يكون الوزن المستهدف بين ٦٦ و٦٦١ رطل',
+        );
       }
     }
     return null;
@@ -229,13 +238,15 @@ class _HealthAndGoalsSetupScreenState extends State<HealthAndGoalsSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final bool isMetric = _unitSystem == MeasurementUnit.metric;
-    final String unitLabel = isMetric ? 'kg' : 'lbs';
+    final String unitLabel =
+        isMetric ? context.tr('kg', 'كجم') : context.tr('lbs', 'رطل');
     final String currentWeightDisplay =
         '${_formatWeightForUnit(_currentWeightKg, _unitSystem)} $unitLabel';
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: GestureDetector(
           onTap: () => FocusScope.of(context).unfocus(),
@@ -261,34 +272,46 @@ class _HealthAndGoalsSetupScreenState extends State<HealthAndGoalsSetupScreen> {
                     onBackPressed: _handleBack,
                   ),
                   const SizedBox(height: AppSpacing.space16),
-                  const SetupContextBadge(
+                  SetupContextBadge(
                     icon: Icons.psychology_outlined,
-                    label: 'Bio-Adaptive Profiling',
-                    backgroundColor: AppColors.surfaceVariant,
+                    label: context.tr(
+                      'Bio-Adaptive Profiling',
+                      'ملف تغذية ذكي متكيف',
+                    ),
+                    backgroundColor: colors.surfaceContainerHighest,
                     foregroundColor: AppColors.primary,
                   ),
                   const SizedBox(height: AppSpacing.space8),
-                  const Text(
-                    'Your Health Goals',
-                    style: AppTextStyles.headlineLarge,
+                  Text(
+                    context.tr('Your Health Goals', 'أهدافك الصحية'),
+                    style: AppTextStyles.headlineLarge.copyWith(
+                      color: colors.onSurface,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.space4),
-                  const Text(
-                    'Personalize your journey. SEHATI tailors daily calorie deficits and macro ratios to your target.',
-                    style: AppTextStyles.bodyMedium,
+                  Text(
+                    context.tr(
+                      'Personalize your journey. SEHATI tailors daily calorie deficits and macro ratios to your target.',
+                      'خصّص رحلتك الصحية، وسيضبط SEHATI السعرات اليومية وتوزيع الماكروز وفق هدفك.',
+                    ),
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.space24),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      const Text(
-                        'Primary Focus',
-                        style: AppTextStyles.titleSmall,
+                      Text(
+                        context.tr('Primary Focus', 'الهدف الأساسي'),
+                        style: AppTextStyles.titleSmall.copyWith(
+                          color: colors.onSurface,
+                        ),
                       ),
                       Text(
-                        'Choose one',
+                        context.tr('Choose one', 'اختر هدفاً'),
                         style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -320,14 +343,16 @@ class _HealthAndGoalsSetupScreenState extends State<HealthAndGoalsSetupScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      const Text(
-                        'Dietary Preference',
-                        style: AppTextStyles.titleSmall,
+                      Text(
+                        context.tr('Dietary Preference', 'النظام الغذائي المفضل'),
+                        style: AppTextStyles.titleSmall.copyWith(
+                          color: colors.onSurface,
+                        ),
                       ),
                       Text(
-                        'Select main style',
+                        context.tr('Select main style', 'اختر النمط الأساسي'),
                         style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -340,7 +365,18 @@ class _HealthAndGoalsSetupScreenState extends State<HealthAndGoalsSetupScreen> {
                       DietaryOption option,
                     ) {
                       return SelectablePillChip(
-                        label: option.label,
+                        label: context.tr(
+                          option.label,
+                          switch (option.id) {
+                            'balanced' => 'متوازن',
+                            'keto' => 'كيتو',
+                            'high_protein' => 'عالي البروتين',
+                            'mediterranean' => 'البحر المتوسط',
+                            'vegan' => 'نباتي صرف',
+                            'vegetarian' => 'نباتي',
+                            _ => option.label,
+                          },
+                        ),
                         isSelected: option.id == _selectedDietId,
                         onTap: () {
                           setState(() => _selectedDietId = option.id);
@@ -352,33 +388,40 @@ class _HealthAndGoalsSetupScreenState extends State<HealthAndGoalsSetupScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      const Row(
+                      Row(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          Icon(
+                          const Icon(
                             Icons.shield_outlined,
                             size: 18,
                             color: AppColors.error,
                           ),
-                          SizedBox(width: 6),
+                          const SizedBox(width: 6),
                           Text(
-                            'Allergies & Exclusions',
-                            style: AppTextStyles.titleSmall,
+                            context.tr('Allergies & Exclusions', 'الحساسية والمحظورات'),
+                            style: AppTextStyles.titleSmall.copyWith(
+                              color: colors.onSurface,
+                            ),
                           ),
                         ],
                       ),
                       Text(
-                        'Multi-select',
+                        context.tr('Multi-select', 'اختيار متعدد'),
                         style: AppTextStyles.labelChip.copyWith(
-                          color: AppColors.textSecondary,
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.space4),
-                  const Text(
-                    'AI algorithms filter recipes and restaurant items to prevent dangerous exposure.',
-                    style: AppTextStyles.bodySmall,
+                  Text(
+                    context.tr(
+                      'AI algorithms filter recipes and restaurant items to prevent dangerous exposure.',
+                      'تقوم خوارزميات الذكاء الاصطناعي بتصفية الوصفات والوجبات لتجنب مسببات الحساسية.',
+                    ),
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.space12),
                   Wrap(
@@ -396,10 +439,10 @@ class _HealthAndGoalsSetupScreenState extends State<HealthAndGoalsSetupScreen> {
                         );
                       }),
                       SelectablePillChip(
-                        label: 'Add Custom',
+                        label: context.tr('Add Custom', 'إضافة مخصص'),
                         icon: Icons.add_rounded,
                         isSelected: false,
-                        unselectedBackgroundColor: AppColors.surface,
+                        unselectedBackgroundColor: colors.surface,
                         unselectedForegroundColor: AppColors.primary,
                         onTap: _handleAddCustomAllergy,
                       ),
@@ -416,7 +459,7 @@ class _HealthAndGoalsSetupScreenState extends State<HealthAndGoalsSetupScreen> {
                   const SizedBox(height: AppSpacing.space24),
                   SetupBottomActionBar(
                     onBackPressed: _handleBack,
-                    primaryLabel: 'Generate AI Plan',
+                    primaryLabel: context.tr('Generate AI Plan', 'إنشاء الخطة بالـ AI'),
                     useAiAccent: true,
                     showSparkle: true,
                     onPrimaryPressed: _handleGeneratePlan,

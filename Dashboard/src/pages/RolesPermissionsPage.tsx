@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
+import { fetchRolesAndPermissions, formatRelativeTime } from '../services/adminApi';
 
 const PERMISSION_ROWS = [
   { module: 'User Management', scope: 'View, suspend, deactivate, GDPR export', icon: 'group', superAdmin: 'Full Access', nutritionist: 'Read-Only', moderator: 'No Access', support: 'Lookup Only' },
@@ -70,14 +71,65 @@ export function RolesPermissionsPage() {
   const [newRoleName, setNewRoleName] = useState('');
   const [ipWhitelist, setIpWhitelist] = useState(true);
   const [staffSearch, setStaffSearch] = useState('');
+  const [staffList, setStaffList] = useState<
+    {
+      name: string;
+      email: string;
+      role: string;
+      roleCls: string;
+      tfa: string;
+      active: string;
+      img?: string;
+      initials?: string;
+    }[]
+  >([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchRolesAndPermissions()
+      .then(({ roles, staff }) => {
+        if (!active) return;
+        const roleById = new Map(roles.map((r) => [r.id, r]));
+        setStaffList(
+          staff.map((u) => {
+            const role = roleById.get(u.roleId);
+            const initials = u.fullName
+              .split(/\s+/)
+              .map((p) => p[0] || '')
+              .join('')
+              .slice(0, 2)
+              .toUpperCase() || 'AD';
+            return {
+              name: u.fullName,
+              email: u.email,
+              role: role?.name || 'Administrator',
+              roleCls:
+                u.roleId === 4
+                  ? 'bg-error-container text-on-error-container'
+                  : 'bg-primary-fixed text-on-primary-fixed',
+              tfa: 'Supabase Auth',
+              active: formatRelativeTime(u.createdAt),
+              img: u.avatarUrl ?? undefined,
+              initials,
+            };
+          })
+        );
+      })
+      .catch((err) => {
+        if (active) showToast(`Failed to load RBAC data: ${String(err)}`, 'error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   const filteredStaff = useMemo(() => {
     const q = staffSearch.trim().toLowerCase();
-    if (!q) return STAFF_LIST;
-    return STAFF_LIST.filter(
+    if (!q) return staffList;
+    return staffList.filter(
       (s) => s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q)
     );
-  }, [staffSearch]);
+  }, [staffList, staffSearch]);
 
   const filteredMatrix = useMemo(() => {
     const q = matrixSearch.trim().toLowerCase();

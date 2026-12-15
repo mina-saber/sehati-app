@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
@@ -48,6 +49,7 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
   int _selectedDayIndex = 2; // Default to Today in mock mode
   bool _isWeeklyMode = false;
   bool _hasLoadedLive = false;
+  late bool _isInitialLoading;
 
   @override
   void initState() {
@@ -55,6 +57,8 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
     _summaries = List<NutritionDaySummary>.of(
       NutritionPlannerMockData.daySummaries,
     );
+    _isInitialLoading =
+        SupabaseService.isInitialized && AuthRepository.currentUser != null;
     DailySyncNotifier.instance.addListener(_onDailySync);
     _loadLiveSummaries();
   }
@@ -71,20 +75,30 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
 
   Future<void> _loadLiveSummaries() async {
     if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      if (_isInitialLoading && mounted) {
+        setState(() => _isInitialLoading = false);
+      }
       return;
     }
-    final List<NutritionDaySummary> live =
-        await HealthProgressRepository.fetchNutritionSummaries();
-    if (!mounted || live.isEmpty) return;
-    setState(() {
-      _summaries = live;
-      if (!_hasLoadedLive) {
-        _hasLoadedLive = true;
-        _selectedDayIndex = live.length >= 3 ? 1 : 0;
-      } else if (_selectedDayIndex >= _summaries.length) {
-        _selectedDayIndex = _summaries.length - 1;
-      }
-    });
+    try {
+      final List<NutritionDaySummary> live =
+          await HealthProgressRepository.fetchNutritionSummaries();
+      if (!mounted) return;
+      setState(() {
+        if (live.isNotEmpty) {
+          _summaries = live;
+          if (!_hasLoadedLive) {
+            _hasLoadedLive = true;
+            _selectedDayIndex = live.length >= 3 ? 1 : 0;
+          } else if (_selectedDayIndex >= _summaries.length) {
+            _selectedDayIndex = _summaries.length - 1;
+          }
+        }
+        _isInitialLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isInitialLoading = false);
+    }
   }
 
   NutritionDaySummary get _currentSummary => _summaries[_selectedDayIndex];
@@ -140,10 +154,14 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
       context: context,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
-          title: const Text('Water Hydration'),
+          title: Text(dialogContext.tr('Water Hydration', 'شرب الماء')),
           content: Text(
-            'Current intake: ${NutritionPlannerFormatters.formatLiters(_currentSummary.waterLiters)} '
-            'of ${_currentSummary.waterTargetLiters.toStringAsFixed(1)}L target.',
+            dialogContext.tr(
+              'Current intake: ${NutritionPlannerFormatters.formatLiters(_currentSummary.waterLiters)} '
+              'of ${_currentSummary.waterTargetLiters.toStringAsFixed(1)}L target.',
+              'الاستهلاك الحالي: ${NutritionPlannerFormatters.formatLiters(_currentSummary.waterLiters)} '
+              'من الهدف (${_currentSummary.waterTargetLiters.toStringAsFixed(1)} لتر).',
+            ),
           ),
           actions: <Widget>[
             TextButton(
@@ -153,16 +171,21 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
                       _currentSummary.copyWith(waterLiters: 0.0);
                 });
                 Navigator.of(dialogContext).pop();
-                _showSnackBar('Hydration counter reset to 0.0L.');
+                _showSnackBar(
+                  context.tr(
+                    'Hydration counter reset to 0.0L.',
+                    'تمت إعادة ضبط عداد الماء إلى 0.0 لتر.',
+                  ),
+                );
               },
-              child: const Text('Reset'),
+              child: Text(dialogContext.tr('Reset', 'تصفير')),
             ),
             TextButton(
               onPressed: () {
                 Navigator.of(dialogContext).pop();
                 _logWater();
               },
-              child: const Text('Add +250ml'),
+              child: Text(dialogContext.tr('Add +250ml', 'إضافة +٢٥٠ مل')),
             ),
           ],
         );
@@ -192,15 +215,16 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final NutritionDaySummary summary = _currentSummary;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Column(
           children: <Widget>[
             NutritionPlannerHeader(
-              title: 'Nutrition Details',
+              title: context.tr('Nutrition Details', 'تفاصيل التغذية'),
               subtitle: summary.dateLabel,
               showBrandLabel: true,
               onBack: widget.onBack,
@@ -208,29 +232,31 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
               actions: <Widget>[
                 IconButton(
                   onPressed: _pickDate,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.calendar_today_outlined,
                     size: 21,
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                   ),
-                  tooltip: 'Change date',
+                  tooltip: context.tr('Change date', 'تغيير التاريخ'),
                 ),
                 IconButton(
                   onPressed: () => NutritionPlannerSheets.showShareSummarySheet(
                     context: context,
                     summary: summary,
                   ),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.share_outlined,
                     size: 21,
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                   ),
-                  tooltip: 'Share summary',
+                  tooltip: context.tr('Share summary', 'مشاركة الملخص'),
                 ),
               ],
             ),
             Expanded(
-              child: SingleChildScrollView(
+              child: _isInitialLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.screenMargin,
                   AppSpacing.space16,
@@ -256,9 +282,14 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: <Widget>[
-                        const Text(
-                          'Target Macronutrients',
-                          style: AppTextStyles.headlineMedium,
+                        Text(
+                          context.tr(
+                            'Target Macronutrients',
+                            'العناصر الغذائية المستهدفة',
+                          ),
+                          style: AppTextStyles.headlineMedium.copyWith(
+                            color: colors.onSurface,
+                          ),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -266,13 +297,15 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.surfaceVariant,
+                            color: colors.surfaceContainerHighest,
                             borderRadius: AppRadius.pillBorderRadius,
                           ),
                           child: Text(
-                            _isWeeklyMode ? 'Weekly Avg' : 'Real-time Split',
+                            _isWeeklyMode
+                                ? context.tr('Weekly Avg', 'المتوسط الأسبوعي')
+                                : context.tr('Real-time Split', 'التوزيع المباشر'),
                             style: AppTextStyles.labelSmall.copyWith(
-                              color: AppColors.textSecondary,
+                              color: colors.onSurfaceVariant,
                               fontWeight: FontWeight.w600,
                               letterSpacing: 0,
                             ),
@@ -315,9 +348,14 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
                       message: summary.bioInsightMessage,
                     ),
                     const SizedBox(height: AppSpacing.space20),
-                    const Text(
-                      'Micronutrients & Hydration',
-                      style: AppTextStyles.titleMedium,
+                    Text(
+                      context.tr(
+                        'Micronutrients & Hydration',
+                        'الفيتامينات والترطيب',
+                      ),
+                      style: AppTextStyles.titleMedium.copyWith(
+                        color: colors.onSurface,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.space12),
                     MicronutrientsHydrationCard(
@@ -344,14 +382,23 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
                           prepTime: dinner.prepTime,
                           ingredients: dinner.ingredients,
                           primaryActionLabel: widget.onOpenMealPlanner != null
-                              ? 'Open in Meal Planner'
-                              : 'Log Recommended Dinner',
+                              ? context.tr(
+                                  'Open in Meal Planner',
+                                  'فتح في مخطط الوجبات',
+                                )
+                              : context.tr(
+                                  'Log Recommended Dinner',
+                                  'تسجيل العشاء المقترح',
+                                ),
                           onPrimaryAction: () {
                             if (widget.onOpenMealPlanner != null) {
                               widget.onOpenMealPlanner!();
                             } else {
                               _showSnackBar(
-                                '${dinner.title} added to your food diary.',
+                                context.tr(
+                                  '${dinner.title} added to your food diary.',
+                                  'تمت إضافة ${dinner.title} إلى يومياتك.',
+                                ),
                               );
                             }
                           },
@@ -365,7 +412,7 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
                           child: SizedBox(
                             height: 48,
                             child: Material(
-                              color: AppColors.accentAIContainer,
+                              color: colors.tertiaryContainer,
                               borderRadius: AppRadius.buttonBorderRadius,
                               child: InkWell(
                                 onTap: () {
@@ -373,7 +420,10 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
                                     widget.onOpenFoodDiary!();
                                   } else {
                                     _showSnackBar(
-                                      'Opening Food Diary...',
+                                      context.tr(
+                                        'Opening Food Diary...',
+                                        'جاري فتح يوميات الطعام...',
+                                      ),
                                     );
                                   }
                                 },
@@ -381,19 +431,22 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: <Widget>[
-                                    const Icon(
+                                    Icon(
                                       Icons.menu_book_rounded,
                                       size: 18,
-                                      color: AppColors.textPrimary,
+                                      color: colors.onSurface,
                                     ),
                                     const SizedBox(width: 6),
                                     Flexible(
                                       child: Text(
-                                        'Open Food Diary',
+                                        context.tr(
+                                          'Open Food Diary',
+                                          'فتح يوميات الطعام',
+                                        ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: AppTextStyles.labelChip.copyWith(
-                                          color: AppColors.textPrimary,
+                                          color: colors.onSurface,
                                         ),
                                       ),
                                     ),
@@ -406,7 +459,10 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
                         const SizedBox(width: AppSpacing.space8),
                         Expanded(
                           child: CustomButton(
-                            text: 'Log Water (+250ml)',
+                            text: context.tr(
+                              'Log Water (+250ml)',
+                              'تسجيل ماء (+٢٥٠ مل)',
+                            ),
                             height: 48,
                             leadingIcon: const Icon(
                               Icons.add_circle_outline_rounded,
@@ -439,24 +495,25 @@ class _ViewModeToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppColors.surfaceVariant,
+        color: colors.surfaceContainerHighest,
         borderRadius: AppRadius.pillBorderRadius,
       ),
       child: Row(
         children: <Widget>[
           Expanded(
             child: _ToggleSegment(
-              label: 'Day View',
+              label: context.tr('Day View', 'عرض اليوم'),
               selected: !isWeeklyMode,
               onTap: () => onChanged(false),
             ),
           ),
           Expanded(
             child: _ToggleSegment(
-              label: 'Weekly Trend',
+              label: context.tr('Weekly Trend', 'الملخص الأسبوعي'),
               selected: isWeeklyMode,
               onTap: () => onChanged(true),
             ),
@@ -480,6 +537,7 @@ class _ToggleSegment extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -487,7 +545,7 @@ class _ToggleSegment extends StatelessWidget {
         duration: AppConstants.shortAnimation,
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? AppColors.surface : Colors.transparent,
+          color: selected ? colors.surface : Colors.transparent,
           borderRadius: AppRadius.pillBorderRadius,
           boxShadow: selected ? AppShadows.level1 : null,
         ),
@@ -495,7 +553,7 @@ class _ToggleSegment extends StatelessWidget {
           label,
           textAlign: TextAlign.center,
           style: AppTextStyles.labelButton.copyWith(
-            color: selected ? AppColors.textPrimary : AppColors.textSecondary,
+            color: selected ? colors.onSurface : colors.onSurfaceVariant,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           ),
         ),

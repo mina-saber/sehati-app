@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -41,48 +42,69 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
   int _activeMinutes = mockBaseActiveMinutes;
   int _steps = mockBaseSteps;
   String _syncLabel = '12m ago';
+  late bool _isInitialLoading;
 
   @override
   void initState() {
     super.initState();
+    _isInitialLoading =
+        SupabaseService.isInitialized && AuthRepository.currentUser != null;
     _loadLiveWorkouts();
   }
 
   Future<void> _loadLiveWorkouts() async {
     if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      if (_isInitialLoading && mounted) {
+        setState(() => _isInitialLoading = false);
+      }
       return;
     }
-    final List<WorkoutEntry> loaded =
-        await HealthProgressRepository.fetchTodayWorkouts();
-    if (!mounted) return;
-    setState(() {
-      _workouts
-        ..clear()
-        ..addAll(loaded);
-      _activeMinutes = loaded.fold<int>(0, (int sum, WorkoutEntry w) => sum + w.minutes);
-      _steps = loaded.fold<int>(0, (int sum, WorkoutEntry w) => sum + w.steps);
-      _syncLabel = 'Live Sync';
-    });
+    try {
+      final List<WorkoutEntry> loaded =
+          await HealthProgressRepository.fetchTodayWorkouts();
+      if (!mounted) return;
+      setState(() {
+        _workouts
+          ..clear()
+          ..addAll(loaded);
+        _activeMinutes = loaded.fold<int>(0, (int sum, WorkoutEntry w) => sum + w.minutes);
+        _steps = loaded.fold<int>(0, (int sum, WorkoutEntry w) => sum + w.steps);
+        _syncLabel = 'Live Sync';
+        _isInitialLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isInitialLoading = false);
+    }
   }
 
   int get _burned => _workouts.fold<int>(0, (int sum, WorkoutEntry w) => sum + w.kcal);
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final String screenTitle = widget.title == 'Activity Tracker'
+        ? context.tr('Activity Tracker', 'متتبع النشاط البدني')
+        : widget.title;
+
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: CustomAppBar(
-        title: widget.title,
+        title: screenTitle,
         showBackButton: true,
         onBackPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
         actions: <Widget>[
           PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert, color: AppColors.textPrimary),
-            color: AppColors.surface,
+            icon: Icon(Icons.more_vert, color: colors.onSurface),
+            color: colors.surface,
             onSelected: (String v) {
               if (v == 'sync') {
-                setState(() => _syncLabel = 'just now');
-                _toast('Synced with Apple Health & Google Connect');
+                setState(() => _syncLabel = context.tr('just now', 'الآن'));
+                _toast(
+                  context.tr(
+                    'Synced with Apple Health & Google Connect',
+                    'تمت المزامنة مع Apple Health وGoogle Connect',
+                  ),
+                );
               } else if (v == 'reset') {
                 setState(() {
                   _workouts
@@ -91,16 +113,27 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
                   _activeMinutes = mockBaseActiveMinutes;
                   _steps = mockBaseSteps;
                 });
-                _toast('Today reset to defaults');
+                _toast(
+                  context.tr(
+                    'Today reset to defaults',
+                    'تمت إعادة ضبط تمارين اليوم',
+                  ),
+                );
               }
             },
-            itemBuilder: (_) => const <PopupMenuEntry<String>>[
-              PopupMenuItem<String>(value: 'sync', child: Text('Sync now')),
-              PopupMenuItem<String>(value: 'reset', child: Text('Reset today')),
+            itemBuilder: (BuildContext ctx) => <PopupMenuEntry<String>>[
+              PopupMenuItem<String>(
+                value: 'sync',
+                child: Text(ctx.tr('Sync now', 'مزامنة الآن')),
+              ),
+              PopupMenuItem<String>(
+                value: 'reset',
+                child: Text(ctx.tr('Reset today', 'إعادة ضبط اليوم')),
+              ),
             ],
           ),
           IconButton(
-            tooltip: 'Profile',
+            tooltip: context.tr('Profile', 'حسابي'),
             onPressed: widget.onProfileTap,
             icon: Container(
               width: 34,
@@ -120,7 +153,9 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
       ),
       body: SafeArea(
         top: false,
-        child: SingleChildScrollView(
+        child: _isInitialLoading
+            ? const Center(child: CircularProgressIndicator())
+            : SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.screenMargin,
             AppSpacing.space12,
@@ -146,26 +181,39 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
-                  const Text(
-                    "Today's Completed Workouts",
-                    style: AppTextStyles.titleMedium,
+                  Text(
+                    context.tr(
+                      "Today's Completed Workouts",
+                      'التمارين المكتملة اليوم',
+                    ),
+                    style: AppTextStyles.titleMedium.copyWith(
+                      color: colors.onSurface,
+                    ),
                   ),
                   Text(
-                    '${_workouts.length} ${_workouts.length == 1 ? 'item' : 'items'}',
+                    context.tr(
+                      '${_workouts.length} ${_workouts.length == 1 ? 'item' : 'items'}',
+                      '${_workouts.length} تمرين',
+                    ),
                     style: AppTextStyles.bodySmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: AppSpacing.space12),
               if (_workouts.isEmpty)
-                const SehatiCard(
-                  padding: EdgeInsets.symmetric(vertical: AppSpacing.space24),
+                SehatiCard(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.space24),
                   child: Center(
                     child: Text(
-                      'No workouts logged yet today',
-                      style: AppTextStyles.bodyMedium,
+                      context.tr(
+                        'No workouts logged yet today',
+                        'لم يتم تسجيل تمارين اليوم بعد',
+                      ),
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 )
@@ -200,7 +248,7 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
                 ),
               const SizedBox(height: AppSpacing.space16),
               CustomButton(
-                text: 'Log Custom Workout',
+                text: context.tr('Log Custom Workout', 'تسجيل تمرين مخصص'),
                 leadingIcon: const Icon(Icons.add_circle_outline),
                 onPressed: () => _openSheet(),
               ),
@@ -212,13 +260,14 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
   }
 
   Widget _syncBanner() {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.space12,
         vertical: AppSpacing.space8,
       ),
       decoration: BoxDecoration(
-        color: AppColors.accentAIContainer,
+        color: colors.tertiaryContainer,
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Row(
@@ -260,19 +309,24 @@ class _Screen19ActivityTrackerState extends State<Screen19ActivityTracker> {
           const SizedBox(width: AppSpacing.space8),
           Expanded(
             child: Text(
-              'Apple Health & Google Connect synced',
+              context.tr(
+                'Apple Health & Google Connect synced',
+                'متزامن مع Apple Health وGoogle Connect',
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyles.bodySmall.copyWith(
-                color: AppColors.textPrimary,
+                color: colors.onSurface,
               ),
             ),
           ),
           const SizedBox(width: AppSpacing.space8),
           Text(
-            _syncLabel,
+            _syncLabel == 'Live Sync'
+                ? context.tr('Live Sync', 'مزامنة مباشرة')
+                : _syncLabel,
             style: AppTextStyles.bodySmall.copyWith(
-              color: AppColors.textSecondary,
+              color: colors.onSurfaceVariant,
             ),
           ),
         ],

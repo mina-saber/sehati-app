@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -10,6 +12,7 @@ import '../data/food_scanner_mock_data.dart';
 class ScannerViewfinder extends StatefulWidget {
   const ScannerViewfinder({
     required this.activeMeal,
+    this.capturedImageBytes,
     required this.isFlashOn,
     required this.showShutterFlash,
     required this.onToggleFlash,
@@ -17,6 +20,7 @@ class ScannerViewfinder extends StatefulWidget {
   });
 
   final ScannerPresetMeal activeMeal;
+  final Uint8List? capturedImageBytes;
   final bool isFlashOn;
   final bool showShutterFlash;
   final VoidCallback onToggleFlash;
@@ -64,7 +68,15 @@ class _ScannerViewfinderState extends State<ScannerViewfinder>
             // Meal background preview with smooth cross-fade
             AnimatedSwitcher(
               duration: AppConstants.mediumAnimation,
-              child: Image.asset(
+              child: widget.capturedImageBytes != null
+                  ? Image.memory(
+                      widget.capturedImageBytes!,
+                      key: ValueKey<int>(widget.capturedImageBytes.hashCode),
+                      fit: BoxFit.cover,
+                      width: double.infinity,
+                      height: double.infinity,
+                    )
+                  : Image.asset(
                 widget.activeMeal.imageAssetPath,
                 key: ValueKey<String>(widget.activeMeal.imageAssetPath),
                 fit: BoxFit.cover,

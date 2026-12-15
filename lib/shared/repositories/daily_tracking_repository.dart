@@ -148,12 +148,17 @@ abstract final class DailyTrackingRepository {
           .map(_mapDashboardMeal)
           .toList(growable: false);
 
+      final String? avatarUrl = (profileRow?['avatar_url'] as String?) ??
+          (user.userMetadata?['avatar_url'] as String?) ??
+          (user.userMetadata?['picture'] as String?);
+
       return HomeDashboardState(
         userName: firstName,
         greeting: greetingForHour(now.hour, firstName),
         dateLabel: formatFriendlyDate(now),
         streakDays: _asInt(profileRow?['streak_days']) ?? 0,
         avatarAssetPath: DashboardMockData.avatarSarahPath,
+        avatarUrl: avatarUrl,
         calorieGoal: calorieGoal,
         caloriesBurned: caloriesBurned,
         proteinGoalGrams: proteinGoal,

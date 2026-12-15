@@ -13,6 +13,7 @@ class _WeightHistoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final Color iconBackground = entry.isBaseline
         ? AppColors.secondaryContainer
         : AppColors.primaryContainer;
@@ -22,7 +23,7 @@ class _WeightHistoryTile extends StatelessWidget {
         horizontal: AppSpacing.space12,
         vertical: AppSpacing.space12,
       ),
-      decoration: _weightCardDecoration(),
+      decoration: _weightCardDecoration(context),
       child: Row(
         children: <Widget>[
           Container(
@@ -49,8 +50,13 @@ class _WeightHistoryTile extends StatelessWidget {
                   runSpacing: AppSpacing.space4,
                   children: <Widget>[
                     Text(
-                      '${entry.weight.toStringAsFixed(1)} kg',
-                      style: AppTextStyles.titleMedium,
+                      context.tr(
+                        '${entry.weight.toStringAsFixed(1)} kg',
+                        '${entry.weight.toStringAsFixed(1)} كجم',
+                      ),
+                      style: AppTextStyles.titleMedium.copyWith(
+                        color: colors.onSurface,
+                      ),
                     ),
                     if (entry.changeLabel != null) ...<Widget>[
                       Container(
@@ -76,12 +82,14 @@ class _WeightHistoryTile extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.surfaceVariant,
+                          color: colors.surfaceContainerHighest,
                           borderRadius: AppRadius.pillBorderRadius,
                         ),
-                        child: const Text(
-                          'Baseline',
-                          style: AppTextStyles.labelSmall,
+                        child: Text(
+                          context.tr('Baseline', 'نقطة البداية'),
+                          style: AppTextStyles.labelSmall.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],
@@ -92,13 +100,15 @@ class _WeightHistoryTile extends StatelessWidget {
                   '$dateLabel • ${entry.context}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodySmall,
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
           ),
           PopupMenuButton<String>(
-            tooltip: 'Entry options',
+            tooltip: context.tr('Entry options', 'خيارات القياس'),
             onSelected: (String value) {
               if (value == 'delete') onDelete();
             },
@@ -106,7 +116,7 @@ class _WeightHistoryTile extends StatelessWidget {
               PopupMenuItem<String>(
                 value: 'delete',
                 enabled: !entry.isBaseline,
-                child: const Text('Delete entry'),
+                child: Text(context.tr('Delete entry', 'حذف القياس')),
               ),
             ],
           ),
@@ -143,11 +153,12 @@ class _GoalsNavigationBar extends StatelessWidget {
   }
 }
 
-BoxDecoration _weightCardDecoration() {
+BoxDecoration _weightCardDecoration(BuildContext context) {
+  final ColorScheme colors = Theme.of(context).colorScheme;
   return BoxDecoration(
-    color: AppColors.surface,
+    color: colors.surface,
     borderRadius: BorderRadius.circular(AppRadius.lg),
-    border: Border.all(color: AppColors.border),
+    border: Border.all(color: colors.outline),
     boxShadow: <BoxShadow>[
       BoxShadow(
         color: AppColors.textPrimary.withValues(alpha: 0.035),

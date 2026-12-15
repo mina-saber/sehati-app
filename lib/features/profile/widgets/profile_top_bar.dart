@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 
@@ -30,12 +31,13 @@ class ProfileTopBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final bool canPop = Navigator.of(context).canPop();
+    final ColorScheme colors = Theme.of(context).colorScheme;
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.background.withValues(alpha: 0.92),
-        border: const Border(
-          bottom: BorderSide(color: AppColors.border, width: 0.6),
+        color: Theme.of(context).scaffoldBackgroundColor.withValues(alpha: 0.94),
+        border: Border(
+          bottom: BorderSide(color: colors.outline, width: 0.6),
         ),
       ),
       child: SafeArea(
@@ -52,10 +54,10 @@ class ProfileTopBar extends StatelessWidget implements PreferredSizeWidget {
                   IconButton(
                     onPressed:
                         onBackPressed ?? () => Navigator.of(context).maybePop(),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.arrow_back_ios_new_rounded,
                       size: 18,
-                      color: AppColors.textPrimary,
+                      color: colors.onSurface,
                     ),
                     tooltip: 'Back',
                     padding: EdgeInsets.zero,
@@ -112,7 +114,11 @@ class ProfileTopBar extends StatelessWidget implements PreferredSizeWidget {
                       ),
                       if (subtitle != null && subtitle!.isNotEmpty)
                         Text(
-                          subtitle!,
+                          subtitle == 'Profile'
+                              ? context.tr('Profile', 'الملف الشخصي')
+                              : subtitle == 'Smart Nutrition & AI'
+                                  ? context.tr('Smart Nutrition & AI', 'التغذية الذكية والذكاء الاصطناعي')
+                                  : subtitle!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.labelSmall.copyWith(

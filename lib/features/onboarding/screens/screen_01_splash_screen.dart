@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
@@ -246,8 +247,16 @@ class _Screen01SplashScreenState extends State<Screen01SplashScreen> {
                                       ],
                                     ),
                                     const SizedBox(height: AppSpacing.space8),
+                                    const Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: LanguageToggleChip(),
+                                    ),
+                                    const SizedBox(height: AppSpacing.space8),
                                     Text(
-                                      OnboardingMockData.splashTagline,
+                                      context.tr(
+                                        OnboardingMockData.splashTagline,
+                                        'رفيقك الذكي للتغذية وإدارة الوزن',
+                                      ),
                                       textAlign: TextAlign.center,
                                       style: AppTextStyles.titleSmall.copyWith(
                                         color: const Color(0xFFF5FFF7),
@@ -258,7 +267,10 @@ class _Screen01SplashScreenState extends State<Screen01SplashScreen> {
                                       constraints:
                                           const BoxConstraints(maxWidth: 300),
                                       child: Text(
-                                        OnboardingMockData.splashSubtitle,
+                                        context.tr(
+                                          OnboardingMockData.splashSubtitle,
+                                          'تحليل الوجبات بالذكاء الاصطناعي، متابعة السعرات، وخطط مخصصة لهدفك.',
+                                        ),
                                         textAlign: TextAlign.center,
                                         style: AppTextStyles.bodySmall.copyWith(
                                           color: const Color(0xFFF5FFF7)
@@ -419,7 +431,10 @@ class _SplashBottomActions extends StatelessWidget {
               children: <Widget>[
                 Flexible(
                   child: Text(
-                    OnboardingMockData.primaryCtaLabel,
+                    context.tr(
+                      OnboardingMockData.primaryCtaLabel,
+                      'ابدأ الآن',
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.labelButton.copyWith(
@@ -456,11 +471,17 @@ class _SplashBottomActions extends StatelessWidget {
                   fontWeight: FontWeight.w500,
                 ),
                 children: <InlineSpan>[
-                  const TextSpan(
-                    text: '${OnboardingMockData.existingMemberPrompt} ',
+                  TextSpan(
+                    text: context.tr(
+                      '${OnboardingMockData.existingMemberPrompt} ',
+                      'لديك حساب بالفعل؟ ',
+                    ),
                   ),
                   TextSpan(
-                    text: OnboardingMockData.signInLabel,
+                    text: context.tr(
+                      OnboardingMockData.signInLabel,
+                      'تسجيل الدخول',
+                    ),
                     style: AppTextStyles.labelChip.copyWith(
                       color: AppColors.onPrimary,
                       fontWeight: FontWeight.w700,

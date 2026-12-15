@@ -1,10 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { INITIAL_NOTIFICATIONS, SEARCHABLE_ENTITIES, type HeaderNotification } from '../data/mockData';
+import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
+import { fetchSidebarBadgeCounts } from '../services/adminApi';
 
 interface NavItem {
   label: string;
+  labelAr: string;
   to: string;
   icon: string;
   badge?: string;
@@ -13,75 +17,83 @@ interface NavItem {
   subtitle?: string;
 }
 
-const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+const NAV_GROUPS: { title: string; titleAr: string; items: NavItem[] }[] = [
   {
     title: 'Core Overview',
+    titleAr: 'النظرة العامة',
     items: [
-      { label: 'Admin Dashboard', to: '/', icon: 'grid_view' },
-      { label: 'Reports & Analytics', to: '/reports-analytics', icon: 'trending_up' },
+      { label: 'Admin Dashboard', labelAr: 'لوحة التحكم', to: '/admin', icon: 'grid_view' },
+      { label: 'Reports & Analytics', labelAr: 'التقارير والتحليلات', to: '/admin/reports-analytics', icon: 'trending_up' },
     ],
   },
   {
     title: 'User & Safety',
+    titleAr: 'المستخدمون والأمان',
     items: [
-      { label: 'User Management', to: '/users', icon: 'group' },
+      { label: 'User Management', labelAr: 'إدارة المستخدمين', to: '/admin/users', icon: 'group' },
       {
         label: 'Reports Management',
-        to: '/reports-management',
+        labelAr: 'إدارة البلاغات',
+        to: '/admin/reports-management',
         icon: 'flag',
-        badge: '3 pending',
+        badge: '0 pending',
         badgeClass: 'bg-error-container text-on-error-container',
       },
-      { label: 'Activity Logs', to: '/activity-logs', icon: 'description' },
+      { label: 'Activity Logs', labelAr: 'سجل العمليات', to: '/admin/activity-logs', icon: 'description' },
     ],
   },
   {
     title: 'Food & Nutrition',
+    titleAr: 'الغذاء والتغذية',
     items: [
-      { label: 'Food & Products', to: '/food-products', icon: 'restaurant' },
+      { label: 'Food & Products', labelAr: 'المنتجات الغذائية', to: '/admin/food-products', icon: 'restaurant' },
       {
         label: 'Product Submissions',
-        to: '/product-submissions',
+        labelAr: 'طلبات إضافة المنتجات',
+        to: '/admin/product-submissions',
         icon: 'barcode_scanner',
-        badge: '12 new',
+        badge: '0 new',
         badgeClass: 'bg-secondary-container text-on-secondary-container',
       },
-      { label: 'Nutrition Content', to: '/nutrition-content', icon: 'menu_book' },
-      { label: 'Meal Plans', to: '/meal-plans', icon: 'calendar_today' },
-      { label: 'Tips & Recommendations', to: '/tips-recommendations', icon: 'lightbulb' },
+      { label: 'Nutrition Content', labelAr: 'الوجبات والوصفات', to: '/admin/nutrition-content', icon: 'menu_book' },
+      { label: 'Meal Plans', labelAr: 'خطط الوجبات', to: '/admin/meal-plans', icon: 'calendar_today' },
+      { label: 'Tips & Recommendations', labelAr: 'النصائح والتوصيات', to: '/admin/tips-recommendations', icon: 'lightbulb' },
     ],
   },
   {
     title: 'Engine & System',
+    titleAr: 'الذكاء والنظام',
     items: [
-      { label: 'AI Monitoring', to: '/ai-monitoring', icon: 'memory', pulse: true },
-      { label: 'Roles & Permissions', to: '/roles-permissions', icon: 'admin_panel_settings' },
-      { label: 'System Settings', to: '/system-settings', icon: 'settings' },
+      { label: 'AI Monitoring', labelAr: 'مراقبة الذكاء الاصطناعي', to: '/admin/ai-monitoring', icon: 'memory', pulse: true },
+      { label: 'Roles & Permissions', labelAr: 'الأدوار والصلاحيات', to: '/admin/roles-permissions', icon: 'admin_panel_settings' },
+      { label: 'System Settings', labelAr: 'إعدادات النظام', to: '/admin/system-settings', icon: 'settings' },
     ],
   },
 ];
 
-const ROUTE_BREADCRUMB: Record<string, { domain: string; page: string }> = {
-  '/': { domain: 'Core Overview', page: 'Admin Dashboard' },
-  '/reports-analytics': { domain: 'Core Overview', page: 'Reports & Analytics' },
-  '/users': { domain: 'User & Safety', page: 'User Management' },
-  '/reports-management': { domain: 'User & Safety', page: 'Reports Management' },
-  '/activity-logs': { domain: 'User & Safety', page: 'Activity Logs' },
-  '/food-products': { domain: 'Food & Nutrition', page: 'Food & Products' },
-  '/product-submissions': { domain: 'Food & Nutrition', page: 'Product Submissions' },
-  '/nutrition-content': { domain: 'Food & Nutrition', page: 'Nutrition Content' },
-  '/meal-plans': { domain: 'Food & Nutrition', page: 'Meal Plans' },
-  '/tips-recommendations': { domain: 'Food & Nutrition', page: 'Tips & Recommendations' },
-  '/ai-monitoring': { domain: 'Engine & System', page: 'AI Monitoring' },
-  '/roles-permissions': { domain: 'Engine & System', page: 'Roles & Permissions' },
-  '/system-settings': { domain: 'Engine & System', page: 'System Settings' },
-  '/shell-architecture': { domain: 'Workspace', page: 'Web Admin Shell Architecture' },
-  '/mobile-profile-preview': { domain: 'Companion App', page: 'Mobile Profile & Settings' },
+const ROUTE_BREADCRUMB: Record<string, { domain: string; domainAr: string; page: string; pageAr: string }> = {
+  '/admin': { domain: 'Core Overview', domainAr: 'النظرة العامة', page: 'Admin Dashboard', pageAr: 'لوحة التحكم' },
+  '/admin/reports-analytics': { domain: 'Core Overview', domainAr: 'النظرة العامة', page: 'Reports & Analytics', pageAr: 'التقارير والتحليلات' },
+  '/admin/users': { domain: 'User & Safety', domainAr: 'المستخدمون والأمان', page: 'User Management', pageAr: 'إدارة المستخدمين' },
+  '/admin/reports-management': { domain: 'User & Safety', domainAr: 'المستخدمون والأمان', page: 'Reports Management', pageAr: 'إدارة البلاغات' },
+  '/admin/activity-logs': { domain: 'User & Safety', domainAr: 'المستخدمون والأمان', page: 'Activity Logs', pageAr: 'سجل العمليات' },
+  '/admin/food-products': { domain: 'Food & Nutrition', domainAr: 'الغذاء والتغذية', page: 'Food & Products', pageAr: 'المنتجات الغذائية' },
+  '/admin/product-submissions': { domain: 'Food & Nutrition', domainAr: 'الغذاء والتغذية', page: 'Product Submissions', pageAr: 'طلبات إضافة المنتجات' },
+  '/admin/nutrition-content': { domain: 'Food & Nutrition', domainAr: 'الغذاء والتغذية', page: 'Nutrition Content', pageAr: 'الوجبات والوصفات' },
+  '/admin/meal-plans': { domain: 'Food & Nutrition', domainAr: 'الغذاء والتغذية', page: 'Meal Plans', pageAr: 'خطط الوجبات' },
+  '/admin/tips-recommendations': { domain: 'Food & Nutrition', domainAr: 'الغذاء والتغذية', page: 'Tips & Recommendations', pageAr: 'النصائح والتوصيات' },
+  '/admin/ai-monitoring': { domain: 'Engine & System', domainAr: 'الذكاء والنظام', page: 'AI Monitoring', pageAr: 'مراقبة الذكاء الاصطناعي' },
+  '/admin/roles-permissions': { domain: 'Engine & System', domainAr: 'الذكاء والنظام', page: 'Roles & Permissions', pageAr: 'الأدوار والصلاحيات' },
+  '/admin/system-settings': { domain: 'Engine & System', domainAr: 'الذكاء والنظام', page: 'System Settings', pageAr: 'إعدادات النظام' },
+  '/admin/shell-architecture': { domain: 'Workspace', domainAr: 'مساحة العمل', page: 'Web Admin Shell Architecture', pageAr: 'معمارية الواجهة' },
+  '/admin/mobile-profile-preview': { domain: 'Companion App', domainAr: 'تطبيق الموبايل', page: 'Mobile Profile & Settings', pageAr: 'معاينة بروفايل التطبيق' },
 };
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { profile, signOut } = useAuth();
+  const { lang, isRtl, toggleLang, t } = useLanguage();
   const { showToast } = useToast();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -90,18 +102,27 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifications, setNotifications] = useState<HeaderNotification[]>(INITIAL_NOTIFICATIONS);
+  const [badgeCounts, setBadgeCounts] = useState({ pendingSubmissions: 0, pendingReports: 0 });
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
   const unreadCount = notifications.filter((n) => n.unread).length;
-  const crumb = ROUTE_BREADCRUMB[location.pathname] ?? { domain: 'Workspace', page: 'Console' };
+  const crumb = ROUTE_BREADCRUMB[location.pathname] ?? {
+    domain: 'Workspace',
+    domainAr: 'مساحة العمل',
+    page: 'Console',
+    pageAr: 'لوحة التحكم',
+  };
 
   useEffect(() => {
     setSidebarOpen(false);
     setNotifOpen(false);
     setProfileOpen(false);
+    void fetchSidebarBadgeCounts()
+      .then((counts) => setBadgeCounts(counts))
+      .catch(() => {});
   }, [location.pathname]);
 
   useEffect(() => {
@@ -166,8 +187,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
       {/* Persistent 4-Domain Sidebar */}
       <aside
-        className={`fixed left-0 top-0 h-screen w-72 bg-surface-container-lowest border-r border-[#E2E8F0] shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-50 flex flex-col justify-between overflow-y-auto transition-transform duration-200 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        className={`fixed top-0 h-screen w-72 bg-surface-container-lowest border-[#E2E8F0] shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-50 flex flex-col justify-between overflow-y-auto transition-transform duration-200 ${
+          isRtl
+            ? `right-0 border-l ${sidebarOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'}`
+            : `left-0 border-r ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`
         }`}
       >
         <div className="flex flex-col">
@@ -175,7 +198,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <div className="h-16 px-space-md flex items-center justify-between gap-space-sm border-b border-[#E2E8F0]/70">
             <button
               type="button"
-              onClick={() => navigate('/')}
+              onClick={() => navigate('/admin')}
               className="flex items-center gap-space-sm text-left group"
             >
               <img
@@ -194,7 +217,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </button>
             <button
               type="button"
-              onClick={() => navigate('/shell-architecture')}
+              onClick={() => navigate('/admin/shell-architecture')}
               title="Inspect Web Shell Architecture Spec"
               className="px-2 py-0.5 rounded-full bg-surface-container hover:bg-secondary-container hover:text-on-secondary-container text-on-surface-variant font-label-sm text-[10px] transition-colors cursor-pointer"
             >
@@ -207,13 +230,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             {NAV_GROUPS.map((group) => (
               <div key={group.title} className="flex flex-col gap-1">
                 <span className="px-space-sm pt-space-xs pb-1 font-label-sm text-[11px] uppercase tracking-wider text-outline">
-                  {group.title}
+                  {t(group.title, group.titleAr)}
                 </span>
                 {group.items.map((item) => (
                   <NavLink
                     key={item.to}
                     to={item.to}
-                    end={item.to === '/'}
+                    end={item.to === '/admin'}
                     className={({ isActive }) =>
                       `flex items-center justify-between px-space-sm py-2 rounded-xl transition-all ${
                         isActive
@@ -233,20 +256,29 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                             {item.icon}
                           </span>
                           <span className="font-body-md-medium text-body-md-medium truncate">
-                            {item.label}
+                            {t(item.label, item.labelAr)}
                           </span>
                         </div>
-                        {item.badge && (
-                          <span
-                            className={`px-2 py-0.5 rounded-full font-label-sm text-[11px] shrink-0 ${
-                              isActive
-                                ? 'bg-white/20 text-white'
-                                : item.badgeClass ?? 'bg-surface-container text-on-surface'
-                            }`}
-                          >
-                            {item.badge}
-                          </span>
-                        )}
+                        {(() => {
+                          const liveBadge =
+                            item.to === '/admin/reports-management'
+                              ? `${badgeCounts.pendingReports} pending`
+                              : item.to === '/admin/product-submissions'
+                              ? `${badgeCounts.pendingSubmissions} new`
+                              : item.badge;
+                          if (!liveBadge) return null;
+                          return (
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-label-sm text-[11px] shrink-0 ${
+                                isActive
+                                  ? 'bg-white/20 text-white'
+                                  : item.badgeClass ?? 'bg-surface-container text-on-surface'
+                              }`}
+                            >
+                              {liveBadge}
+                            </span>
+                          );
+                        })()}
                         {item.pulse && (
                           <span
                             className={`h-2 w-2 rounded-full animate-pulse shrink-0 ${
@@ -277,7 +309,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </div>
             <button
               type="button"
-              onClick={() => navigate('/shell-architecture')}
+              onClick={() => navigate('/admin/shell-architecture')}
               className="text-outline hover:text-primary transition-colors p-1 rounded-lg hover:bg-surface-container"
               title="Web Admin Shell Architecture & Docs"
             >
@@ -288,9 +320,17 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Content Wrapper */}
-      <div className="flex-1 lg:pl-72 min-h-screen flex flex-col bg-surface w-full">
+      <div
+        className={`flex-1 min-h-screen flex flex-col bg-surface w-full ${
+          isRtl ? 'lg:pr-72' : 'lg:pl-72'
+        }`}
+      >
         {/* Top Navigation Header */}
-        <header className="fixed top-0 left-0 lg:left-72 right-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-[#E2E8F0]/80 shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-30 px-4 lg:px-space-lg flex items-center justify-between gap-space-md">
+        <header
+          className={`fixed top-0 left-0 right-0 h-16 bg-surface/85 backdrop-blur-xl border-b border-[#E2E8F0]/80 shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-30 px-4 lg:px-space-lg flex items-center justify-between gap-space-md ${
+            isRtl ? 'lg:right-72' : 'lg:left-72'
+          }`}
+        >
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -303,15 +343,19 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <div className="hidden sm:flex items-center gap-space-xs text-on-surface-variant font-body-sm truncate">
               <button
                 type="button"
-                onClick={() => navigate('/')}
+                onClick={() => navigate('/admin')}
                 className="text-primary font-body-md-medium hover:underline cursor-pointer"
               >
-                SEHATI Admin
+                {t('SEHATI Admin', 'إدارة صحتي')}
               </button>
               <span className="material-symbols-outlined text-[16px]">chevron_right</span>
-              <span className="text-on-surface-variant truncate">{crumb.domain}</span>
+              <span className="text-on-surface-variant truncate">
+                {t(crumb.domain, crumb.domainAr)}
+              </span>
               <span className="material-symbols-outlined text-[16px]">chevron_right</span>
-              <span className="text-on-surface font-body-md-medium truncate">{crumb.page}</span>
+              <span className="text-on-surface font-body-md-medium truncate">
+                {t(crumb.page, crumb.pageAr)}
+              </span>
             </div>
           </div>
 
@@ -325,7 +369,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <div className="flex items-center gap-2 min-w-0">
                 <span className="material-symbols-outlined text-outline text-[20px]">search</span>
                 <span className="font-body-sm text-outline truncate">
-                  Search foods, users, audits, or logs...
+                  {t('Search foods, users, audits, or logs...', 'ابحث عن المنتجات أو المستخدمين أو السجلات...')}
                 </span>
               </div>
               <span className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-surface-container-lowest font-label-sm text-[11px] text-on-surface-variant shadow-xs shrink-0">
@@ -338,13 +382,23 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2 sm:gap-space-sm shrink-0">
             <button
               type="button"
-              onClick={() => navigate('/ai-monitoring')}
+              onClick={toggleLang}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-surface-container-lowest border border-[#E2E8F0] hover:border-primary/40 text-on-surface font-label-sm transition-colors cursor-pointer"
+              title={t('Switch to Arabic', 'التبديل للإنجليزية')}
+            >
+              <span className="material-symbols-outlined text-[16px] text-primary">translate</span>
+              <span>{lang === 'en' ? 'عربي' : 'EN'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/admin/ai-monitoring')}
               className="hidden xl:flex items-center gap-space-xs px-space-sm py-1.5 rounded-full bg-tertiary-fixed hover:bg-tertiary-fixed-dim/60 text-on-tertiary-fixed font-label-sm text-label-sm transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px] text-tertiary">
                 auto_awesome
               </span>
-              <span>Vision Engine Online</span>
+              <span>{t('Vision Engine Online', 'محرك الرؤية نشط')}</span>
             </button>
 
             {/* Notifications Popover */}
@@ -446,7 +500,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
             <button
               type="button"
-              onClick={() => navigate('/nutrition-content')}
+              onClick={() => navigate('/admin/nutrition-content')}
               className="hidden sm:flex p-2 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors cursor-pointer"
               title="Nutrition Library & Content"
             >
@@ -467,10 +521,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 </div>
                 <div className="hidden md:flex flex-col text-left">
                   <span className="font-label-md text-label-md text-on-surface leading-tight">
-                    System Admin
+                    {profile?.fullName || 'System Admin'}
                   </span>
                   <span className="font-body-sm text-[11px] text-on-surface-variant leading-none">
-                    admin@sehati.app
+                    {profile?.email || 'admin@sehati.app'}
                   </span>
                 </div>
                 <span className="material-symbols-outlined text-outline text-[18px]">
@@ -481,12 +535,26 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               {profileOpen && (
                 <div className="absolute right-0 mt-2 w-64 bg-surface-container-lowest rounded-2xl shadow-2xl border border-[#E2E8F0] p-2 z-50">
                   <div className="px-3 py-2 border-b border-[#E2E8F0] mb-1">
-                    <p className="font-label-md text-on-surface">System Administrator</p>
-                    <p className="font-body-sm text-outline">Tier 0 • Hardware 2FA Active</p>
+                    <p className="font-label-md text-on-surface">
+                      {profile?.fullName || 'System Administrator'}
+                    </p>
+                    <p className="font-body-sm text-outline">
+                      {profile?.roleName || 'Administrator'} • Supabase Auth
+                    </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => navigate('/system-settings')}
+                    onClick={() => navigate('/')}
+                    className="w-full px-3 py-2 rounded-xl hover:bg-surface-container-low text-left flex items-center gap-2.5 font-body-sm text-on-surface cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-primary">
+                      public
+                    </span>
+                    <span>Public Landing Page</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/admin/system-settings')}
                     className="w-full px-3 py-2 rounded-xl hover:bg-surface-container-low text-left flex items-center gap-2.5 font-body-sm text-on-surface cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[18px] text-primary">
@@ -496,7 +564,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate('/roles-permissions')}
+                    onClick={() => navigate('/admin/roles-permissions')}
                     className="w-full px-3 py-2 rounded-xl hover:bg-surface-container-low text-left flex items-center gap-2.5 font-body-sm text-on-surface cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[18px] text-secondary">
@@ -506,7 +574,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate('/mobile-profile-preview')}
+                    onClick={() => navigate('/admin/mobile-profile-preview')}
                     className="w-full px-3 py-2 rounded-xl hover:bg-surface-container-low text-left flex items-center gap-2.5 font-body-sm text-on-surface cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[18px] text-tertiary">
@@ -516,7 +584,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate('/shell-architecture')}
+                    onClick={() => navigate('/admin/shell-architecture')}
                     className="w-full px-3 py-2 rounded-xl hover:bg-surface-container-low text-left flex items-center gap-2.5 font-body-sm text-on-surface cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[18px] text-outline">
@@ -527,14 +595,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   <div className="border-t border-[#E2E8F0] mt-1 pt-1">
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         setProfileOpen(false);
-                        showToast('Session locked safely (Demo mode).', 'info');
+                        await signOut();
+                        showToast('Signed out of Admin Console.', 'info');
+                        navigate('/login', { replace: true });
                       }}
                       className="w-full px-3 py-2 rounded-xl hover:bg-error-container/40 text-left flex items-center gap-2.5 font-body-sm text-error cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[18px]">logout</span>
-                      <span>Lock Admin Console</span>
+                      <span>Sign Out</span>
                     </button>
                   </div>
                 </div>

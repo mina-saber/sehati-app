@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/app_theme_controller.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_text_field.dart';
+import '../../../core/widgets/disposables_scope.dart';
 import '../../../core/widgets/sehati_card.dart';
 import '../../../shared/repositories/auth_repository.dart';
 import '../../../shared/repositories/user_profile_repository.dart';
@@ -49,30 +52,39 @@ class _Screen23SettingsState extends State<Screen23Settings> {
   final List<NotificationToggleItem> _notifications =
       ProfileMockData.initialNotificationToggles();
 
-  String _selectedLanguage = 'English (US)';
-  String _selectedAppearance = 'Light Mode';
   String _selectedUnits = 'Metric (kg, kcal)';
   String _selectedWeekDay = 'Saturday (MENA)';
 
   bool _aiTrainingConsent = true;
   bool _visionLogStorage = true;
+  late bool _isInitialLoading;
 
   @override
   void initState() {
     super.initState();
+    _isInitialLoading =
+        SupabaseService.isInitialized && AuthRepository.currentUser != null;
     _loadLiveSettingsProfile();
   }
 
   Future<void> _loadLiveSettingsProfile() async {
     if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      if (_isInitialLoading && mounted) {
+        setState(() => _isInitialLoading = false);
+      }
       return;
     }
-    final SettingsUserProfile loaded =
-        await UserProfileRepository.fetchSettingsProfile();
-    if (!mounted) return;
-    setState(() {
-      _user = loaded;
-    });
+    try {
+      final SettingsUserProfile loaded =
+          await UserProfileRepository.fetchSettingsProfile();
+      if (!mounted) return;
+      setState(() {
+        _user = loaded;
+        _isInitialLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isInitialLoading = false);
+    }
   }
 
   int get _activeNotificationCount =>
@@ -81,7 +93,7 @@ class _Screen23SettingsState extends State<Screen23Settings> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: ProfileTopBar(
         subtitle: 'Smart Nutrition & AI',
         uppercaseBrand: true,
@@ -98,7 +110,9 @@ class _Screen23SettingsState extends State<Screen23Settings> {
       body: SafeArea(
         top: false,
         bottom: false,
-        child: Center(
+        child: _isInitialLoading
+            ? const Center(child: CircularProgressIndicator())
+            : Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: SingleChildScrollView(
@@ -119,9 +133,9 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                   const SizedBox(height: AppSpacing.space16),
 
                   // 2. ACCOUNT SETTINGS
-                  const SettingsSectionHeader(
-                    title: 'Account Settings',
-                    badgeText: 'Synced 2m ago',
+                  SettingsSectionHeader(
+                    title: context.tr('Account Settings', 'إعدادات الحساب'),
+                    badgeText: context.tr('Synced 2m ago', 'مزامنة محدثة'),
                     isBadgeHighlighted: true,
                   ),
                   SehatiCard(
@@ -134,7 +148,7 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                             alpha: 0.1,
                           ),
                           iconColor: AppColors.primary,
-                          title: 'Personal Information',
+                          title: context.tr('Personal Information', 'المعلومات الشخصية'),
                           subtitle: _user.personalSummary,
                           onTap: _openEditProfileSheet,
                         ),
@@ -142,7 +156,7 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                           icon: Icons.restaurant_menu_rounded,
                           iconBackground: AppColors.secondaryContainer,
                           iconColor: AppColors.secondary,
-                          title: 'Health & Dietary Profile',
+                          title: context.tr('Health & Dietary Profile', 'الملف الصحي والغذائي'),
                           subtitle: _user.dietarySummary,
                           badgeText: _user.targetWeightLabel,
                           badgeBackground: AppColors.primary.withValues(
@@ -155,8 +169,11 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                           icon: Icons.security_rounded,
                           iconBackground: AppColors.accentAIContainer,
                           iconColor: AppColors.accentAI,
-                          title: 'Password & Security',
-                          subtitle: 'Biometrics • 2-Factor Authentication',
+                          title: context.tr('Password & Security', 'كلمة المرور والأمان'),
+                          subtitle: context.tr(
+                            'Biometrics • 2-Factor Authentication',
+                            'البصمة • التحقق بخطوتين',
+                          ),
                           badgeText: _user.securityBadge,
                           badgeIcon: Icons.face_rounded,
                           onTap: _openSecuritySheet,
@@ -167,9 +184,9 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                   const SizedBox(height: AppSpacing.space16),
 
                   // 3. APP PREFERENCES
-                  const SettingsSectionHeader(
-                    title: 'App Preferences',
-                    badgeText: 'Customizable',
+                  SettingsSectionHeader(
+                    title: context.tr('App Preferences', 'تفضيلات التطبيق'),
+                    badgeText: context.tr('Customizable', 'قابل للتخصيص'),
                   ),
                   SehatiCard(
                     padding: EdgeInsets.zero,
@@ -177,35 +194,39 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                       children: <Widget>[
                         SettingsActionTile(
                           icon: Icons.language_rounded,
-                          title: 'Language',
-                          subtitle: 'Select display language',
-                          badgeText: _selectedLanguage,
+                          title: context.tr('Language', 'اللغة'),
+                          subtitle: context.tr('Select display language', 'اختر لغة التطبيق'),
+                          badgeText: AppLocaleController.currentLanguageLabel,
                           trailingIcon: Icons.expand_more_rounded,
                           onTap: () => _openOptionSheet(
-                            title: 'Select App Language',
+                            title: context.tr('Select App Language', 'اختر لغة التطبيق'),
                             options: ProfileMockData.languageOptions,
-                            currentValue: _selectedLanguage,
+                            currentValue: AppLocaleController.currentLanguageLabel,
                             onSelected: (String value) {
-                              setState(() => _selectedLanguage = value);
+                              AppLocaleController.setLanguageLabel(value);
+                              setState(() {});
                             },
                           ),
                         ),
                         SettingsActionTile(
                           icon: Icons.palette_outlined,
-                          title: 'Appearance',
-                          subtitle: 'Light, dark or system theme',
-                          badgeText: _selectedAppearance,
+                          title: context.tr('Appearance', 'المظهر'),
+                          subtitle: context.tr('Light, dark or system theme', 'الوضع الفاتح أو الداكن'),
+                          badgeText: _localizedAppearanceLabel(
+                            context,
+                            AppThemeController.currentAppearanceLabel,
+                          ),
                           trailingIcon: Icons.expand_more_rounded,
                           onTap: _openAppearanceSheet,
                         ),
                         SettingsActionTile(
                           icon: Icons.straighten_rounded,
-                          title: 'Measurement Units',
-                          subtitle: 'Weight, volume, energy',
+                          title: context.tr('Measurement Units', 'وحدات القياس'),
+                          subtitle: context.tr('Weight, volume, energy', 'الوزن والحجم والسعرات'),
                           badgeText: _selectedUnits,
                           trailingIcon: Icons.expand_more_rounded,
                           onTap: () => _openOptionSheet(
-                            title: 'Measurement Standards',
+                            title: context.tr('Measurement Standards', 'وحدات القياس'),
                             options: ProfileMockData.unitOptions,
                             currentValue: _selectedUnits,
                             onSelected: (String value) {
@@ -215,12 +236,12 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                         ),
                         SettingsActionTile(
                           icon: Icons.calendar_today_rounded,
-                          title: 'First Day of Week',
-                          subtitle: 'Regional calendar setup',
+                          title: context.tr('First Day of Week', 'أول يوم في الأسبوع'),
+                          subtitle: context.tr('Regional calendar setup', 'إعداد التقويم الإقليمي'),
                           badgeText: _selectedWeekDay,
                           trailingIcon: Icons.expand_more_rounded,
                           onTap: () => _openOptionSheet(
-                            title: 'First Day of Week',
+                            title: context.tr('First Day of Week', 'أول يوم في الأسبوع'),
                             options: ProfileMockData.weekDayOptions,
                             currentValue: _selectedWeekDay,
                             onSelected: (String value) {
@@ -235,8 +256,11 @@ class _Screen23SettingsState extends State<Screen23Settings> {
 
                   // 4. NOTIFICATIONS & REMINDERS
                   SettingsSectionHeader(
-                    title: 'Notifications & Reminders',
-                    badgeText: '$_activeNotificationCount Active',
+                    title: context.tr('Notifications & Reminders', 'الإشعارات والتذكيرات'),
+                    badgeText: context.tr(
+                      '$_activeNotificationCount Active',
+                      '$_activeNotificationCount نشط',
+                    ),
                     isBadgeHighlighted: _activeNotificationCount > 0,
                   ),
                   SehatiCard(
@@ -258,8 +282,8 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                             showProfileToast(
                               context,
                               nextState
-                                  ? 'Reminder enabled'
-                                  : 'Reminder disabled',
+                                  ? context.tr('Reminder enabled', 'تم تفعيل التذكير')
+                                  : context.tr('Reminder disabled', 'تم إيقاف التذكير'),
                             );
                           },
                         );
@@ -269,9 +293,9 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                   const SizedBox(height: AppSpacing.space16),
 
                   // 5. PRIVACY & DATA GOVERNANCE
-                  const SettingsSectionHeader(
-                    title: 'Privacy & Data Governance',
-                    badgeText: 'Encrypted',
+                  SettingsSectionHeader(
+                    title: context.tr('Privacy & Data Governance', 'الخصوصية وإدارة البيانات'),
+                    badgeText: context.tr('Encrypted', 'مشفر'),
                     badgeIcon: Icons.lock_rounded,
                     isBadgeHighlighted: true,
                   ),
@@ -281,36 +305,56 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                       children: <Widget>[
                         SettingsActionTile(
                           icon: Icons.policy_outlined,
-                          title: 'Privacy Policy',
-                          subtitle: 'HIPAA & GDPR aligned standards',
+                          title: context.tr('Privacy Policy', 'سياسة الخصوصية'),
+                          subtitle: context.tr(
+                            'HIPAA & GDPR aligned standards',
+                            'معايير متوافقة مع HIPAA وGDPR',
+                          ),
                           onTap: () => _openLegalDialog(
-                            title: 'Privacy Policy',
-                            body: 'SEHATI adheres to HIPAA and GDPR principles '
-                                'for encrypting personal nutrition and biometric '
-                                'data. No third-party ad tracking is permitted.',
+                            title: context.tr('Privacy Policy', 'سياسة الخصوصية'),
+                            body: context.tr(
+                              'SEHATI adheres to HIPAA and GDPR principles '
+                              'for encrypting personal nutrition and biometric '
+                              'data. No third-party ad tracking is permitted.',
+                              'يلتزم تطبيق SEHATI بمبادئ HIPAA وGDPR لتشفير بياناتك '
+                              'الغذائية والحيوية، ولا يُسمح بأي تتبع إعلاني.',
+                            ),
                           ),
                         ),
                         SettingsActionTile(
                           icon: Icons.gavel_rounded,
-                          title: 'Terms of Service',
-                          subtitle: 'User rights and service agreement',
+                          title: context.tr('Terms of Service', 'شروط الاستخدام'),
+                          subtitle: context.tr(
+                            'User rights and service agreement',
+                            'حقوق المستخدم واتفاقية الخدمة',
+                          ),
                           onTap: () => _openLegalDialog(
-                            title: 'Terms of Service',
-                            body: 'SEHATI nutritional recommendations are '
-                                'designed for wellness support and do not '
-                                'replace licensed medical care.',
+                            title: context.tr('Terms of Service', 'شروط الاستخدام'),
+                            body: context.tr(
+                              'SEHATI nutritional recommendations are '
+                              'designed for wellness support and do not '
+                              'replace licensed medical care.',
+                              'التوصيات الغذائية في SEHATI مصممة لدعم العافية العامة '
+                              'ولا تغني عن الاستشارة الطبية المتخصصة.',
+                            ),
                           ),
                         ),
                         SettingsActionTile(
                           icon: Icons.tune_rounded,
-                          title: 'Manage Consent & AI Data',
-                          subtitle: 'Control training & vision log access',
+                          title: context.tr('Manage Consent & AI Data', 'إدارة الموافقات وبيانات AI'),
+                          subtitle: context.tr(
+                            'Control training & vision log access',
+                            'التحكم في سجلات الصور والتحليل',
+                          ),
                           onTap: _openConsentSheet,
                         ),
                         SettingsActionTile(
                           icon: Icons.download_rounded,
-                          title: 'Export Nutrition Records',
-                          subtitle: 'Clinical summary for doctor visit',
+                          title: context.tr('Export Nutrition Records', 'تصدير السجلات الغذائية'),
+                          subtitle: context.tr(
+                            'Clinical summary for doctor visit',
+                            'ملخص جاهز لزيارة الطبيب أو المختص',
+                          ),
                           badgeText: 'PDF & JSON',
                           badgeBackground: AppColors.primary.withValues(
                             alpha: 0.1,
@@ -318,7 +362,10 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                           badgeTextColor: AppColors.primary,
                           onTap: () => showProfileToast(
                             context,
-                            'Preparing Export Package (PDF + JSON)',
+                            context.tr(
+                              'Preparing Export Package (PDF + JSON)',
+                              'جاري تجهيز ملف التصدير (PDF + JSON)',
+                            ),
                           ),
                         ),
                       ],
@@ -327,8 +374,8 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                   const SizedBox(height: AppSpacing.space16),
 
                   // 6. SUPPORT & COMMUNITY
-                  const SettingsSectionHeader(
-                    title: 'Support & Community',
+                  SettingsSectionHeader(
+                    title: context.tr('Support & Community', 'الدعم والمساعدة'),
                     badgeText: 'v2.4.1 (Build 380)',
                   ),
                   SehatiCard(
@@ -337,8 +384,11 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                       children: <Widget>[
                         SettingsActionTile(
                           icon: Icons.help_center_outlined,
-                          title: 'Help Center & FAQs',
-                          subtitle: 'Guides for food scanning and macros',
+                          title: context.tr('Help Center & FAQs', 'مركز المساعدة والأسئلة الشائعة'),
+                          subtitle: context.tr(
+                            'Guides for food scanning and macros',
+                            'شروحات تصوير الوجبات وحساب الماكروز',
+                          ),
                           onTap: _openHelpCenterSheet,
                         ),
                         SettingsActionTile(
@@ -347,20 +397,29 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                             alpha: 0.1,
                           ),
                           iconColor: AppColors.primary,
-                          title: 'Nutritionist Support Desk',
-                          subtitle: 'Direct 1-on-1 certified dietitian',
-                          badgeText: 'Avg ~10m',
+                          title: context.tr('Nutritionist Support Desk', 'فريق دعم التغذية'),
+                          subtitle: context.tr(
+                            'Direct 1-on-1 certified dietitian',
+                            'تواصل مباشر مع أخصائي تغذية',
+                          ),
+                          badgeText: context.tr('Avg ~10m', 'حوالي ١٠ د'),
                           badgeBackground: AppColors.secondaryContainer,
                           badgeTextColor: AppColors.secondary,
                           onTap: () => showProfileToast(
                             context,
-                            'Connecting to SEHATI Clinical Desk',
+                            context.tr(
+                              'Connecting to SEHATI Clinical Desk',
+                              'جاري الاتصال بفريق دعم SEHATI',
+                            ),
                           ),
                         ),
                         SettingsActionTile(
                           icon: Icons.rate_review_outlined,
-                          title: 'Send Feedback & Feature Request',
-                          subtitle: 'Help improve food AI detection',
+                          title: context.tr('Send Feedback & Feature Request', 'إرسال ملاحظات أو اقتراحات'),
+                          subtitle: context.tr(
+                            'Help improve food AI detection',
+                            'ساعدنا في تحسين دقة التعرف على الطعام',
+                          ),
                           onTap: _openFeedbackSheet,
                         ),
                       ],
@@ -412,8 +471,10 @@ class _Screen23SettingsState extends State<Screen23Settings> {
       context: context,
       isScrollControlled: true,
       builder: (BuildContext sheetContext) {
-        return SettingsSheetContainer(
-          title: 'Edit Personal Information',
+        return DisposablesScope(
+          disposables: <ChangeNotifier>[nameCtrl, emailCtrl, infoCtrl],
+          child: SettingsSheetContainer(
+            title: 'Edit Personal Information',
           subtitle: 'Member ${_user.memberId}',
           leadingIcon: Icons.person_rounded,
           leadingBackground: AppColors.primaryContainer,
@@ -509,13 +570,10 @@ class _Screen23SettingsState extends State<Screen23Settings> {
               ],
             ),
           ),
+          ),
         );
       },
     );
-
-    nameCtrl.dispose();
-    emailCtrl.dispose();
-    infoCtrl.dispose();
   }
 
   Future<void> _openDietaryProfileSheet() async {
@@ -531,8 +589,10 @@ class _Screen23SettingsState extends State<Screen23Settings> {
       context: context,
       isScrollControlled: true,
       builder: (BuildContext sheetContext) {
-        return SettingsSheetContainer(
-          title: 'Health & Dietary Profile',
+        return DisposablesScope(
+          disposables: <ChangeNotifier>[dietaryCtrl, targetCtrl],
+          child: SettingsSheetContainer(
+            title: 'Health & Dietary Profile',
           subtitle: 'Adjust nutritional focus and target milestone',
           leadingIcon: Icons.restaurant_menu_rounded,
           leadingBackground: AppColors.secondaryContainer,
@@ -576,12 +636,10 @@ class _Screen23SettingsState extends State<Screen23Settings> {
               ],
             ),
           ),
+          ),
         );
       },
     );
-
-    dietaryCtrl.dispose();
-    targetCtrl.dispose();
   }
 
   Future<void> _openSecuritySheet() async {
@@ -722,25 +780,41 @@ class _Screen23SettingsState extends State<Screen23Settings> {
     );
   }
 
+  String _localizedAppearanceLabel(BuildContext context, String label) {
+    if (!context.isArabic) return label;
+    if (label == 'Dark Mode') return 'الوضع الداكن';
+    if (label == 'System Theme') return 'تلقائي النظام';
+    return 'الوضع الفاتح';
+  }
+
   Future<void> _openAppearanceSheet() async {
+    final String currentAppearance = AppThemeController.currentAppearanceLabel;
     await showModalBottomSheet<void>(
       context: context,
       builder: (BuildContext sheetContext) {
+        final ColorScheme colors = Theme.of(sheetContext).colorScheme;
         return SettingsSheetContainer(
-          title: 'Choose Theme',
+          title: context.tr('Choose Theme', 'اختر المظهر'),
           child: Row(
             children: ProfileMockData.appearanceOptions.map((
               PreferenceSheetOption option,
             ) {
-              final bool isSelected = option.label == _selectedAppearance;
+              final bool isSelected = option.label == currentAppearance;
               return Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: InkWell(
                     onTap: () {
-                      setState(() => _selectedAppearance = option.label);
+                      AppThemeController.setAppearanceLabel(option.label);
+                      setState(() {});
                       Navigator.of(sheetContext).pop();
-                      showProfileToast(context, 'Updated to ${option.label}');
+                      showProfileToast(
+                        context,
+                        context.tr(
+                          'Updated to ${option.label}',
+                          'تم التغيير إلى ${_localizedAppearanceLabel(context, option.label)}',
+                        ),
+                      );
                     },
                     borderRadius: AppRadius.cardBorderRadius,
                     child: Container(
@@ -749,8 +823,8 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                       ),
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? AppColors.primary.withValues(alpha: 0.1)
-                            : AppColors.surfaceVariant,
+                            ? AppColors.primary.withValues(alpha: 0.14)
+                            : colors.surfaceContainerHighest,
                         borderRadius: AppRadius.cardBorderRadius,
                       ),
                       child: Column(
@@ -760,15 +834,15 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                             size: 28,
                             color: isSelected
                                 ? AppColors.primary
-                                : AppColors.textPrimary,
+                                : colors.onSurface,
                           ),
                           const SizedBox(height: AppSpacing.space8),
                           Text(
-                            option.title,
+                            _localizedAppearanceLabel(context, option.label),
                             style: AppTextStyles.labelChip.copyWith(
                               color: isSelected
                                   ? AppColors.primary
-                                  : AppColors.textPrimary,
+                                  : colors.onSurface,
                             ),
                           ),
                         ],
@@ -905,8 +979,10 @@ class _Screen23SettingsState extends State<Screen23Settings> {
       context: context,
       isScrollControlled: true,
       builder: (BuildContext sheetContext) {
-        return SettingsSheetContainer(
-          title: 'Send Feedback',
+        return DisposablesScope(
+          disposables: <ChangeNotifier>[feedbackCtrl],
+          child: SettingsSheetContainer(
+            title: 'Send Feedback',
           subtitle: 'Help improve SEHATI food AI detection',
           leadingIcon: Icons.rate_review_outlined,
           child: Form(
@@ -941,11 +1017,10 @@ class _Screen23SettingsState extends State<Screen23Settings> {
               ],
             ),
           ),
+          ),
         );
       },
     );
-
-    feedbackCtrl.dispose();
   }
 
   Future<void> _openLegalDialog({

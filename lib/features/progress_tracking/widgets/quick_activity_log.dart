@@ -1,10 +1,25 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
 import '../data/progress_mock_data.dart';
+
+String _localizedPresetName(BuildContext context, String name) {
+  if (!context.isArabic) return name;
+  return switch (name.toLowerCase()) {
+    'walk' => 'مشي',
+    'run' => 'جري',
+    'cycle' => 'دراجة',
+    'swim' => 'سباحة',
+    'strength' => 'قوة',
+    'yoga' => 'يوجا',
+    'hiit' => 'HIIT',
+    _ => name,
+  };
+}
 
 /// Section header + horizontally scrolling preset chips.
 class QuickActivityLog extends StatelessWidget {
@@ -14,15 +29,19 @@ class QuickActivityLog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
-            const Text('Quick Activity Log', style: AppTextStyles.titleMedium),
             Text(
-              'Instant Preset',
+              context.tr('Quick Activity Log', 'تسجيل نشاط سريع'),
+              style: AppTextStyles.titleMedium.copyWith(color: colors.onSurface),
+            ),
+            Text(
+              context.tr('Instant Preset', 'اختصار فوري'),
               style: AppTextStyles.labelChip.copyWith(color: AppColors.primary),
             ),
           ],
@@ -52,8 +71,8 @@ class QuickActivityLog extends StatelessWidget {
                       Container(
                         width: 38,
                         height: 38,
-                        decoration: const BoxDecoration(
-                          color: AppColors.accentAIContainer,
+                        decoration: BoxDecoration(
+                          color: colors.tertiaryContainer,
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
@@ -64,11 +83,11 @@ class QuickActivityLog extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.space4),
                       Text(
-                        preset.name,
+                        _localizedPresetName(context, preset.name),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.labelMedium.copyWith(
-                          color: AppColors.textPrimary,
+                          color: colors.onSurface,
                         ),
                       ),
                     ],

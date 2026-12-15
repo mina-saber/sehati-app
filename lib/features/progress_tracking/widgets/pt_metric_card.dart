@@ -26,6 +26,7 @@ class PtMetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return SehatiCard(
       margin: const EdgeInsets.only(bottom: AppSpacing.space12),
       padding: const EdgeInsets.symmetric(
@@ -51,7 +52,7 @@ class PtMetricCard extends StatelessWidget {
                 Text(
                   title,
                   style: AppTextStyles.labelMedium.copyWith(
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.space4),

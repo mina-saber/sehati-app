@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 
@@ -13,12 +14,13 @@ class PtAppHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
       height: 60,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenMargin),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(bottom: BorderSide(color: colors.outline)),
       ),
       child: Row(
         children: <Widget>[
@@ -46,22 +48,22 @@ class PtAppHeader extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'Progress & Forecast',
+                  context.tr('Progress & Forecast', 'التقدم والتوقعات'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.labelSmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
               ],
             ),
           ),
           IconButton(
-            tooltip: 'Notifications',
+            tooltip: context.tr('Notifications', 'الإشعارات'),
             onPressed: onNotificationsTap,
-            icon: const Icon(
+            icon: Icon(
               Icons.notifications_none_rounded,
-              color: AppColors.textSecondary,
+              color: colors.onSurfaceVariant,
               size: 22,
             ),
           ),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_constants.dart';
-import '../theme/app_colors.dart';
+import '../localization/app_localizations.dart';
 import '../theme/app_text_styles.dart';
 
 /// Shared flat app bar aligned with SEHATI's clean clinical aesthetic.
@@ -36,13 +36,14 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final bool canPop = Navigator.of(context).canPop();
     final Widget? effectiveLeading = leading ??
         (showBackButton && canPop
             ? IconButton(
                 onPressed: onBackPressed ?? () => Navigator.of(context).maybePop(),
                 icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-                tooltip: 'Back',
+                tooltip: context.tr('Back', 'رجوع'),
               )
             : null);
 
@@ -58,21 +59,25 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
                     title!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.headlineMedium,
+                    style: AppTextStyles.headlineMedium.copyWith(
+                      color: colors.onSurface,
+                    ),
                   ),
                   if (subtitle != null && subtitle!.isNotEmpty)
                     Text(
                       subtitle!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.bodySmall,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                 ],
               )
             : null);
 
     return AppBar(
-      backgroundColor: backgroundColor ?? AppColors.background,
+      backgroundColor: backgroundColor ?? Theme.of(context).scaffoldBackgroundColor,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: centerTitle,
@@ -87,9 +92,9 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
             ]
           : null,
       bottom: showBottomBorder
-          ? const PreferredSize(
-              preferredSize: Size.fromHeight(1),
-              child: Divider(height: 1, color: AppColors.border),
+          ? PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(height: 1, color: colors.outline),
             )
           : null,
     );

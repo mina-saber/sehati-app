@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/planner_and_assistant_repository.dart';
 import '../data/health_tracking_mock_data.dart';
 
 part '../widgets/healthy_alternatives_widgets.dart';
@@ -28,6 +32,36 @@ class Screen16HealthyAlternatives extends StatefulWidget {
 class _Screen16HealthyAlternativesState
     extends State<Screen16HealthyAlternatives> {
   int? _selectedAlternative;
+  List<FoodAlternative> _alternatives = HealthTrackingMockData.foodAlternatives;
+  late bool _isInitialLoading;
+
+  @override
+  void initState() {
+    super.initState();
+    _isInitialLoading =
+        SupabaseService.isInitialized && AuthRepository.currentUser != null;
+    _loadLiveAlternatives();
+  }
+
+  Future<void> _loadLiveAlternatives() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      if (_isInitialLoading && mounted) {
+        setState(() => _isInitialLoading = false);
+      }
+      return;
+    }
+    try {
+      final List<FoodAlternative> live =
+          await PlannerAndAssistantRepository.fetchHealthyAlternatives();
+      if (!mounted) return;
+      setState(() {
+        _alternatives = live;
+        _isInitialLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isInitialLoading = false);
+    }
+  }
 
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
@@ -37,18 +71,15 @@ class _Screen16HealthyAlternativesState
 
   void _selectAlternative(int index) {
     setState(() => _selectedAlternative = index);
-    _showMessage(
-      'Selected: ${HealthTrackingMockData.foodAlternatives[index].title}',
-    );
+    _showMessage('Selected: ${_alternatives[index].title}');
   }
 
   @override
   Widget build(BuildContext context) {
-    final List<FoodAlternative> alternatives =
-        HealthTrackingMockData.foodAlternatives;
+    final List<FoodAlternative> alternatives = _alternatives;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Column(
           children: <Widget>[
@@ -60,14 +91,21 @@ class _Screen16HealthyAlternativesState
                 builder: (BuildContext context) => SafeArea(
                   child: ListTile(
                     leading: const Icon(Icons.info_outline),
-                    title: const Text('Nutrition values are sample data'),
+                    title: Text(
+                      context.tr(
+                        'Nutrition values are sample data',
+                        'القيم الغذائية بيانات استرشادية',
+                      ),
+                    ),
                     onTap: () => Navigator.pop(context),
                   ),
                 ),
               ),
             ),
             Expanded(
-              child: SingleChildScrollView(
+              child: _isInitialLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.screenMargin,
                   AppSpacing.space16,
@@ -96,7 +134,13 @@ class _Screen16HealthyAlternativesState
                             alternative: item,
                             isSelected: _selectedAlternative == index,
                             onSelect: () => _selectAlternative(index),
-                            onLogDiary: () {
+                            onLogDiary: () async {
+                              if (SupabaseService.isInitialized &&
+                                  AuthRepository.currentUser != null) {
+                                await PlannerAndAssistantRepository
+                                    .logAlternativeToDiary(item);
+                              }
+                              if (!mounted) return;
                               widget.onLogDiary?.call(item);
                               _showMessage(
                                 'Logged ${item.title} to today’s diary (+${item.protein}g protein).',

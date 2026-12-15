@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useToast } from '../context/ToastContext';
+import { fetchActivityLogs, formatRelativeTime } from '../services/adminApi';
 
 interface AuditLogEvent {
   id: string;
@@ -135,14 +136,52 @@ const AUDIT_LOGS: AuditLogEvent[] = [
 
 export function ActivityLogsPage() {
   const { showToast } = useToast();
+  const [logs, setLogs] = useState<AuditLogEvent[]>([]);
   const [search, setSearch] = useState('');
   const [moduleFilter, setModuleFilter] = useState('All Modules');
   const [severityFilter, setSeverityFilter] = useState('All Severities');
   const [inspectEvent, setInspectEvent] = useState<AuditLogEvent | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    fetchActivityLogs()
+      .then((rows) => {
+        if (!active) return;
+        const mapped: AuditLogEvent[] = rows.map((r) => {
+          const actionNice = r.actionType.replace(/_/g, ' ');
+          const isWarn = r.actionType.includes('suspend') || r.actionType.includes('reject');
+          return {
+            id: r.id,
+            timestamp: formatRelativeTime(r.createdAt),
+            tz: new Date(r.createdAt).toLocaleString(),
+            adminName: r.actorRole || 'Super Admin',
+            adminSub: r.actorUserId ? `Actor ${r.actorUserId.slice(0, 8)}` : 'System',
+            initials: (r.actorRole || 'AD').slice(0, 2).toUpperCase(),
+            avatarBg: isWarn
+              ? 'bg-error-container text-on-error-container'
+              : 'bg-primary-fixed text-on-primary-fixed',
+            module: r.targetEntity,
+            action: `${actionNice} (${r.targetEntity})`,
+            target: r.targetId || r.targetEntity,
+            ip: 'Supabase TLS',
+            location: 'Cloud Auth',
+            severity: isWarn ? 'Warning' : 'Info',
+            diffJson: JSON.stringify(r.metadata ?? {}, null, 2),
+          };
+        });
+        setLogs(mapped);
+      })
+      .catch((err) => {
+        if (active) showToast(`Failed to load audit logs: ${String(err)}`, 'error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return AUDIT_LOGS.filter((ev) => {
+    return logs.filter((ev) => {
       if (moduleFilter !== 'All Modules' && ev.module !== moduleFilter) return false;
       if (severityFilter !== 'All Severities' && ev.severity !== severityFilter) return false;
       if (
@@ -156,7 +195,7 @@ export function ActivityLogsPage() {
       }
       return true;
     });
-  }, [search, moduleFilter, severityFilter]);
+  }, [logs, search, moduleFilter, severityFilter]);
 
   return (
     <div className="flex flex-col w-full p-4 lg:p-space-lg gap-space-lg max-w-[1600px] mx-auto">

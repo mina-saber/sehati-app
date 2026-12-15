@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -31,15 +32,17 @@ class AiChatComposer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final Color bg = Theme.of(context).scaffoldBackgroundColor;
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: <Color>[
-            AppColors.background.withValues(alpha: 0.0),
-            AppColors.background.withValues(alpha: 0.94),
-            AppColors.background,
+            bg.withValues(alpha: 0.0),
+            bg.withValues(alpha: 0.94),
+            bg,
           ],
           stops: const <double>[0.0, 0.25, 1.0],
         ),
@@ -66,7 +69,7 @@ class AiChatComposer extends StatelessWidget {
                 return ActionChip(
                   onPressed: () => onPromptChipTap(chip),
                   backgroundColor:
-                      AppColors.accentAIContainer.withValues(alpha: 0.72),
+                      colors.tertiaryContainer.withValues(alpha: 0.72),
                   side: BorderSide(
                     color: AppColors.accentAI.withValues(alpha: 0.12),
                   ),
@@ -83,7 +86,7 @@ class AiChatComposer extends StatelessWidget {
                   label: Text(
                     chip.label,
                     style: AppTextStyles.labelChip.copyWith(
-                      color: AppColors.textPrimary,
+                      color: colors.onSurface,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -99,12 +102,12 @@ class AiChatComposer extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: colors.surface,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   border: Border.all(
                     color: isVoiceListening
                         ? AppColors.accentAI
-                        : AppColors.border,
+                        : colors.outline,
                     width: isVoiceListening ? 1.4 : 1.0,
                   ),
                   boxShadow: AppShadows.level2,
@@ -144,22 +147,31 @@ class AiChatComposer extends StatelessWidget {
                         autovalidateMode: AutovalidateMode.onUserInteraction,
                         validator: (String? value) {
                           if (value == null || value.trim().isEmpty) {
-                            return 'Enter a nutrition question';
+                            return context.tr(
+                              'Enter a nutrition question',
+                              'اكتب سؤالك الغذائي أولاً',
+                            );
                           }
                           return null;
                         },
                         onFieldSubmitted: (_) => onSend(),
                         style: AppTextStyles.bodyMedium.copyWith(
-                          color: AppColors.textPrimary,
+                          color: colors.onSurface,
                         ),
                         decoration: InputDecoration(
                           hintText: isVoiceListening
-                              ? 'Listening to your nutrition question...'
-                              : 'Ask SEHATI AI anything about your diet...',
+                              ? context.tr(
+                                  'Listening to your nutrition question...',
+                                  'أستمع إلى سؤالك الغذائي...',
+                                )
+                              : context.tr(
+                                  'Ask SEHATI AI anything about your diet...',
+                                  'اسأل مساعد SEHATI الذكي عن نظامك الغذائي...',
+                                ),
                           hintStyle: AppTextStyles.bodyMedium.copyWith(
                             color: isVoiceListening
                                 ? AppColors.accentAI
-                                : AppColors.textMuted,
+                                : colors.onSurfaceVariant,
                           ),
                           errorStyle: AppTextStyles.bodySmall.copyWith(
                             color: AppColors.error,

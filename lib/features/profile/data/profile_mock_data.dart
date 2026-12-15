@@ -362,11 +362,6 @@ abstract final class ProfileMockData {
       title: 'العربية (Arabic)',
       subtitle: 'الواجهة بالكامل مع الاتجاه من اليمين لليسار',
     ),
-    PreferenceSheetOption(
-      label: 'Français',
-      title: 'Français',
-      subtitle: 'French localization',
-    ),
   ];
 
   static const List<PreferenceSheetOption> appearanceOptions =

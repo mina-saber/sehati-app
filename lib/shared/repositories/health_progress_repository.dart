@@ -6,6 +6,7 @@ import '../../features/health_tracking/data/health_tracking_mock_data.dart';
 import '../../features/nutrition_planner/data/nutrition_planner_mock_data.dart';
 import '../../features/nutrition_planner/data/nutrition_planner_models.dart';
 import '../../features/progress_tracking/data/progress_mock_data.dart';
+import '../../features/progress_tracking/services/on_device_weight_predictor.dart';
 import 'daily_sync_notifier.dart';
 import 'daily_tracking_repository.dart';
 
@@ -446,6 +447,240 @@ abstract final class HealthProgressRepository {
         weightPoints: const <double>[64.5, 62.1, 61.4, 61.2],
       );
     }
+  }
+
+  /// Assembles the 21 ML input features required by `weight_model.onnx` from
+  /// live Supabase tables (`user_profiles`, `user_goals`, `weight_records`,
+  /// `food_logs`, `daily_nutrition_summaries`).
+  static Future<WeightPredictionFeatures> fetchWeightPredictionFeatures({
+    int? overrideDeficitKcal,
+  }) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      return buildWeightPredictionFeatures(
+        overrideDeficitKcal: overrideDeficitKcal,
+      );
+    }
+
+    try {
+      final String cutoffIso = DailyTrackingRepository.isoDate(
+        DateTime.now().subtract(const Duration(days: 14)),
+      );
+
+      final Map<String, dynamic>? profileRow = await client
+          .from('user_profiles')
+          .select('age, biological_sex, height_cm, activity_level, current_weight_kg')
+          .eq('id', user.id)
+          .maybeSingle();
+
+      final Map<String, dynamic>? goalRow = await client
+          .from('user_goals')
+          .select(
+            'target_weight_kg, daily_calorie_target, maintenance_tdee_kcal, calorie_deficit_kcal, protein_target_g, carbs_target_g, fats_target_g',
+          )
+          .eq('user_id', user.id)
+          .eq('is_active', true)
+          .order('created_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+
+      final List<dynamic> weightRows = await client
+          .from('weight_records')
+          .select('weight_kg, recorded_date')
+          .eq('user_id', user.id)
+          .order('recorded_date', ascending: false)
+          .limit(14);
+
+      final List<dynamic> foodLogRows = await client
+          .from('food_logs')
+          .select('logged_date, calories, protein_g, carbs_g, fat_g')
+          .eq('user_id', user.id)
+          .gte('logged_date', cutoffIso);
+
+      final List<dynamic> activitySummaryRows = await client
+          .from('daily_nutrition_summaries')
+          .select('summary_date, burned_calories, active_minutes, steps')
+          .eq('user_id', user.id)
+          .gte('summary_date', cutoffIso);
+
+      return buildWeightPredictionFeatures(
+        profileRow: profileRow,
+        goalRow: goalRow,
+        weightRows: weightRows.whereType<Map<String, dynamic>>().toList(),
+        foodLogRows: foodLogRows.whereType<Map<String, dynamic>>().toList(),
+        activitySummaryRows:
+            activitySummaryRows.whereType<Map<String, dynamic>>().toList(),
+        overrideDeficitKcal: overrideDeficitKcal,
+      );
+    } catch (error) {
+      debugPrint('Failed to fetch live weight ML features: $error');
+      return buildWeightPredictionFeatures(
+        overrideDeficitKcal: overrideDeficitKcal,
+      );
+    }
+  }
+
+  /// Pure-Dart aggregator building [WeightPredictionFeatures] from raw rows.
+  static WeightPredictionFeatures buildWeightPredictionFeatures({
+    Map<String, dynamic>? profileRow,
+    Map<String, dynamic>? goalRow,
+    List<Map<String, dynamic>> weightRows = const <Map<String, dynamic>>[],
+    List<Map<String, dynamic>> foodLogRows = const <Map<String, dynamic>>[],
+    List<Map<String, dynamic>> activitySummaryRows =
+        const <Map<String, dynamic>>[],
+    int? overrideDeficitKcal,
+  }) {
+    final double age = (_asDouble(profileRow?['age']) ?? 28.0).clamp(16.0, 90.0);
+    final String sex = WeightPredictionFeatures.normalizeBiologicalSex(
+      profileRow?['biological_sex'] as String?,
+    );
+    final double heightCm =
+        (_asDouble(profileRow?['height_cm']) ?? 170.0).clamp(130.0, 220.0);
+    final String activity = WeightPredictionFeatures.normalizeActivityLevel(
+      profileRow?['activity_level'] as String?,
+    );
+
+    final double currentWeightKg = _asDouble(profileRow?['current_weight_kg']) ??
+        (weightRows.isNotEmpty
+            ? (_asDouble(weightRows.first['weight_kg']) ?? mockWeightSummary.current)
+            : mockWeightSummary.current);
+    final double targetWeightKg =
+        _asDouble(goalRow?['target_weight_kg']) ?? mockWeightSummary.target;
+
+    final double bmr = (10.0 * currentWeightKg) +
+        (6.25 * heightCm) -
+        (5.0 * age) +
+        (sex == 'male' ? 5.0 : -161.0);
+    final double mult = switch (activity) {
+      'sedentary' => 1.2,
+      'lightly_active' => 1.375,
+      'moderately_active' => 1.55,
+      'active' => 1.65,
+      'very_active' => 1.725,
+      _ => 1.375,
+    };
+    final double maintenanceTdee =
+        _asDouble(goalRow?['maintenance_tdee_kcal']) ?? (bmr * mult);
+
+    final int rawDeficit =
+        overrideDeficitKcal ?? _asInt(goalRow?['calorie_deficit_kcal']) ?? 400;
+    final bool isLossGoal = targetWeightKg <= currentWeightKg;
+    final double signedDeficit =
+        isLossGoal ? rawDeficit.abs().toDouble() : -rawDeficit.abs().toDouble();
+
+    final double dailyCalorieTarget = overrideDeficitKcal != null
+        ? (maintenanceTdee - signedDeficit).clamp(1100.0, 4500.0)
+        : (_asDouble(goalRow?['daily_calorie_target']) ??
+            (maintenanceTdee - signedDeficit).clamp(1100.0, 4500.0));
+
+    // Weight 7-day average & trend from descending weightRows
+    final List<double> weights = <double>[];
+    for (final Map<String, dynamic> row in weightRows) {
+      final double? w = _asDouble(row['weight_kg']);
+      if (w != null && w > 0) weights.add(w);
+    }
+    final List<double> recent7Weights = weights.take(7).toList();
+    final double weightAvg7d = recent7Weights.isNotEmpty
+        ? recent7Weights.reduce((double a, double b) => a + b) /
+            recent7Weights.length
+        : currentWeightKg;
+    final double? weightTrend7d = recent7Weights.length >= 2
+        ? (recent7Weights.first - recent7Weights.last)
+        : null;
+
+    // Group food logs by date to compute per-day averages
+    final Map<String, ({double cal, double p, double c, double f})> byDay =
+        <String, ({double cal, double p, double c, double f})>{};
+    for (final Map<String, dynamic> row in foodLogRows) {
+      final String day = (row['logged_date'] as String?) ?? 'unknown';
+      final ({double cal, double p, double c, double f}) prev =
+          byDay[day] ?? (cal: 0.0, p: 0.0, c: 0.0, f: 0.0);
+      byDay[day] = (
+        cal: prev.cal + (_asDouble(row['calories']) ?? 0.0),
+        p: prev.p + (_asDouble(row['protein_g']) ?? 0.0),
+        c: prev.c + (_asDouble(row['carbs_g']) ?? 0.0),
+        f: prev.f + (_asDouble(row['fat_g']) ?? 0.0),
+      );
+    }
+
+    final int loggedDays = byDay.length;
+    final double avgDailyCalories;
+    final double avgProteinG;
+    final double avgCarbsG;
+    final double avgFatG;
+    if (loggedDays > 0) {
+      avgDailyCalories = byDay.values.fold<double>(
+            0.0,
+            (double s, ({double cal, double p, double c, double f}) v) =>
+                s + v.cal,
+          ) /
+          loggedDays;
+      avgProteinG = byDay.values.fold<double>(
+            0.0,
+            (double s, ({double cal, double p, double c, double f}) v) =>
+                s + v.p,
+          ) /
+          loggedDays;
+      avgCarbsG = byDay.values.fold<double>(
+            0.0,
+            (double s, ({double cal, double p, double c, double f}) v) =>
+                s + v.c,
+          ) /
+          loggedDays;
+      avgFatG = byDay.values.fold<double>(
+            0.0,
+            (double s, ({double cal, double p, double c, double f}) v) =>
+                s + v.f,
+          ) /
+          loggedDays;
+    } else {
+      avgDailyCalories = dailyCalorieTarget;
+      avgProteinG = _asDouble(goalRow?['protein_target_g']) ?? 110.0;
+      avgCarbsG = _asDouble(goalRow?['carbs_target_g']) ?? 190.0;
+      avgFatG = _asDouble(goalRow?['fats_target_g']) ?? 60.0;
+    }
+
+    // Activity summary averages
+    double totalBurned = 0.0;
+    double totalMinutes = 0.0;
+    double totalSteps = 0.0;
+    for (final Map<String, dynamic> row in activitySummaryRows) {
+      totalBurned += _asDouble(row['burned_calories']) ?? 0.0;
+      totalMinutes += _asDouble(row['active_minutes']) ?? 0.0;
+      totalSteps += _asDouble(row['steps']) ?? 0.0;
+    }
+    final int actDays = activitySummaryRows.length;
+    final double avgBurned = actDays > 0 ? totalBurned / actDays : 100.0;
+    final double avgMins = actDays > 0 ? totalMinutes / actDays : 15.0;
+    final double avgSteps = actDays > 0 ? totalSteps / actDays : 4500.0;
+
+    final double actualDailyDeficit = (loggedDays > 0 && overrideDeficitKcal == null)
+        ? (maintenanceTdee - avgDailyCalories + avgBurned)
+        : signedDeficit;
+
+    return WeightPredictionFeatures(
+      age: age,
+      biologicalSex: sex,
+      heightCm: heightCm,
+      activityLevel: activity,
+      currentWeightKg: currentWeightKg,
+      weightAvg7dKg: weightAvg7d,
+      weightTrend7dKg: weightTrend7d,
+      targetWeightKg: targetWeightKg,
+      dailyCalorieTarget: dailyCalorieTarget,
+      maintenanceTdeeKcal: maintenanceTdee,
+      calorieDeficitKcal: signedDeficit,
+      loggedDaysCount: loggedDays > 0 ? loggedDays.toDouble() : 7.0,
+      avgDailyCalories: avgDailyCalories,
+      avgProteinG: avgProteinG,
+      avgCarbsG: avgCarbsG,
+      avgFatG: avgFatG,
+      avgBurnedCalories: avgBurned,
+      avgActiveMinutes: avgMins,
+      avgSteps: avgSteps,
+      dailyDeficitKcal: actualDailyDeficit,
+    );
   }
 
   static Future<void> _recomputeTodayActivitySummary(

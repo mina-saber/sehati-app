@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_avatar_image.dart';
@@ -20,6 +21,7 @@ class SettingsHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return SehatiCard(
       padding: EdgeInsets.zero,
       child: ClipRRect(
@@ -53,7 +55,7 @@ class SettingsHeroCard extends StatelessWidget {
                             height: 64,
                             decoration: BoxDecoration(
                               borderRadius: AppRadius.cardBorderRadius,
-                              color: AppColors.surfaceVariant,
+                              color: colors.surfaceContainerHighest,
                             ),
                             child: ClipRRect(
                               borderRadius: AppRadius.cardBorderRadius,
@@ -74,7 +76,7 @@ class SettingsHeroCard extends StatelessWidget {
                                 color: AppColors.primary,
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: AppColors.surface,
+                                  color: colors.surface,
                                   width: 1.5,
                                 ),
                               ),
@@ -97,6 +99,7 @@ class SettingsHeroCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.titleLarge.copyWith(
+                                color: colors.onSurface,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -106,7 +109,7 @@ class SettingsHeroCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.bodySmall.copyWith(
-                                color: AppColors.textMuted,
+                                color: colors.onSurfaceVariant,
                               ),
                             ),
                             const SizedBox(height: AppSpacing.space8),
@@ -154,29 +157,29 @@ class SettingsHeroCard extends StatelessWidget {
                       vertical: AppSpacing.space8,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceVariant.withValues(alpha: 0.7),
+                      color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
                     child: Row(
                       children: <Widget>[
-                        const Icon(
+                        Icon(
                           Icons.badge_outlined,
                           size: 16,
-                          color: AppColors.textMuted,
+                          color: colors.onSurfaceVariant,
                         ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: RichText(
                             text: TextSpan(
                               style: AppTextStyles.labelSmall.copyWith(
-                                color: AppColors.textMuted,
+                                color: colors.onSurfaceVariant,
                               ),
                               children: <TextSpan>[
-                                const TextSpan(text: 'ID: '),
+                                TextSpan(text: context.tr('ID: ', 'المعرّف: ')),
                                 TextSpan(
                                   text: user.memberId,
                                   style: AppTextStyles.labelSmall.copyWith(
-                                    color: AppColors.textPrimary,
+                                    color: colors.onSurface,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -205,7 +208,7 @@ class SettingsHeroCard extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    'Edit Profile',
+                                    context.tr('Edit Profile', 'تعديل الملف'),
                                     style: AppTextStyles.labelChip.copyWith(
                                       color: AppColors.onPrimary,
                                       fontSize: 11.5,

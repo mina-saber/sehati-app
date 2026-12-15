@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -104,6 +106,9 @@ class FoodAnalysisResult {
     required this.baseFatGrams,
     required this.dailyCalorieGoal,
     required this.ingredients,
+    this.scanSessionId,
+    this.capturedImageBytes,
+    this.uploadedImageUrl,
   });
 
   final String mealTitle;
@@ -120,6 +125,9 @@ class FoodAnalysisResult {
   final int baseFatGrams;
   final int dailyCalorieGoal;
   final List<DetectedIngredient> ingredients;
+  final int? scanSessionId;
+  final Uint8List? capturedImageBytes;
+  final String? uploadedImageUrl;
 
   FoodAnalysisResult copyWith({
     String? mealTitle,
@@ -136,6 +144,9 @@ class FoodAnalysisResult {
     int? baseFatGrams,
     int? dailyCalorieGoal,
     List<DetectedIngredient>? ingredients,
+    int? scanSessionId,
+    Uint8List? capturedImageBytes,
+    String? uploadedImageUrl,
   }) {
     return FoodAnalysisResult(
       mealTitle: mealTitle ?? this.mealTitle,
@@ -152,6 +163,9 @@ class FoodAnalysisResult {
       baseFatGrams: baseFatGrams ?? this.baseFatGrams,
       dailyCalorieGoal: dailyCalorieGoal ?? this.dailyCalorieGoal,
       ingredients: ingredients ?? this.ingredients,
+      scanSessionId: scanSessionId ?? this.scanSessionId,
+      capturedImageBytes: capturedImageBytes ?? this.capturedImageBytes,
+      uploadedImageUrl: uploadedImageUrl ?? this.uploadedImageUrl,
     );
   }
 }

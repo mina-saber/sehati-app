@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -52,6 +53,7 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
   double _startingWeight = 64.5;
   double _goalWeight = 58.0;
   double _currentWeight = 61.2;
+  late bool _isInitialLoading;
 
   @override
   void initState() {
@@ -60,22 +62,32 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
       HealthTrackingMockData.initialWeightEntries,
     );
     _selectedDate = SupabaseService.isInitialized ? DateTime.now() : _demoDate;
+    _isInitialLoading =
+        SupabaseService.isInitialized && AuthRepository.currentUser != null;
     _loadLiveWeightHistory();
   }
 
   Future<void> _loadLiveWeightHistory() async {
     if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      if (_isInitialLoading && mounted) {
+        setState(() => _isInitialLoading = false);
+      }
       return;
     }
-    final WeightHistorySnapshot snapshot =
-        await HealthProgressRepository.fetchWeightHistory();
-    if (!mounted) return;
-    setState(() {
-      _startingWeight = snapshot.startingWeightKg;
-      _goalWeight = snapshot.goalWeightKg;
-      _currentWeight = snapshot.currentWeightKg;
-      _entries = List<WeightLogEntry>.of(snapshot.entries);
-    });
+    try {
+      final WeightHistorySnapshot snapshot =
+          await HealthProgressRepository.fetchWeightHistory();
+      if (!mounted) return;
+      setState(() {
+        _startingWeight = snapshot.startingWeightKg;
+        _goalWeight = snapshot.goalWeightKg;
+        _currentWeight = snapshot.currentWeightKg;
+        _entries = List<WeightLogEntry>.of(snapshot.entries);
+        _isInitialLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isInitialLoading = false);
+    }
   }
 
   @override
@@ -200,16 +212,21 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
     showDialog<void>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
-        title: const Text('Weight goals'),
+        title: Text(context.tr('Weight goals', 'أهداف الوزن')),
         content: Text(
-          'Starting weight: ${_startingWeight.toStringAsFixed(1)} kg\n'
-          'Target weight: ${_goalWeight.toStringAsFixed(1)} kg\n'
-          'Units: kilograms',
+          context.tr(
+            'Starting weight: ${_startingWeight.toStringAsFixed(1)} kg\n'
+            'Target weight: ${_goalWeight.toStringAsFixed(1)} kg\n'
+            'Units: kilograms',
+            'وزن البداية: ${_startingWeight.toStringAsFixed(1)} كجم\n'
+            'الوزن المستهدف: ${_goalWeight.toStringAsFixed(1)} كجم\n'
+            'الوحدة: كيلوجرام',
+          ),
         ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Done'),
+            child: Text(context.tr('Done', 'تم')),
           ),
         ],
       ),
@@ -251,7 +268,7 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
     await showDialog<void>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
-        title: const Text('Export weight history'),
+        title: Text(context.tr('Export weight history', 'تصدير سجل الوزن')),
         content: SizedBox(
           width: 360,
           child: SingleChildScrollView(child: SelectableText(csv.toString())),
@@ -259,7 +276,7 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            child: Text(context.tr('Close', 'إغلاق')),
           ),
         ],
       ),
@@ -271,18 +288,21 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
     final bool? shouldDelete = await showDialog<bool>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
-        title: const Text('Delete weigh-in?'),
+        title: Text(context.tr('Delete weigh-in?', 'حذف قياس الوزن؟')),
         content: Text(
-          'Remove the ${entry.weight.toStringAsFixed(1)} kg entry?',
+          context.tr(
+            'Remove the ${entry.weight.toStringAsFixed(1)} kg entry?',
+            'هل تريد حذف قياس ${entry.weight.toStringAsFixed(1)} كجم؟',
+          ),
         ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.tr('Cancel', 'إلغاء')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: Text(context.tr('Delete', 'حذف')),
           ),
         ],
       ),
@@ -320,7 +340,7 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -329,7 +349,9 @@ class _Screen17WeightTrackerState extends State<Screen17WeightTracker> {
               onNotificationTap: () => _showMessage('No new notifications.'),
             ),
             Expanded(
-              child: SingleChildScrollView(
+              child: _isInitialLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.screenMargin,
                   AppSpacing.space8,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -47,16 +48,37 @@ class PlannedMealCard extends StatelessWidget {
     };
   }
 
+  String _localizedSlotLabel(BuildContext context) {
+    return switch (meal.slotType) {
+      MealSlotType.breakfast => context.tr('Breakfast', 'الإفطار'),
+      MealSlotType.lunch => context.tr('Lunch', 'الغداء'),
+      MealSlotType.snack => context.tr('Snack', 'سناك'),
+      MealSlotType.dinner => context.tr('Dinner', 'العشاء'),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = colorScheme.brightness == Brightness.dark;
+    final Color secondaryText = isDark
+        ? colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
+    final Color subtleBorder = isDark ? colorScheme.outline : AppColors.border;
+    final Color neutralBg = isDark
+        ? colorScheme.surfaceContainerHighest
+        : AppColors.surfaceVariant;
+    final Color footerBg = isDark
+        ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.45)
+        : AppColors.background;
     final (Color badgeBg, Color badgeFg) = _badgeColors(meal.badgeTone);
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: colorScheme.surface,
         borderRadius: AppRadius.cardBorderRadius,
-        border: Border.all(color: AppColors.border, width: 1.0),
-        boxShadow: AppShadows.level1,
+        border: Border.all(color: subtleBorder, width: 1.0),
+        boxShadow: isDark ? null : AppShadows.level1,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -77,8 +99,8 @@ class PlannedMealCard extends StatelessWidget {
                             Container(
                               width: 24,
                               height: 24,
-                              decoration: const BoxDecoration(
-                                color: AppColors.surfaceVariant,
+                              decoration: BoxDecoration(
+                                color: neutralBg,
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
@@ -90,11 +112,12 @@ class PlannedMealCard extends StatelessWidget {
                             const SizedBox(width: AppSpacing.space8),
                             Flexible(
                               child: Text(
-                                meal.slotLabel,
+                                _localizedSlotLabel(context),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTextStyles.labelButton.copyWith(
                                   fontWeight: FontWeight.w600,
+                                  color: colorScheme.onSurface,
                                 ),
                               ),
                             ),
@@ -102,7 +125,7 @@ class PlannedMealCard extends StatelessWidget {
                             Text(
                               '· ${meal.timeLabel}',
                               style: AppTextStyles.bodySmall.copyWith(
-                                color: AppColors.textSecondary,
+                                color: secondaryText,
                               ),
                             ),
                           ],
@@ -123,9 +146,9 @@ class PlannedMealCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 3),
                           Text(
-                            'kcal',
+                            context.tr('kcal', 'سعرة'),
                             style: AppTextStyles.bodySmall.copyWith(
-                              color: AppColors.textSecondary,
+                              color: secondaryText,
                             ),
                           ),
                         ],
@@ -170,6 +193,7 @@ class PlannedMealCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.titleSmall.copyWith(
                                 fontWeight: FontWeight.w600,
+                                color: colorScheme.onSurface,
                               ),
                             ),
                             const SizedBox(height: 3),
@@ -178,7 +202,7 @@ class PlannedMealCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.bodySmall.copyWith(
-                                color: AppColors.textSecondary,
+                                color: secondaryText,
                               ),
                             ),
                             const SizedBox(height: AppSpacing.space8),
@@ -206,10 +230,12 @@ class PlannedMealCard extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  '${meal.proteinGrams}g P · ${meal.carbsGrams}g C · ${meal.fatGrams}g F',
+                                  '${meal.proteinGrams}${context.tr('g P', 'جم ب')} · '
+                                  '${meal.carbsGrams}${context.tr('g C', 'جم ك')} · '
+                                  '${meal.fatGrams}${context.tr('g F', 'جم د')}',
                                   style: AppTextStyles.tabular(
                                     AppTextStyles.bodySmall.copyWith(
-                                      color: AppColors.textSecondary,
+                                      color: secondaryText,
                                     ),
                                   ),
                                 ),
@@ -229,10 +255,10 @@ class PlannedMealCard extends StatelessWidget {
               horizontal: AppSpacing.space16,
               vertical: 10,
             ),
-            decoration: const BoxDecoration(
-              color: AppColors.background,
+            decoration: BoxDecoration(
+              color: footerBg,
               border: Border(
-                top: BorderSide(color: AppColors.border, width: 0.7),
+                top: BorderSide(color: subtleBorder, width: 0.7),
               ),
             ),
             child: Row(
@@ -249,16 +275,16 @@ class PlannedMealCard extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
-                        const Icon(
+                        Icon(
                           Icons.cached_rounded,
                           size: 16,
-                          color: AppColors.textSecondary,
+                          color: secondaryText,
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          'Swap',
+                          context.tr('Swap', 'تبديل'),
                           style: AppTextStyles.labelChip.copyWith(
-                            color: AppColors.textSecondary,
+                            color: secondaryText,
                           ),
                         ),
                       ],
@@ -285,7 +311,9 @@ class PlannedMealCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          meal.isAddedToDiary ? 'Added to Diary' : 'Add to Diary',
+                          meal.isAddedToDiary
+                              ? context.tr('Added to Diary', 'تمت الإضافة لليوميات')
+                              : context.tr('Add to Diary', 'إضافة لليوميات'),
                           style: AppTextStyles.labelChip.copyWith(
                             color: AppColors.primary,
                           ),

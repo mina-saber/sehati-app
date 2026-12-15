@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_constants.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_shadows.dart';
 
 /// Elevation tiers matching `DESIGN.md` Elevation & Depth rules.
@@ -20,8 +19,8 @@ class SehatiCard extends StatelessWidget {
     this.padding = AppSpacing.cardPadding,
     this.margin,
     this.elevation = SehatiElevationLevel.level1,
-    this.backgroundColor = AppColors.surface,
-    this.borderColor = AppColors.border,
+    this.backgroundColor,
+    this.borderColor,
     this.showBorder = true,
     this.borderRadius = AppRadius.card,
     this.onTap,
@@ -31,28 +30,36 @@ class SehatiCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry? margin;
   final SehatiElevationLevel elevation;
-  final Color backgroundColor;
-  final Color borderColor;
+  final Color? backgroundColor;
+  final Color? borderColor;
   final bool showBorder;
   final double borderRadius;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color effectiveBg = backgroundColor ?? colors.surface;
+    final Color effectiveBorder = borderColor ?? colors.outline;
     final BorderRadius radius = BorderRadius.circular(borderRadius);
-    final List<BoxShadow> shadows = switch (elevation) {
-      SehatiElevationLevel.level0 => AppShadows.level0,
-      SehatiElevationLevel.level1 => AppShadows.level1,
-      SehatiElevationLevel.level2 => AppShadows.level2,
-      SehatiElevationLevel.level3AI => AppShadows.level3AI,
-    };
+    final List<BoxShadow> shadows = isDark
+        ? AppShadows.level0
+        : switch (elevation) {
+            SehatiElevationLevel.level0 => AppShadows.level0,
+            SehatiElevationLevel.level1 => AppShadows.level1,
+            SehatiElevationLevel.level2 => AppShadows.level2,
+            SehatiElevationLevel.level3AI => AppShadows.level3AI,
+          };
 
     final Widget surface = Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: effectiveBg,
         borderRadius: radius,
-        border: showBorder ? Border.all(color: borderColor, width: 1.0) : null,
+        border: showBorder
+            ? Border.all(color: effectiveBorder, width: 1.0)
+            : null,
         boxShadow: shadows,
       ),
       child: Material(

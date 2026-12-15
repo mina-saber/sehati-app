@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -23,11 +24,12 @@ class SettingsSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final Color badgeBg = isBadgeHighlighted
-        ? AppColors.primary.withValues(alpha: 0.1)
-        : AppColors.surfaceVariant;
+        ? AppColors.primary.withValues(alpha: 0.14)
+        : colors.surfaceContainerHighest;
     final Color badgeFg =
-        isBadgeHighlighted ? AppColors.primary : AppColors.textMuted;
+        isBadgeHighlighted ? AppColors.primary : colors.onSurfaceVariant;
 
     return Padding(
       padding: const EdgeInsets.only(
@@ -41,7 +43,7 @@ class SettingsSectionHeader extends StatelessWidget {
           Text(
             title.toUpperCase(),
             style: AppTextStyles.labelSmall.copyWith(
-              color: AppColors.textMuted,
+              color: colors.onSurfaceVariant,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.9,
             ),
@@ -84,12 +86,12 @@ class SettingsActionTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
-    this.iconBackground = AppColors.surfaceVariant,
-    this.iconColor = AppColors.textPrimary,
+    this.iconBackground,
+    this.iconColor,
     this.badgeText,
     this.badgeIcon,
-    this.badgeBackground = AppColors.surfaceVariant,
-    this.badgeTextColor = AppColors.textPrimary,
+    this.badgeBackground,
+    this.badgeTextColor,
     this.trailingIcon = Icons.chevron_right_rounded,
     super.key,
   });
@@ -98,16 +100,22 @@ class SettingsActionTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
-  final Color iconBackground;
-  final Color iconColor;
+  final Color? iconBackground;
+  final Color? iconColor;
   final String? badgeText;
   final IconData? badgeIcon;
-  final Color badgeBackground;
-  final Color badgeTextColor;
+  final Color? badgeBackground;
+  final Color? badgeTextColor;
   final IconData trailingIcon;
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final Color effectiveIconBg = iconBackground ?? colors.surfaceContainerHighest;
+    final Color effectiveIconColor = iconColor ?? colors.onSurface;
+    final Color effectiveBadgeBg = badgeBackground ?? colors.surfaceContainerHighest;
+    final Color effectiveBadgeText = badgeTextColor ?? colors.onSurface;
+
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -121,10 +129,10 @@ class SettingsActionTile extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: iconBackground,
+                color: effectiveIconBg,
                 borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
-              child: Icon(icon, size: 20, color: iconColor),
+              child: Icon(icon, size: 20, color: effectiveIconColor),
             ),
             const SizedBox(width: AppSpacing.space12),
             Expanded(
@@ -133,7 +141,9 @@ class SettingsActionTile extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     title,
-                    style: AppTextStyles.labelButton,
+                    style: AppTextStyles.labelButton.copyWith(
+                      color: colors.onSurface,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -141,7 +151,7 @@ class SettingsActionTile extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.bodySmall.copyWith(
-                      color: AppColors.textMuted,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -152,7 +162,7 @@ class SettingsActionTile extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: badgeBackground,
+                  color: effectiveBadgeBg,
                   borderRadius: AppRadius.pillBorderRadius,
                 ),
                 child: Row(
@@ -165,7 +175,7 @@ class SettingsActionTile extends StatelessWidget {
                     Text(
                       badgeText!,
                       style: AppTextStyles.labelSmall.copyWith(
-                        color: badgeTextColor,
+                        color: effectiveBadgeText,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0,
                       ),
@@ -178,7 +188,7 @@ class SettingsActionTile extends StatelessWidget {
             Icon(
               trailingIcon,
               size: 20,
-              color: AppColors.textMuted,
+              color: colors.onSurfaceVariant,
             ),
           ],
         ),
@@ -289,10 +299,11 @@ class SettingsDangerZoneSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Column(
       children: <Widget>[
         Material(
-          color: AppColors.surfaceVariant,
+          color: colors.surfaceContainerHighest,
           borderRadius: AppRadius.cardBorderRadius,
           child: InkWell(
             onTap: onSignOutTap,
@@ -302,21 +313,21 @@ class SettingsDangerZoneSection extends StatelessWidget {
               height: AppConstants.primaryButtonHeight,
               decoration: BoxDecoration(
                 borderRadius: AppRadius.cardBorderRadius,
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: colors.outline),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  const Icon(
+                  Icon(
                     Icons.logout_rounded,
                     size: 20,
-                    color: AppColors.textPrimary,
+                    color: colors.onSurface,
                   ),
                   const SizedBox(width: AppSpacing.space8),
                   Text(
-                    'Sign Out of SEHATI',
+                    context.tr('Sign Out of SEHATI', 'تسجيل الخروج من SEHATI'),
                     style: AppTextStyles.labelChip.copyWith(
-                      color: AppColors.textPrimary,
+                      color: colors.onSurface,
                     ),
                   ),
                 ],
@@ -356,7 +367,10 @@ class SettingsDangerZoneSection extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          'Delete Account & Purge Data',
+                          context.tr(
+                            'Delete Account & Purge Data',
+                            'حذف الحساب ومسح البيانات نهائياً',
+                          ),
                           style: AppTextStyles.labelButton.copyWith(
                             color: AppColors.error,
                             fontWeight: FontWeight.w700,
@@ -364,10 +378,13 @@ class SettingsDangerZoneSection extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Permanently erase meal logs, metabolic insights, '
-                          'and personal profile. Cannot be undone.',
+                          context.tr(
+                            'Permanently erase meal logs, metabolic insights, '
+                            'and personal profile. Cannot be undone.',
+                            'مسح سجلات الوجبات والتقارير والملف الشخصي بشكل دائم. لا يمكن التراجع.',
+                          ),
                           style: AppTextStyles.bodySmall.copyWith(
-                            color: AppColors.textSecondary,
+                            color: colors.onSurfaceVariant,
                             height: 1.45,
                           ),
                         ),
@@ -396,7 +413,10 @@ class SettingsDangerZoneSection extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          'Permanently Delete Account',
+                          context.tr(
+                            'Permanently Delete Account',
+                            'حذف الحساب نهائياً',
+                          ),
                           style: AppTextStyles.labelChip.copyWith(
                             color: AppColors.onPrimary,
                           ),
@@ -419,7 +439,7 @@ class SettingsSheetContainer extends StatelessWidget {
   const SettingsSheetContainer({
     required this.title,
     required this.child,
-    this.titleColor = AppColors.textPrimary,
+    this.titleColor,
     this.leadingIcon,
     this.leadingBackground,
     this.leadingColor,
@@ -429,7 +449,7 @@ class SettingsSheetContainer extends StatelessWidget {
 
   final String title;
   final String? subtitle;
-  final Color titleColor;
+  final Color? titleColor;
   final IconData? leadingIcon;
   final Color? leadingBackground;
   final Color? leadingColor;
@@ -439,6 +459,7 @@ class SettingsSheetContainer extends StatelessWidget {
   Widget build(BuildContext context) {
     final double bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return SafeArea(
       top: false,
       child: Padding(
@@ -459,7 +480,7 @@ class SettingsSheetContainer extends StatelessWidget {
                   height: 5,
                   margin: const EdgeInsets.only(bottom: AppSpacing.space16),
                   decoration: BoxDecoration(
-                    color: AppColors.border,
+                    color: colors.outline,
                     borderRadius: AppRadius.pillBorderRadius,
                   ),
                 ),
@@ -471,13 +492,13 @@ class SettingsSheetContainer extends StatelessWidget {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: leadingBackground ?? AppColors.surfaceVariant,
+                        color: leadingBackground ?? colors.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
                       child: Icon(
                         leadingIcon,
                         size: 22,
-                        color: leadingColor ?? AppColors.textPrimary,
+                        color: leadingColor ?? colors.onSurface,
                       ),
                     ),
                     const SizedBox(width: AppSpacing.space12),
@@ -489,14 +510,14 @@ class SettingsSheetContainer extends StatelessWidget {
                         Text(
                           title,
                           style: AppTextStyles.headlineMedium.copyWith(
-                            color: titleColor,
+                            color: titleColor ?? colors.onSurface,
                           ),
                         ),
                         if (subtitle != null)
                           Text(
                             subtitle!,
                             style: AppTextStyles.bodySmall.copyWith(
-                              color: AppColors.textMuted,
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
                       ],
@@ -505,14 +526,14 @@ class SettingsSheetContainer extends StatelessWidget {
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
                     style: IconButton.styleFrom(
-                      backgroundColor: AppColors.surfaceVariant,
+                      backgroundColor: colors.surfaceContainerHighest,
                       fixedSize: const Size(32, 32),
                       padding: EdgeInsets.zero,
                     ),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.close_rounded,
                       size: 18,
-                      color: AppColors.textMuted,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ],

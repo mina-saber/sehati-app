@@ -13,30 +13,31 @@ class _HealthyAlternativesHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
       height: 56,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.space8),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(bottom: BorderSide(color: colors.outline)),
       ),
       child: Row(
         children: <Widget>[
           IconButton(
-            tooltip: 'Go back',
+            tooltip: context.tr('Go back', 'رجوع'),
             onPressed: onBack ?? () => Navigator.maybePop(context),
             icon: const Icon(Icons.arrow_back_ios_new, size: 20),
           ),
-          const Expanded(
+          Expanded(
             child: Text(
-              'Healthy Alternatives',
+              context.tr('Healthy Alternatives', 'بدائل صحية مقترحة'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.titleLarge,
+              style: AppTextStyles.titleLarge.copyWith(color: colors.onSurface),
             ),
           ),
           IconButton(
-            tooltip: 'More options',
+            tooltip: context.tr('More options', 'خيارات إضافية'),
             onPressed: onMoreTap,
             icon: const Icon(Icons.more_vert),
           ),
@@ -79,10 +80,11 @@ class _GoalBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.space16),
       decoration: BoxDecoration(
-        color: AppColors.accentAIContainer,
+        color: colors.tertiaryContainer,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
@@ -102,35 +104,42 @@ class _GoalBanner extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.space12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text('Smart Food Swaps', style: AppTextStyles.titleMedium),
-                SizedBox(height: AppSpacing.space4),
+                Text(
+                  context.tr('Smart Food Swaps', 'بدائل غذائية ذكية'),
+                  style: AppTextStyles.titleMedium.copyWith(
+                    color: colors.onSurface,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.space4),
                 Text.rich(
                   TextSpan(
-                    text: 'Tailored to your ',
+                    text: context.tr('Tailored to your ', 'مخصصة لهدف '),
                     children: <InlineSpan>[
                       TextSpan(
-                        text: 'Weight Loss',
-                        style: TextStyle(
+                        text: context.tr('Weight Loss', 'إنقاص الوزن'),
+                        style: const TextStyle(
                           color: AppColors.primary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      TextSpan(text: ' goal & '),
+                      TextSpan(text: context.tr(' goal & ', ' و')),
                       TextSpan(
-                        text: 'High Protein target',
-                        style: TextStyle(
+                        text: context.tr('High Protein target', 'رفع البروتين'),
+                        style: const TextStyle(
                           color: AppColors.primary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      TextSpan(text: '.'),
+                      const TextSpan(text: '.'),
                     ],
                   ),
-                  style: AppTextStyles.bodySmall,
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),

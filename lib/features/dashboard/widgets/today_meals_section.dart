@@ -1,10 +1,27 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
 import '../data/dashboard_mock_data.dart';
+
+String _localizedMealType(BuildContext context, String raw) {
+  if (!context.isArabic) return raw;
+  switch (raw.trim().toLowerCase()) {
+    case 'breakfast':
+      return 'الإفطار';
+    case 'lunch':
+      return 'الغداء';
+    case 'dinner':
+      return 'العشاء';
+    case 'snack':
+      return 'سناك';
+    default:
+      return raw;
+  }
+}
 
 /// Today's Meals timeline section on Screen 09 (Home Dashboard).
 class TodayMealsSection extends StatelessWidget {
@@ -29,6 +46,7 @@ class TodayMealsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -37,21 +55,24 @@ class TodayMealsSection extends StatelessWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                const Text("Today's Meals", style: AppTextStyles.titleMedium),
+                Text(
+                  context.tr("Today's Meals", 'وجبات اليوم'),
+                  style: AppTextStyles.titleMedium.copyWith(color: colors.onSurface),
+                ),
                 const SizedBox(width: 6),
                 Container(
                   width: 22,
                   height: 22,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: AppColors.surfaceVariant,
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHighest,
                     shape: BoxShape.circle,
                   ),
                   child: Text(
                     '${meals.length}',
                     style: AppTextStyles.tabular(
                       AppTextStyles.labelSmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -68,7 +89,7 @@ class TodayMealsSection extends StatelessWidget {
                   vertical: 2,
                 ),
                 child: Text(
-                  'View Full Diary',
+                  context.tr('View Full Diary', 'عرض اليوميات بالكامل'),
                   style: AppTextStyles.labelChip.copyWith(
                     color: AppColors.primary,
                   ),
@@ -115,6 +136,7 @@ class _LoggedMealCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return SehatiCard(
       padding: const EdgeInsets.all(AppSpacing.space12),
       onTap: onTap,
@@ -131,7 +153,7 @@ class _LoggedMealCard extends StatelessWidget {
                       fit: BoxFit.cover,
                     )
                   : Container(
-                      color: AppColors.surfaceVariant,
+                      color: colors.surfaceContainerHighest,
                       child: const Icon(
                         Icons.restaurant_rounded,
                         color: AppColors.primary,
@@ -150,9 +172,9 @@ class _LoggedMealCard extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     Text(
-                      meal.mealType,
+                      _localizedMealType(context, meal.mealType),
                       style: AppTextStyles.labelChip.copyWith(
-                        color: AppColors.textPrimary,
+                        color: colors.onSurface,
                       ),
                     ),
                     const Icon(
@@ -171,7 +193,7 @@ class _LoggedMealCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
-                          'AI SCAN',
+                          context.tr('AI SCAN', 'فحص AI'),
                           style: AppTextStyles.labelSmall.copyWith(
                             fontSize: 10,
                             color: AppColors.accentAI,
@@ -187,15 +209,15 @@ class _LoggedMealCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${meal.timeLabel} • ${meal.proteinGrams}g P • ${meal.carbsGrams}g C',
+                  '${meal.timeLabel} • ${meal.proteinGrams}g ${context.tr('P', 'ب')} • ${meal.carbsGrams}g ${context.tr('C', 'ك')}',
                   style: AppTextStyles.tabular(
                     AppTextStyles.labelSmall.copyWith(
-                      color: AppColors.textMuted,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -210,14 +232,15 @@ class _LoggedMealCard extends StatelessWidget {
                 '${meal.calories}',
                 style: AppTextStyles.tabular(
                   AppTextStyles.labelButton.copyWith(
+                    color: colors.onSurface,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
               Text(
-                'kcal',
+                context.tr('kcal', 'سعرة'),
                 style: AppTextStyles.labelSmall.copyWith(
-                  color: AppColors.textSecondary,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
             ],
@@ -241,8 +264,9 @@ class _UpcomingDinnerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return SehatiCard(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       elevation: SehatiElevationLevel.level0,
       padding: const EdgeInsets.all(AppSpacing.space12),
       child: Row(
@@ -251,13 +275,13 @@ class _UpcomingDinnerCard extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: AppColors.surfaceVariant,
+              color: colors.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(AppRadius.xs),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.dinner_dining_rounded,
               size: 24,
-              color: AppColors.textSecondary,
+              color: colors.onSurfaceVariant,
             ),
           ),
           const SizedBox(width: AppSpacing.space12),
@@ -266,14 +290,17 @@ class _UpcomingDinnerCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  'Dinner',
+                  context.tr('Dinner', 'العشاء'),
                   style: AppTextStyles.labelChip.copyWith(
-                    color: AppColors.textPrimary,
+                    color: colors.onSurface,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Budget: $remainingCalories kcal remaining',
+                  context.tr(
+                    'Budget: $remainingCalories kcal remaining',
+                    'المتبقي: $remainingCalories سعرة',
+                  ),
                   style: AppTextStyles.tabular(
                     AppTextStyles.bodySmall.copyWith(
                       color: AppColors.primary,
@@ -283,10 +310,13 @@ class _UpcomingDinnerCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 1),
                 Text(
-                  'Need ~${remainingProteinGrams}g Protein',
+                  context.tr(
+                    'Need ~${remainingProteinGrams}g Protein',
+                    'تحتاج ~$remainingProteinGrams جم بروتين',
+                  ),
                   style: AppTextStyles.tabular(
                     AppTextStyles.labelSmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -297,7 +327,7 @@ class _UpcomingDinnerCard extends StatelessWidget {
           ElevatedButton.icon(
             onPressed: onLogDinnerTap,
             icon: const Icon(Icons.add_rounded, size: 16),
-            label: const Text('Log Dinner'),
+            label: Text(context.tr('Log Dinner', 'سجّل العشاء')),
             style: ElevatedButton.styleFrom(
               minimumSize: const Size(0, 36),
               padding: const EdgeInsets.symmetric(

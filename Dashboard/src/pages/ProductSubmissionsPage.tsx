@@ -1,6 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
+import {
+  approveProductSubmission,
+  fetchProductSubmissions,
+  formatRelativeTime,
+  rejectProductSubmission,
+  type LiveSubmissionRow,
+} from '../services/adminApi';
 
 interface SubmissionItem {
   id: string;
@@ -99,11 +106,56 @@ const INITIAL_SUBMISSIONS: SubmissionItem[] = [
 
 export function ProductSubmissionsPage() {
   const { showToast } = useToast();
-  const [items, setItems] = useState<SubmissionItem[]>(INITIAL_SUBMISSIONS);
+  const [items, setItems] = useState<SubmissionItem[]>([]);
+  const [rawMap, setRawMap] = useState<Record<string, LiveSubmissionRow>>({});
   const [typeTab, setTypeTab] = useState('All');
   const [search, setSearch] = useState('');
-  const [selectedId, setSelectedId] = useState(INITIAL_SUBMISSIONS[0].id);
+  const [selectedId, setSelectedId] = useState('');
   const [notes, setNotes] = useState('');
+
+  const loadSubmissions = useCallback(async () => {
+    try {
+      const rows = await fetchProductSubmissions();
+      const map: Record<string, LiveSubmissionRow> = {};
+      const mapped: SubmissionItem[] = rows.map((row) => {
+        map[row.id] = row;
+        const statusLabel: SubmissionItem['status'] =
+          row.status === 'approved'
+            ? 'Approved'
+            : row.status === 'rejected'
+            ? 'Rejected'
+            : 'Pending Review';
+        return {
+          id: row.id,
+          title: row.productName,
+          submittedBy: `${row.submittedBy.slice(0, 8)} • ${formatRelativeTime(row.createdAt)}`,
+          upc: row.barcode || 'N/A',
+          matchPct: Math.round((row.ocrConfidence || 0.9) * 100),
+          type: row.barcode ? 'Barcode Scan Upload' : 'Manual Nutrition Label',
+          status: statusLabel,
+          img: row.imageUrl || INITIAL_SUBMISSIONS[0].img,
+          labelImg: row.imageUrl || INITIAL_SUBMISSIONS[0].labelImg,
+          category: row.brand || 'Packaged Food',
+          serving: `${row.servingDescription} (${row.servingGrams}g)`,
+          kcal: row.calories,
+          protein: `${row.proteinG}g`,
+          carbs: `${row.carbsG}g`,
+          fat: `${row.fatG}g`,
+        };
+      });
+      setRawMap(map);
+      setItems(mapped);
+      if (mapped.length > 0) {
+        setSelectedId((prev) => prev || mapped[0].id);
+      }
+    } catch (err) {
+      showToast(`Failed to load submissions: ${String(err)}`, 'error');
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    void loadSubmissions();
+  }, [loadSubmissions]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -116,13 +168,24 @@ export function ProductSubmissionsPage() {
 
   const active = items.find((i) => i.id === selectedId) ?? filtered[0] ?? items[0];
 
-  const handleDecision = (status: SubmissionItem['status']) => {
-    setItems((prev) => prev.map((i) => (i.id === active.id ? { ...i, status } : i)));
-    showToast(
-      `Submission ${active.id} marked as ${status}.`,
-      status === 'Rejected' ? 'warning' : 'success'
-    );
-    setNotes('');
+  const handleDecision = async (status: SubmissionItem['status']) => {
+    if (!active) return;
+    try {
+      if (status === 'Approved') {
+        const raw = rawMap[active.id];
+        if (raw) await approveProductSubmission(raw, notes);
+      } else if (status === 'Rejected') {
+        await rejectProductSubmission(active.id, notes || 'Rejected by moderator.');
+      }
+      setItems((prev) => prev.map((i) => (i.id === active.id ? { ...i, status } : i)));
+      showToast(
+        `Submission ${active.title} marked as ${status}.`,
+        status === 'Rejected' ? 'warning' : 'success'
+      );
+      setNotes('');
+    } catch (err) {
+      showToast(`Action failed: ${String(err)}`, 'error');
+    }
   };
 
   return (
@@ -165,7 +228,7 @@ export function ProductSubmissionsPage() {
           </button>
           <button
             type="button"
-            onClick={() => showToast('Refreshed product submission queue.', 'info')}
+            onClick={() => void loadSubmissions().then(() => showToast('Refreshed product submission queue.', 'info'))}
             className="h-10 px-space-md rounded-xl bg-surface-container text-on-surface hover:bg-surface-container-high font-label-md flex items-center gap-2 cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">sync</span>
@@ -187,7 +250,7 @@ export function ProductSubmissionsPage() {
           </div>
           <div className="mt-space-md flex items-baseline gap-space-xs">
             <span className="font-metric-display text-metric-display text-on-surface">
-              {8 + items.filter((i) => i.status === 'Pending Review').length}
+              {items.filter((i) => i.status === 'Pending Review').length}
             </span>
             <span className="font-label-sm text-primary font-semibold">Submissions</span>
           </div>
@@ -263,7 +326,7 @@ export function ProductSubmissionsPage() {
                   : 'bg-surface-container text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              {t === 'All' ? 'All Submissions (12)' : t}
+              {t === 'All' ? `All Submissions (${items.length})` : t}
             </button>
           ))}
         </div>
@@ -285,8 +348,13 @@ export function ProductSubmissionsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
         {/* Left Queue */}
         <div className="lg:col-span-5 flex flex-col gap-space-md">
+          {filtered.length === 0 && (
+            <div className="p-space-lg rounded-xl bg-surface-container-lowest border border-[#E2E8F0]/60 text-center font-body-sm text-outline">
+              No product submissions in queue.
+            </div>
+          )}
           {filtered.map((item) => {
-            const isSel = active.id === item.id;
+            const isSel = active?.id === item.id;
             return (
               <div
                 key={item.id}

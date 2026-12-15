@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../context/ToastContext';
+import { fetchAppSettings, upsertAppSetting } from '../services/adminApi';
 
 export function SystemSettingsPage() {
   const navigate = useNavigate();
@@ -19,6 +20,60 @@ export function SystemSettingsPage() {
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [webhookUrl, setWebhookUrl] = useState('https://hooks.sehati.internal/alerts/admin');
   const [digestTime, setDigestTime] = useState('07:00');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchAppSettings()
+      .then((rows) => {
+        if (!active) return;
+        const aiVision = rows.find((r) => r.key === 'ai_vision')?.value;
+        if (aiVision && typeof aiVision.confidence_threshold === 'number') {
+          setConfidence(Math.round(aiVision.confidence_threshold * 100));
+        }
+        const general = rows.find((r) => r.key === 'platform_general')?.value;
+        if (general) {
+          if (typeof general.platform_name === 'string') setPlatformName(general.platform_name);
+          if (typeof general.support_email === 'string') setSupportEmail(general.support_email);
+          if (typeof general.maintenance_mode === 'boolean') setMaintenanceMode(general.maintenance_mode);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSaveSettings = async () => {
+    setSaving(true);
+    try {
+      await Promise.all([
+        upsertAppSetting(
+          'ai_vision',
+          {
+            model_version: 'vision-v2.4',
+            confidence_threshold: Number((confidence / 100).toFixed(2)),
+            fallback_mode: 'manual_review',
+          },
+          'Food recognition vision service configuration'
+        ),
+        upsertAppSetting(
+          'platform_general',
+          {
+            platform_name: platformName,
+            support_email: supportEmail,
+            maintenance_mode: maintenanceMode,
+          },
+          'General SEHATI platform preferences'
+        ),
+      ]);
+      showToast('Configuration saved to Supabase app_settings.');
+    } catch (err) {
+      showToast(`Failed to save settings: ${String(err)}`, 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleRevert = () => {
     setPlatformName('SEHATI Admin Console');
@@ -60,13 +115,12 @@ export function SystemSettingsPage() {
           </button>
           <button
             type="button"
-            onClick={() =>
-              showToast('Configuration saved and deployed to SEHATI production cluster.')
-            }
-            className="h-12 px-space-lg rounded-xl bg-primary text-on-primary hover:bg-primary-container shadow-md font-label-md flex items-center gap-space-xs cursor-pointer"
+            disabled={saving}
+            onClick={() => void handleSaveSettings()}
+            className="h-12 px-space-lg rounded-xl bg-primary text-on-primary hover:bg-primary-container shadow-md font-label-md flex items-center gap-space-xs cursor-pointer disabled:opacity-60"
           >
             <span className="material-symbols-outlined text-[20px] icon-filled">save</span>
-            <span>Save Configuration</span>
+            <span>{saving ? 'Saving...' : 'Save Configuration'}</span>
           </button>
         </div>
       </div>
@@ -304,7 +358,7 @@ export function SystemSettingsPage() {
             </span>
             <button
               type="button"
-              onClick={() => navigate('/ai-monitoring')}
+              onClick={() => navigate('/admin/ai-monitoring')}
               className="text-tertiary font-semibold hover:underline cursor-pointer"
             >
               View Latency Telemetry →

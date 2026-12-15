@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
 import '../data/user_setup_mock_data.dart';
@@ -170,21 +170,32 @@ class _PersonalProfileSetupScreenState
 
   String? _validateAge(String? value) {
     final int? age = int.tryParse(value?.trim() ?? '');
-    if (age == null) return 'Enter your age';
-    if (age < 14 || age > 110) return 'Age must be between 14 and 110';
+    if (age == null) return context.tr('Enter your age', 'أدخل عمرك');
+    if (age < 14 || age > 110) {
+      return context.tr(
+        'Age must be between 14 and 110',
+        'يجب أن يكون العمر بين ١٤ و١١٠ سنة',
+      );
+    }
     return null;
   }
 
   String? _validateHeight(String? value) {
     final double? parsed = double.tryParse(value?.trim() ?? '');
-    if (parsed == null) return 'Enter your height';
+    if (parsed == null) return context.tr('Enter your height', 'أدخل طولك');
     if (_unitSystem == MeasurementUnit.metric) {
       if (parsed < 80 || parsed > 250) {
-        return 'Height must be 80–250 cm';
+        return context.tr(
+          'Height must be 80–250 cm',
+          'يجب أن يكون الطول بين ٨٠ و٢٥٠ سم',
+        );
       }
     } else {
       if (parsed < 31 || parsed > 98) {
-        return 'Height must be 31–98 in';
+        return context.tr(
+          'Height must be 31–98 in',
+          'يجب أن يكون الطول بين ٣١ و٩٨ بوصة',
+        );
       }
     }
     return null;
@@ -192,14 +203,22 @@ class _PersonalProfileSetupScreenState
 
   String? _validateWeight(String? value) {
     final double? parsed = double.tryParse(value?.trim() ?? '');
-    if (parsed == null) return 'Enter your current weight';
+    if (parsed == null) {
+      return context.tr('Enter your current weight', 'أدخل وزنك الحالي');
+    }
     if (_unitSystem == MeasurementUnit.metric) {
       if (parsed < 30 || parsed > 300) {
-        return 'Weight must be 30–300 kg';
+        return context.tr(
+          'Weight must be 30–300 kg',
+          'يجب أن يكون الوزن بين ٣٠ و٣٠٠ كجم',
+        );
       }
     } else {
       if (parsed < 66 || parsed > 661) {
-        return 'Weight must be 66–661 lbs';
+        return context.tr(
+          'Weight must be 66–661 lbs',
+          'يجب أن يكون الوزن بين ٦٦ و٦٦١ رطل',
+        );
       }
     }
     return null;
@@ -207,14 +226,19 @@ class _PersonalProfileSetupScreenState
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final bool isMetric = _unitSystem == MeasurementUnit.metric;
     final String heightSubtitle = isMetric
-        ? 'Centimeters'
-        : 'Inches (${UserSetupMockData.formatFeetInches(UserSetupMockData.cmToInches(_currentHeightCm))})';
-    final String weightSubtitle = isMetric ? 'Kilograms' : 'Pounds';
+        ? context.tr('Centimeters', 'سنتيمتر')
+        : context.tr(
+            'Inches (${UserSetupMockData.formatFeetInches(UserSetupMockData.cmToInches(_currentHeightCm))})',
+            'بوصة (${UserSetupMockData.formatFeetInches(UserSetupMockData.cmToInches(_currentHeightCm))})',
+          );
+    final String weightSubtitle =
+        isMetric ? context.tr('Kilograms', 'كيلوجرام') : context.tr('Pounds', 'رطل');
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: GestureDetector(
           onTap: () => FocusScope.of(context).unfocus(),
@@ -239,19 +263,29 @@ class _PersonalProfileSetupScreenState
                     onBackPressed: _handleBack,
                   ),
                   const SizedBox(height: AppSpacing.space16),
-                  const SetupContextBadge(
+                  SetupContextBadge(
                     icon: Icons.lock_outline_rounded,
-                    label: 'Biometric Confidential',
+                    label: context.tr(
+                      'Biometric Confidential',
+                      'بيانات حيوية سرية ومشفرة',
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.space8),
-                  const Text(
-                    'Tell Us About Yourself',
-                    style: AppTextStyles.displayMedium,
+                  Text(
+                    context.tr('Tell Us About Yourself', 'أخبرنا عن بياناتك'),
+                    style: AppTextStyles.displayMedium.copyWith(
+                      color: colors.onSurface,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.space4),
-                  const Text(
-                    'We use these metrics solely to calculate your precise basal metabolic rate (BMR) and daily energy expenditure. Your data is privately encrypted.',
-                    style: AppTextStyles.bodyMedium,
+                  Text(
+                    context.tr(
+                      'We use these metrics solely to calculate your precise basal metabolic rate (BMR) and daily energy expenditure. Your data is privately encrypted.',
+                      'نستخدم هذه القياسات فقط لحساب معدل الأيض الأساسي (BMR) والسعرات اليومية بدقة، وجميع بياناتك مشفرة بالكامل.',
+                    ),
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.space24),
                   UnitSystemToggle(
@@ -270,12 +304,12 @@ class _PersonalProfileSetupScreenState
                     child: Column(
                       children: <Widget>[
                         BiometricMetricField(
-                          label: 'Age',
-                          unitSubtitle: 'Years',
+                          label: context.tr('Age', 'العمر'),
+                          unitSubtitle: context.tr('Years', 'سنوات'),
                           icon: Icons.cake_outlined,
                           controller: _ageController,
                           hintText: '28',
-                          unitDisplay: 'years old',
+                          unitDisplay: context.tr('years old', 'سنة'),
                           useUnitPillBadge: false,
                           allowDecimal: false,
                           validator: _validateAge,
@@ -283,23 +317,25 @@ class _PersonalProfileSetupScreenState
                         ),
                         const SizedBox(height: AppSpacing.space16),
                         BiometricMetricField(
-                          label: 'Height',
+                          label: context.tr('Height', 'الطول'),
                           unitSubtitle: heightSubtitle,
                           icon: Icons.straighten_rounded,
                           controller: _heightController,
                           hintText: isMetric ? '168' : '66',
-                          unitDisplay: isMetric ? 'cm' : 'in',
+                          unitDisplay:
+                              isMetric ? context.tr('cm', 'سم') : context.tr('in', 'بوصة'),
                           validator: _validateHeight,
                           onChanged: (_) => setState(() {}),
                         ),
                         const SizedBox(height: AppSpacing.space16),
                         BiometricMetricField(
-                          label: 'Current Weight',
+                          label: context.tr('Current Weight', 'الوزن الحالي'),
                           unitSubtitle: weightSubtitle,
                           icon: Icons.monitor_weight_outlined,
                           controller: _weightController,
                           hintText: isMetric ? '64.5' : '142.2',
-                          unitDisplay: isMetric ? 'kg' : 'lbs',
+                          unitDisplay:
+                              isMetric ? context.tr('kg', 'كجم') : context.tr('lbs', 'رطل'),
                           validator: _validateWeight,
                           onChanged: (_) => setState(() {}),
                         ),
@@ -315,14 +351,16 @@ class _PersonalProfileSetupScreenState
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      const Text(
-                        'Daily Activity Level',
-                        style: AppTextStyles.titleLarge,
+                      Text(
+                        context.tr('Daily Activity Level', 'مستوى النشاط اليومي'),
+                        style: AppTextStyles.titleLarge.copyWith(
+                          color: colors.onSurface,
+                        ),
                       ),
                       Text(
-                        'TDEE Multiplier',
+                        context.tr('TDEE Multiplier', 'معامل النشاط'),
                         style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -343,7 +381,8 @@ class _PersonalProfileSetupScreenState
                   const SizedBox(height: AppSpacing.space24),
                   SetupBottomActionBar(
                     onBackPressed: _handleBack,
-                    primaryLabel: 'Continue to Goals',
+                    primaryLabel:
+                        context.tr('Continue to Goals', 'المتابعة إلى الأهداف'),
                     onPrimaryPressed: _handleContinue,
                   ),
                 ],

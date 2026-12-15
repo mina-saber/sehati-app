@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -54,11 +55,14 @@ class FoodDiaryScreen extends StatefulWidget {
 class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
   late List<DayDiaryData> _days;
   int _selectedDayIndex = 1; // Default to Today
+  late bool _isInitialLoading;
 
   @override
   void initState() {
     super.initState();
     _days = FoodDiaryMockData.createInitialDays();
+    _isInitialLoading =
+        SupabaseService.isInitialized && AuthRepository.currentUser != null;
     DailySyncNotifier.instance.addListener(_onDailySync);
     _loadLiveDiary();
   }
@@ -81,17 +85,29 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
 
   Future<void> _loadLiveDiary() async {
     if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      if (_isInitialLoading && mounted) {
+        setState(() => _isInitialLoading = false);
+      }
       return;
     }
-    final List<DayDiaryData> liveDays =
-        await DailyTrackingRepository.fetchFoodDiaryDays();
-    if (!mounted || liveDays.isEmpty) return;
-    setState(() {
-      _days = liveDays;
-      if (_selectedDayIndex >= _days.length) {
-        _selectedDayIndex = _days.length - 1;
+    try {
+      final List<DayDiaryData> liveDays =
+          await DailyTrackingRepository.fetchFoodDiaryDays();
+      if (!mounted) return;
+      setState(() {
+        if (liveDays.isNotEmpty) {
+          _days = liveDays;
+          if (_selectedDayIndex >= _days.length) {
+            _selectedDayIndex = _days.length - 1;
+          }
+        }
+        _isInitialLoading = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isInitialLoading = false);
       }
-    });
+    }
   }
 
   DayDiaryData get _currentDay => _days[_selectedDayIndex];
@@ -183,12 +199,14 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'Edit Food Entry',
-                      style: AppTextStyles.headlineMedium,
+                      context.tr('Edit Food Entry', 'تعديل الوجبة المسجلة'),
+                      style: AppTextStyles.headlineMedium.copyWith(
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.space4),
                     Text(
-                      '${entry.name} · $previewCals kcal',
+                      '${entry.name} · $previewCals ${context.tr('kcal', 'سعرة')}',
                       style: AppTextStyles.tabular(
                         AppTextStyles.bodyMedium.copyWith(
                           color: AppColors.primary,
@@ -197,7 +215,10 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.space16),
-                    Text('Portion Factor', style: AppTextStyles.labelButton),
+                    Text(
+                      context.tr('Portion Factor', 'حجم الحصة'),
+                      style: AppTextStyles.labelButton,
+                    ),
                     const SizedBox(height: AppSpacing.space8),
                     Wrap(
                       spacing: AppSpacing.space8,
@@ -218,14 +239,27 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
                       }).toList(),
                     ),
                     const SizedBox(height: AppSpacing.space16),
-                    Text('Meal Slot', style: AppTextStyles.labelButton),
+                    Text(
+                      context.tr('Meal Slot', 'تصنيف الوجبة'),
+                      style: AppTextStyles.labelButton,
+                    ),
                     const SizedBox(height: AppSpacing.space8),
                     Wrap(
                       spacing: AppSpacing.space8,
                       runSpacing: AppSpacing.space8,
                       children: MealType.values.map((MealType meal) {
                         return ChoiceChip(
-                          label: Text(meal.shortLabel),
+                          label: Text(
+                            context.tr(
+                              meal.shortLabel,
+                              switch (meal) {
+                                MealType.breakfast => 'إفطار',
+                                MealType.lunch => 'غداء',
+                                MealType.dinner => 'عشاء',
+                                MealType.snack => 'سناك',
+                              },
+                            ),
+                          ),
                           selected: draftMeal == meal,
                           onSelected: (_) {
                             setSheetState(() {
@@ -241,7 +275,7 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
                         Expanded(
                           child: OutlinedButton(
                             onPressed: () => Navigator.of(context).pop(),
-                            child: const Text('Cancel'),
+                            child: Text(context.tr('Cancel', 'إلغاء')),
                           ),
                         ),
                         const SizedBox(width: AppSpacing.space12),
@@ -255,7 +289,7 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
                                 ),
                               );
                             },
-                            child: const Text('Save Changes'),
+                            child: Text(context.tr('Save Changes', 'حفظ التعديلات')),
                           ),
                         ),
                       ],
@@ -361,7 +395,12 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const Text('Jump to Day', style: AppTextStyles.headlineMedium),
+                Text(
+                  context.tr('Jump to Day', 'الانتقال ليوم آخر'),
+                  style: AppTextStyles.headlineMedium.copyWith(
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
                 const SizedBox(height: AppSpacing.space12),
                 for (int i = 0; i < _days.length; i++)
                   ListTile(
@@ -412,14 +451,20 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const Text(
-                  'Adjust Daily Hydration',
-                  style: AppTextStyles.headlineMedium,
+                Text(
+                  context.tr('Adjust Daily Hydration', 'تعديل شرب الماء اليومي'),
+                  style: AppTextStyles.headlineMedium.copyWith(
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.space8),
                 Text(
-                  'Current: ${FoodDiaryFormatters.formatCommaInt(_currentDay.hydrationMl)} ml / '
-                  '${FoodDiaryFormatters.formatCommaInt(_currentDay.hydrationGoalMl)} ml',
+                  context.tr(
+                    'Current: ${FoodDiaryFormatters.formatCommaInt(_currentDay.hydrationMl)} ml / '
+                    '${FoodDiaryFormatters.formatCommaInt(_currentDay.hydrationGoalMl)} ml',
+                    'الحالي: ${FoodDiaryFormatters.formatCommaInt(_currentDay.hydrationMl)} مل / '
+                    '${FoodDiaryFormatters.formatCommaInt(_currentDay.hydrationGoalMl)} مل',
+                  ),
                   style: AppTextStyles.tabular(AppTextStyles.bodyMedium),
                 ),
                 const SizedBox(height: AppSpacing.space16),
@@ -474,7 +519,7 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
     final DayDiaryData day = _currentDay;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(64),
         child: _FoodDiaryTopHeader(
@@ -486,7 +531,9 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
       ),
       body: SafeArea(
         top: false,
-        child: RefreshIndicator(
+        child: _isInitialLoading
+            ? const Center(child: CircularProgressIndicator())
+            : RefreshIndicator(
           onRefresh: _loadLiveDiary,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -563,8 +610,9 @@ class _FoodDiaryTopHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
-      color: AppColors.background,
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -594,6 +642,7 @@ class _FoodDiaryTopHeader extends StatelessWidget {
                         Text(
                           AppConstants.appName,
                           style: AppTextStyles.titleLarge.copyWith(
+                            color: colors.onSurface,
                             fontWeight: FontWeight.w700,
                             height: 1.1,
                           ),
@@ -620,9 +669,9 @@ class _FoodDiaryTopHeader extends StatelessWidget {
                       ],
                     ),
                     Text(
-                      'Food Diary',
+                      context.tr('Food Diary', 'يوميات الطعام'),
                       style: AppTextStyles.labelChip.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -631,11 +680,11 @@ class _FoodDiaryTopHeader extends StatelessWidget {
               ),
               IconButton(
                 onPressed: onNotificationsTap,
-                tooltip: 'Notifications',
-                icon: const Icon(
+                tooltip: context.tr('Notifications', 'الإشعارات'),
+                icon: Icon(
                   Icons.notifications_none_rounded,
                   size: 22,
-                  color: AppColors.textSecondary,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
               const SizedBox(width: 2),

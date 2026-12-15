@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
+import { createMealWithRecipe, fetchMealsAndRecipes } from '../services/adminApi';
 
 interface ArticleItem {
   id: string;
@@ -140,6 +141,32 @@ export function NutritionContentPage() {
   const [formLangAr, setFormLangAr] = useState(true);
   const [formGoal, setFormGoal] = useState('Fat Loss & Metabolic Conditioning');
   const [formTags, setFormTags] = useState('#macros, #protein, #diet, #weightloss');
+  const [mealsCatalog, setMealsCatalog] = useState(MEALS_CATALOG);
+
+  useEffect(() => {
+    let active = true;
+    fetchMealsAndRecipes()
+      .then((rows) => {
+        if (!active || rows.length === 0) return;
+        setMealsCatalog(
+          rows.map((m) => ({
+            name: m.title,
+            type: `${m.slotType || 'Meal'} • ${m.dietaryTags.join(', ') || 'Balanced'}`,
+            ingredients: m.recipeInstructions || m.description || 'Verified SEHATI meal',
+            serving: m.prepTimeMinutes ? `${m.prepTimeMinutes} min prep` : '1 serving',
+            kcal: m.calories,
+            p: m.proteinG,
+            c: m.carbsG,
+            f: m.fatG,
+            img: m.imageUrl || MEALS_CATALOG[0].img,
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filteredArticles = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -148,10 +175,11 @@ export function NutritionContentPage() {
 
   const previewArticle = articles.find((a) => a.id === selectedArticleId) ?? articles[0];
 
-  const handlePublishArticle = (asDraft: boolean) => {
+  const handlePublishArticle = async (asDraft: boolean) => {
+    const title = formTitle.trim() || 'New Clinical Nutrition Guide';
     const newArt: ArticleItem = {
       id: `a-${Date.now()}`,
-      title: formTitle.trim() || 'New Clinical Nutrition Guide',
+      title,
       pillar: formPillar,
       readTime: formReadTime.trim() || '5 min read',
       lang: formLangEn && formLangAr ? 'EN + AR' : formLangEn ? 'EN' : formLangAr ? 'AR' : 'EN',
@@ -164,6 +192,23 @@ export function NutritionContentPage() {
       img: articles[0].img,
       summary: formSummary,
     };
+    if (!asDraft) {
+      try {
+        await createMealWithRecipe({
+          title,
+          description: formSummary,
+          slotType: 'lunch',
+          prepTimeMinutes: 15,
+          calories: 420,
+          proteinG: 32,
+          carbsG: 40,
+          fatG: 14,
+          instructions: formSummary,
+        });
+      } catch {
+        // Continue updating local preview if guide is article-only
+      }
+    }
     setArticles((prev) => [newArt, ...prev]);
     setSelectedArticleId(newArt.id);
     setCreateModalOpen(false);
@@ -359,7 +404,7 @@ export function NutritionContentPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-container font-body-sm">
-                  {MEALS_CATALOG.map((m) => (
+                  {mealsCatalog.map((m) => (
                     <tr key={m.name} className="hover:bg-surface-container-low/60">
                       <td className="py-3 px-3">
                         <div className="flex items-center gap-3">

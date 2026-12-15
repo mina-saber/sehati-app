@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/planner_and_assistant_repository.dart';
 import '../data/nutrition_planner_mock_data.dart';
 import '../data/nutrition_planner_models.dart';
 import '../widgets/ai_plan_banner_card.dart';
@@ -39,11 +43,40 @@ class Screen15MealPlanner extends StatefulWidget {
 class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
   late List<MealPlanDay> _days;
   int _selectedDayIndex = 2; // Wed 24 by default.
+  late bool _isInitialLoading;
 
   @override
   void initState() {
     super.initState();
     _days = NutritionPlannerMockData.createInitialMealPlanDays();
+    _isInitialLoading =
+        SupabaseService.isInitialized && AuthRepository.currentUser != null;
+    _loadLivePlan();
+  }
+
+  Future<void> _loadLivePlan() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      if (_isInitialLoading && mounted) {
+        setState(() => _isInitialLoading = false);
+      }
+      return;
+    }
+    try {
+      final List<MealPlanDay> liveDays =
+          await PlannerAndAssistantRepository.fetchMealPlanDays();
+      if (!mounted) return;
+      setState(() {
+        if (liveDays.isNotEmpty) {
+          _days = liveDays;
+          if (_selectedDayIndex >= _days.length) {
+            _selectedDayIndex = _days.length - 1;
+          }
+        }
+        _isInitialLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isInitialLoading = false);
+    }
   }
 
   MealPlanDay get _currentDay => _days[_selectedDayIndex];
@@ -71,14 +104,25 @@ class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
     setState(() {
       final List<PlannedMeal> updatedMeals =
           List<PlannedMeal>.of(_currentDay.meals);
-      updatedMeals[mealIndex] = chosen.copyWith(isAddedToDiary: false);
+      updatedMeals[mealIndex] = chosen.copyWith(
+        id: currentMeal.id,
+        isAddedToDiary: false,
+      );
       _days[_selectedDayIndex] = _currentDay.copyWith(meals: updatedMeals);
     });
 
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      await PlannerAndAssistantRepository.swapMealPlanItem(
+        itemId: currentMeal.id,
+        chosen: chosen,
+      );
+    }
+
+    if (!mounted) return;
     _showSnackBar('Swapped ${currentMeal.slotLabel} to ${chosen.title}.');
   }
 
-  void _handleToggleMealDiary(int mealIndex) {
+  Future<void> _handleToggleMealDiary(int mealIndex) async {
     final PlannedMeal currentMeal = _currentDay.meals[mealIndex];
     final bool nextAdded = !currentMeal.isAddedToDiary;
 
@@ -89,6 +133,20 @@ class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
       _days[_selectedDayIndex] = _currentDay.copyWith(meals: updatedMeals);
     });
 
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      try {
+        await PlannerAndAssistantRepository.logPlannedMealToDiary(
+          currentMeal,
+          isAdded: nextAdded,
+        );
+      } catch (error) {
+        if (!mounted) return;
+        _showSnackBar(AuthRepository.friendlyErrorMessage(error));
+        return;
+      }
+    }
+
+    if (!mounted) return;
     if (nextAdded) {
       widget.onAddMealToDiary?.call(_currentDay.meals[mealIndex]);
       _showSnackBar('${currentMeal.title} added to Food Diary.');
@@ -97,7 +155,10 @@ class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
     }
   }
 
-  void _handleAddAllToDiary() {
+  Future<void> _handleAddAllToDiary() async {
+    final List<PlannedMeal> toAdd = _currentDay.meals
+        .where((PlannedMeal m) => !m.isAddedToDiary)
+        .toList();
     setState(() {
       final List<PlannedMeal> updatedMeals = _currentDay.meals
           .map((PlannedMeal m) => m.copyWith(isAddedToDiary: true))
@@ -105,6 +166,16 @@ class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
       _days[_selectedDayIndex] = _currentDay.copyWith(meals: updatedMeals);
     });
 
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      for (final PlannedMeal meal in toAdd) {
+        await PlannerAndAssistantRepository.logPlannedMealToDiary(
+          meal,
+          isAdded: true,
+        );
+      }
+    }
+
+    if (!mounted) return;
     widget.onAddAllToDiary?.call(_currentDay.meals);
     _showSnackBar(
       'All ${_currentDay.meals.length} meals (${_currentDay.plannedCalories} kcal) added to Food Diary.',
@@ -186,24 +257,25 @@ class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
     final bool allAdded =
         currentDay.meals.every((PlannedMeal meal) => meal.isAddedToDiary);
 
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         bottom: false,
         child: Column(
           children: <Widget>[
             NutritionPlannerHeader(
-              title: 'Meal Planner',
+              title: context.tr('Meal Planner', 'مخطط الوجبات'),
               onBack: widget.onBack,
               actions: <Widget>[
                 IconButton(
                   onPressed: _openOptionsSheet,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.more_vert_rounded,
                     size: 22,
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                   ),
-                  tooltip: 'Planner options',
+                  tooltip: context.tr('Planner options', 'خيارات المخطط'),
                 ),
                 Padding(
                   padding: const EdgeInsets.only(right: AppSpacing.space8),
@@ -233,7 +305,9 @@ class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
               ],
             ),
             Expanded(
-              child: CustomScrollView(
+              child: _isInitialLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : CustomScrollView(
                 slivers: <Widget>[
                   SliverToBoxAdapter(
                     child: Padding(
@@ -288,8 +362,8 @@ class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
                               prepTime: meal.prepTime,
                               ingredients: meal.detailedIngredients,
                               primaryActionLabel: meal.isAddedToDiary
-                                  ? 'Remove from Diary'
-                                  : 'Add to Diary',
+                                  ? context.tr('Remove from Diary', 'إزالة من اليوميات')
+                                  : context.tr('Add to Diary', 'إضافة لليوميات'),
                               onPrimaryAction: () =>
                                   _handleToggleMealDiary(index),
                             );

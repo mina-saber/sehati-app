@@ -46,7 +46,7 @@ export function ShellArchitecturePage() {
             </button>
             <button
               type="button"
-              onClick={() => navigate('/')}
+              onClick={() => navigate('/admin')}
               className="h-[44px] px-space-md rounded-xl bg-primary hover:bg-primary-container text-on-primary font-label-md text-label-md flex items-center gap-space-xs transition-colors shadow-md cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">grid_view</span>
@@ -59,7 +59,7 @@ export function ShellArchitecturePage() {
       {/* Reports Distinction Explainer Box */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-space-md p-space-md rounded-xl bg-surface-container-lowest border border-[#E2E8F0] shadow-sm">
         <div
-          onClick={() => navigate('/reports-management')}
+          onClick={() => navigate('/admin/reports-management')}
           className="flex items-start gap-space-sm p-space-sm rounded-lg bg-surface-container-low/60 border border-[#E2E8F0]/70 hover:border-error/40 cursor-pointer transition-colors"
         >
           <div className="w-9 h-9 rounded-lg bg-error-container/40 text-error flex items-center justify-center shrink-0 mt-0.5">
@@ -80,7 +80,7 @@ export function ShellArchitecturePage() {
         </div>
 
         <div
-          onClick={() => navigate('/reports-analytics')}
+          onClick={() => navigate('/admin/reports-analytics')}
           className="flex items-start gap-space-sm p-space-sm rounded-lg bg-surface-container-low/60 border border-[#E2E8F0]/70 hover:border-tertiary/40 cursor-pointer transition-colors"
         >
           <div className="w-9 h-9 rounded-lg bg-tertiary-container/30 text-tertiary flex items-center justify-center shrink-0 mt-0.5">
@@ -355,7 +355,7 @@ export function ShellArchitecturePage() {
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0] font-body-sm">
                   <tr
-                    onClick={() => navigate('/food-products')}
+                    onClick={() => navigate('/admin/food-products')}
                     className={`hover:bg-surface-container-low/50 cursor-pointer ${
                       rowVisible('Organic Hass Avocado') ? '' : 'hidden'
                     }`}
@@ -388,7 +388,7 @@ export function ShellArchitecturePage() {
                     </td>
                   </tr>
                   <tr
-                    onClick={() => navigate('/users?user=sarah')}
+                    onClick={() => navigate('/admin/users?user=sarah')}
                     className={`hover:bg-primary-fixed/10 cursor-pointer ${
                       rowVisible('Sarah Jenkins') ? '' : 'hidden'
                     }`}
@@ -423,7 +423,7 @@ export function ShellArchitecturePage() {
                     </td>
                   </tr>
                   <tr
-                    onClick={() => navigate('/reports-management')}
+                    onClick={() => navigate('/admin/reports-management')}
                     className={`hover:bg-error-container/10 cursor-pointer ${
                       rowVisible('Incorrect Calorie Flag') ? '' : 'hidden'
                     }`}

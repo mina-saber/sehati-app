@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -19,8 +20,9 @@ class AiCoachHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
-      color: AppColors.background,
+      color: Theme.of(context).scaffoldBackgroundColor,
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.screenMargin,
         AppSpacing.space12,
@@ -35,7 +37,7 @@ class AiCoachHeader extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: AppColors.accentAIContainer,
+                  color: colors.tertiaryContainer,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
                 child: const Icon(
@@ -53,10 +55,11 @@ class AiCoachHeader extends StatelessWidget {
                       children: <Widget>[
                         Flexible(
                           child: Text(
-                            'SEHATI AI Assistant',
+                            context.tr('SEHATI AI Assistant', 'مساعد SEHATI الذكي'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.titleLarge.copyWith(
+                              color: colors.onSurface,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -68,7 +71,7 @@ class AiCoachHeader extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.accentAIContainer,
+                            color: colors.tertiaryContainer,
                             borderRadius: AppRadius.pillBorderRadius,
                           ),
                           child: Text(
@@ -96,11 +99,14 @@ class AiCoachHeader extends StatelessWidget {
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            'Smart Metabolic Engine Active',
+                            context.tr(
+                              'Smart Metabolic Engine Active',
+                              'محرك التغذية الذكي متصل ونشط',
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.bodySmall.copyWith(
-                              color: AppColors.textSecondary,
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
                         ),

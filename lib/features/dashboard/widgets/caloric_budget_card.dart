@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -35,6 +36,7 @@ class CaloricBudgetCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return SehatiCard(
       padding: const EdgeInsets.all(AppSpacing.space16),
       onTap: onTap,
@@ -45,15 +47,20 @@ class CaloricBudgetCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              const Row(
+              Row(
                 children: <Widget>[
-                  Icon(
+                  const Icon(
                     Icons.local_fire_department_rounded,
                     color: AppColors.primary,
                     size: 20,
                   ),
-                  SizedBox(width: AppSpacing.space8),
-                  Text('Caloric Budget', style: AppTextStyles.titleSmall),
+                  const SizedBox(width: AppSpacing.space8),
+                  Text(
+                    context.tr('Caloric Budget', 'ميزانية السعرات'),
+                    style: AppTextStyles.titleSmall.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
                 ],
               ),
               Container(
@@ -62,14 +69,17 @@ class CaloricBudgetCard extends StatelessWidget {
                   vertical: AppSpacing.space4,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant,
+                  color: colors.surfaceContainerHighest,
                   borderRadius: AppRadius.pillBorderRadius,
                 ),
                 child: Text(
-                  'Goal: ${_formatNumber(dashboardState.calorieGoal)} kcal',
+                  context.tr(
+                    'Goal: ${_formatNumber(dashboardState.calorieGoal)} kcal',
+                    'الهدف: ${_formatNumber(dashboardState.calorieGoal)} سعرة',
+                  ),
                   style: AppTextStyles.tabular(
                     AppTextStyles.labelChip.copyWith(
-                      color: AppColors.textSecondary,
+                      color: colors.onSurfaceVariant,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -98,7 +108,7 @@ class CaloricBudgetCard extends StatelessWidget {
                         return CustomPaint(
                           painter: _CalorieRingPainter(
                             progress: progress,
-                            trackColor: AppColors.surfaceVariant,
+                            trackColor: colors.surfaceContainerHighest,
                             progressColor: AppColors.primaryDark,
                           ),
                           child: Center(
@@ -113,14 +123,15 @@ class CaloricBudgetCard extends StatelessWidget {
                                     AppTextStyles.displayMedium.copyWith(
                                       fontSize: 28,
                                       height: 1.05,
+                                      color: colors.onSurface,
                                     ),
                                   ),
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  'KCAL LEFT',
+                                  context.tr('KCAL LEFT', 'سعرة متبقية'),
                                   style: AppTextStyles.labelSmall.copyWith(
-                                    color: AppColors.textSecondary,
+                                    color: colors.onSurfaceVariant,
                                     fontWeight: FontWeight.w600,
                                     letterSpacing: 0.6,
                                   ),
@@ -141,14 +152,14 @@ class CaloricBudgetCard extends StatelessWidget {
                   children: <Widget>[
                     _CalorieStatPill(
                       dotColor: AppColors.primary,
-                      label: 'Consumed',
+                      label: context.tr('Consumed', 'المستهلك'),
                       value: _formatNumber(dashboardState.caloriesConsumed),
-                      valueColor: AppColors.textPrimary,
+                      valueColor: colors.onSurface,
                     ),
                     const SizedBox(height: AppSpacing.space8),
                     _CalorieStatPill(
                       dotColor: AppColors.accentAI,
-                      label: 'Burned',
+                      label: context.tr('Burned', 'المحروق'),
                       value: '-${_formatNumber(dashboardState.caloriesBurned)}',
                       valueColor: AppColors.accentAI,
                     ),
@@ -158,25 +169,25 @@ class CaloricBudgetCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.space16),
-          const Divider(height: 1, color: AppColors.border),
+          Divider(height: 1, color: colors.outline),
           const SizedBox(height: AppSpacing.space12),
           // Macro Progress Bars
           _MacroProgressRow(
-            label: 'Protein',
+            label: context.tr('Protein', 'بروتين'),
             dotColor: AppColors.macroProtein,
             consumedGrams: dashboardState.proteinConsumedGrams,
             goalGrams: dashboardState.proteinGoalGrams,
           ),
           const SizedBox(height: AppSpacing.space8),
           _MacroProgressRow(
-            label: 'Carbs',
+            label: context.tr('Carbs', 'كربوهيدرات'),
             dotColor: AppColors.macroCarbs,
             consumedGrams: dashboardState.carbsConsumedGrams,
             goalGrams: dashboardState.carbsGoalGrams,
           ),
           const SizedBox(height: AppSpacing.space8),
           _MacroProgressRow(
-            label: 'Fats',
+            label: context.tr('Fats', 'دهون'),
             dotColor: AppColors.macroFat,
             consumedGrams: dashboardState.fatsConsumedGrams,
             goalGrams: dashboardState.fatsGoalGrams,
@@ -251,13 +262,14 @@ class _CalorieStatPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.space8,
         vertical: 10,
       ),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: Theme.of(context).scaffoldBackgroundColor,
         borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
       child: Row(
@@ -282,7 +294,7 @@ class _CalorieStatPill extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.bodySmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -293,7 +305,7 @@ class _CalorieStatPill extends StatelessWidget {
           Flexible(
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
+              alignment: AlignmentDirectional.centerEnd,
               child: RichText(
                 text: TextSpan(
                   children: <InlineSpan>[
@@ -304,9 +316,9 @@ class _CalorieStatPill extends StatelessWidget {
                       ),
                     ),
                     TextSpan(
-                      text: ' kcal',
+                      text: context.tr(' kcal', ' سعرة'),
                       style: AppTextStyles.labelSmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -335,6 +347,7 @@ class _MacroProgressRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final double ratio =
         goalGrams == 0 ? 0.0 : (consumedGrams / goalGrams).clamp(0.0, 1.0);
     final int percent = goalGrams == 0 ? 0 : ((consumedGrams / goalGrams) * 100).floor();
@@ -359,7 +372,7 @@ class _MacroProgressRow extends StatelessWidget {
                 Text(
                   label,
                   style: AppTextStyles.labelChip.copyWith(
-                    color: AppColors.textPrimary,
+                    color: colors.onSurface,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -369,14 +382,14 @@ class _MacroProgressRow extends StatelessWidget {
               text: TextSpan(
                 style: AppTextStyles.tabular(
                   AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
                 children: <InlineSpan>[
                   TextSpan(
                     text: '${consumedGrams}g',
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
+                    style: TextStyle(
+                      color: colors.onSurface,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -399,14 +412,14 @@ class _MacroProgressRow extends StatelessWidget {
           child: Container(
             height: 6,
             width: double.infinity,
-            color: AppColors.surfaceVariant,
+            color: colors.surfaceContainerHighest,
             child: TweenAnimationBuilder<double>(
               tween: Tween<double>(begin: 0, end: ratio),
               duration: AppConstants.mediumAnimation,
               curve: Curves.easeOutCubic,
               builder: (BuildContext context, double value, _) {
                 return FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   widthFactor: value,
                   child: Container(
                     decoration: BoxDecoration(

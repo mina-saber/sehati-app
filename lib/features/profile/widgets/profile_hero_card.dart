@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_avatar_image.dart';
@@ -20,6 +21,7 @@ class ProfileHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return SehatiCard(
       padding: EdgeInsets.zero,
       child: ClipRRect(
@@ -34,7 +36,7 @@ class ProfileHeroCard extends StatelessWidget {
                 height: 132,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.primaryContainer.withValues(alpha: 0.45),
+                  color: colors.primaryContainer.withValues(alpha: 0.45),
                 ),
               ),
             ),
@@ -46,7 +48,7 @@ class ProfileHeroCard extends StatelessWidget {
                 height: 120,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.accentAIContainer.withValues(alpha: 0.65),
+                  color: colors.tertiaryContainer.withValues(alpha: 0.65),
                 ),
               ),
             ),
@@ -64,7 +66,7 @@ class ProfileHeroCard extends StatelessWidget {
                           height: 96,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: AppColors.surfaceVariant,
+                            color: colors.surfaceContainerHighest,
                             boxShadow: <BoxShadow>[
                               BoxShadow(
                                 color: AppColors.textPrimary.withValues(
@@ -111,14 +113,16 @@ class ProfileHeroCard extends StatelessWidget {
                     Text(
                       profile.fullName,
                       textAlign: TextAlign.center,
-                      style: AppTextStyles.headlineMedium,
+                      style: AppTextStyles.headlineMedium.copyWith(
+                        color: colors.onSurface,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       profile.email,
                       textAlign: TextAlign.center,
                       style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.space16),
@@ -160,7 +164,7 @@ class ProfileHeroCard extends StatelessWidget {
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.surfaceVariant,
+                            color: colors.surfaceContainerHighest,
                             borderRadius: AppRadius.pillBorderRadius,
                           ),
                           child: Row(
@@ -169,9 +173,12 @@ class ProfileHeroCard extends StatelessWidget {
                               const Text('🔥', style: TextStyle(fontSize: 13)),
                               const SizedBox(width: 6),
                               Text(
-                                '${profile.streakDays}-Day Streak',
+                                context.tr(
+                                  '${profile.streakDays}-Day Streak',
+                                  'سلسلة ${profile.streakDays} يوم',
+                                ),
                                 style: AppTextStyles.labelChip.copyWith(
-                                  color: AppColors.textPrimary,
+                                  color: colors.onSurface,
                                 ),
                               ),
                             ],

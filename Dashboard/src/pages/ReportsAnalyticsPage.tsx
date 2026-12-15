@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
+import { fetchOverviewDashboardData } from '../services/adminApi';
 
 const POPULAR_MEALS = [
   {
@@ -54,6 +55,24 @@ export function ReportsAnalyticsPage() {
   const { showToast } = useToast();
   const [dateRange, setDateRange] = useState('Last 30 Days');
   const [cohort, setCohort] = useState('Cohort: All Users (Global)');
+  const [liveTotals, setLiveTotals] = useState<{ activeUsers: number; totalFoodLogs: number } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchOverviewDashboardData()
+      .then((res) => {
+        if (active) {
+          setLiveTotals({
+            activeUsers: res.metrics.activeUsers,
+            totalFoodLogs: res.metrics.totalFoodLogs,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [modalOpen, setModalOpen] = useState(false);
   const [reportTitle, setReportTitle] = useState('Q4 Metabolic Cohort Adherence Deep Dive');
   const [reportFormat, setReportFormat] = useState('Executive PDF (Illustrated)');
@@ -188,7 +207,7 @@ export function ReportsAnalyticsPage() {
           </div>
           <div className="my-space-md">
             <div className="font-metric-display text-metric-display text-on-surface font-bold tracking-tight">
-              48,250
+              {liveTotals ? liveTotals.activeUsers.toLocaleString() : '—'}
             </div>
             <div className="flex items-center gap-2 mt-1">
               <span className="inline-flex items-center text-primary font-label-sm text-label-sm font-semibold">
@@ -216,7 +235,7 @@ export function ReportsAnalyticsPage() {
           </div>
           <div className="my-space-md">
             <div className="font-metric-display text-metric-display text-on-surface font-bold tracking-tight">
-              412,890
+              {liveTotals ? liveTotals.totalFoodLogs.toLocaleString() : '—'}
             </div>
             <div className="flex items-center gap-2 mt-1">
               <span className="inline-flex items-center text-primary font-label-sm text-label-sm font-semibold">

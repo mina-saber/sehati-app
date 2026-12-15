@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
@@ -20,6 +21,15 @@ abstract final class NutritionPlannerSheets {
     return showModalBottomSheet<int>(
       context: context,
       builder: (BuildContext sheetContext) {
+        final ColorScheme colorScheme = Theme.of(sheetContext).colorScheme;
+        final bool isDark = colorScheme.brightness == Brightness.dark;
+        final Color secondaryText = isDark
+            ? colorScheme.onSurfaceVariant
+            : AppColors.textSecondary;
+        final Color subtleBorder = isDark
+            ? colorScheme.outline
+            : AppColors.border;
+
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -34,12 +44,20 @@ abstract final class NutritionPlannerSheets {
               children: <Widget>[
                 const _SheetHandle(),
                 const SizedBox(height: AppSpacing.space16),
-                const Text('Select Date', style: AppTextStyles.headlineMedium),
+                Text(
+                  sheetContext.tr('Select Date', 'اختر التاريخ'),
+                  style: AppTextStyles.headlineMedium.copyWith(
+                    color: colorScheme.onSurface,
+                  ),
+                ),
                 const SizedBox(height: AppSpacing.space4),
                 Text(
-                  'Inspect your daily caloric budget and nutrient breakdown.',
+                  sheetContext.tr(
+                    'Inspect your daily caloric budget and nutrient breakdown.',
+                    'راجع ميزانية السعرات اليومية وتفاصيل المغذيات.',
+                  ),
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: secondaryText,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.space16),
@@ -48,10 +66,10 @@ abstract final class NutritionPlannerSheets {
                     onTap: () => Navigator.of(sheetContext).pop(i),
                     backgroundColor: i == selectedIndex
                         ? AppColors.primaryContainer.withValues(alpha: 0.45)
-                        : AppColors.surface,
+                        : colorScheme.surface,
                     borderColor: i == selectedIndex
                         ? AppColors.primary
-                        : AppColors.border,
+                        : subtleBorder,
                     elevation: SehatiElevationLevel.level0,
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.space16,
@@ -65,13 +83,15 @@ abstract final class NutritionPlannerSheets {
                           children: <Widget>[
                             Text(
                               summaries[i].dateLabel,
-                              style: AppTextStyles.titleSmall,
+                              style: AppTextStyles.titleSmall.copyWith(
+                                color: colorScheme.onSurface,
+                              ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${summaries[i].consumedCalories} / ${summaries[i].targetCalories} kcal • ${summaries[i].paceStatus}',
+                              '${summaries[i].consumedCalories} / ${summaries[i].targetCalories} ${sheetContext.tr('kcal', 'سعرة')} • ${summaries[i].paceStatus}',
                               style: AppTextStyles.bodySmall.copyWith(
-                                color: AppColors.textSecondary,
+                                color: secondaryText,
                               ),
                             ),
                           ],
@@ -82,7 +102,7 @@ abstract final class NutritionPlannerSheets {
                               : Icons.chevron_right_rounded,
                           color: i == selectedIndex
                               ? AppColors.primary
-                              : AppColors.textMuted,
+                              : secondaryText,
                         ),
                       ],
                     ),
@@ -103,16 +123,30 @@ abstract final class NutritionPlannerSheets {
     required BuildContext context,
     required NutritionDaySummary summary,
   }) {
-    final String shareText = 'SEHATI Nutrition Summary (${summary.dateLabel})\n'
-        'Calories: ${summary.consumedCalories} / ${summary.targetCalories} kcal (${summary.caloriePercentage}%)\n'
-        'Protein: ${summary.macros[0].currentGrams}g / ${summary.macros[0].targetGrams}g\n'
-        'Carbs: ${summary.macros[1].currentGrams}g / ${summary.macros[1].targetGrams}g\n'
-        'Fats: ${summary.macros[2].currentGrams}g / ${summary.macros[2].targetGrams}g\n'
-        'Hydration: ${summary.waterLiters.toStringAsFixed(1)}L / ${summary.waterTargetLiters.toStringAsFixed(1)}L';
+    final String shareText = context.tr(
+      'SEHATI Nutrition Summary (${summary.dateLabel})\n'
+          'Calories: ${summary.consumedCalories} / ${summary.targetCalories} kcal (${summary.caloriePercentage}%)\n'
+          'Protein: ${summary.macros[0].currentGrams}g / ${summary.macros[0].targetGrams}g\n'
+          'Carbs: ${summary.macros[1].currentGrams}g / ${summary.macros[1].targetGrams}g\n'
+          'Fats: ${summary.macros[2].currentGrams}g / ${summary.macros[2].targetGrams}g\n'
+          'Hydration: ${summary.waterLiters.toStringAsFixed(1)}L / ${summary.waterTargetLiters.toStringAsFixed(1)}L',
+      'ملخص تغذية SEHATI (${summary.dateLabel})\n'
+          'السعرات: ${summary.consumedCalories} / ${summary.targetCalories} سعرة (${summary.caloriePercentage}%)\n'
+          'البروتين: ${summary.macros[0].currentGrams}جم / ${summary.macros[0].targetGrams}جم\n'
+          'الكربوهيدرات: ${summary.macros[1].currentGrams}جم / ${summary.macros[1].targetGrams}جم\n'
+          'الدهون: ${summary.macros[2].currentGrams}جم / ${summary.macros[2].targetGrams}جم\n'
+          'الماء: ${summary.waterLiters.toStringAsFixed(1)} لتر / ${summary.waterTargetLiters.toStringAsFixed(1)} لتر',
+    );
 
     return showModalBottomSheet<void>(
       context: context,
       builder: (BuildContext sheetContext) {
+        final ColorScheme colorScheme = Theme.of(sheetContext).colorScheme;
+        final bool isDark = colorScheme.brightness == Brightness.dark;
+        final Color summaryBg = isDark
+            ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.45)
+            : AppColors.background;
+
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -127,25 +161,27 @@ abstract final class NutritionPlannerSheets {
               children: <Widget>[
                 const _SheetHandle(),
                 const SizedBox(height: AppSpacing.space16),
-                const Text(
-                  'Share Nutrition Summary',
-                  style: AppTextStyles.headlineMedium,
+                Text(
+                  sheetContext.tr('Share Nutrition Summary', 'مشاركة ملخص التغذية'),
+                  style: AppTextStyles.headlineMedium.copyWith(
+                    color: colorScheme.onSurface,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.space12),
                 SehatiCard(
-                  backgroundColor: AppColors.background,
+                  backgroundColor: summaryBg,
                   elevation: SehatiElevationLevel.level0,
                   child: Text(
                     shareText,
                     style: AppTextStyles.bodyMedium.copyWith(
-                      color: AppColors.textPrimary,
+                      color: colorScheme.onSurface,
                       height: 1.5,
                     ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.space16),
                 CustomButton(
-                  text: 'Copy Summary',
+                  text: sheetContext.tr('Copy Summary', 'نسخ الملخص'),
                   leadingIcon: const Icon(Icons.copy_rounded, size: 18),
                   onPressed: () async {
                     await Clipboard.setData(ClipboardData(text: shareText));
@@ -156,9 +192,12 @@ abstract final class NutritionPlannerSheets {
                       ScaffoldMessenger.of(context)
                         ..hideCurrentSnackBar()
                         ..showSnackBar(
-                          const SnackBar(
+                          SnackBar(
                             content: Text(
-                              'Nutrition summary copied to clipboard.',
+                              context.tr(
+                                'Nutrition summary copied to clipboard.',
+                                'تم نسخ ملخص التغذية إلى الحافظة.',
+                              ),
                             ),
                           ),
                         );
@@ -182,6 +221,12 @@ abstract final class NutritionPlannerSheets {
     return showModalBottomSheet<void>(
       context: context,
       builder: (BuildContext sheetContext) {
+        final ColorScheme colorScheme = Theme.of(sheetContext).colorScheme;
+        final bool isDark = colorScheme.brightness == Brightness.dark;
+        final Color secondaryText = isDark
+            ? colorScheme.onSurfaceVariant
+            : AppColors.textSecondary;
+
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -208,16 +253,24 @@ abstract final class NutritionPlannerSheets {
                     ),
                     const SizedBox(width: AppSpacing.space8),
                     Text(
-                      '${macro.name} Breakdown',
-                      style: AppTextStyles.headlineMedium,
+                      sheetContext.tr(
+                        '${macro.name} Breakdown',
+                        'تفاصيل ${macro.name}',
+                      ),
+                      style: AppTextStyles.headlineMedium.copyWith(
+                        color: colorScheme.onSurface,
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.space4),
                 Text(
-                  '${macro.currentGrams}g consumed of ${macro.targetGrams}g target (${macro.remainingGrams}g remaining)',
+                  sheetContext.tr(
+                    '${macro.currentGrams}g consumed of ${macro.targetGrams}g target (${macro.remainingGrams}g remaining)',
+                    'تم تناول ${macro.currentGrams} جم من أصل ${macro.targetGrams} جم (${macro.remainingGrams} جم متبقٍ)',
+                  ),
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: secondaryText,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.space16),
@@ -317,21 +370,42 @@ abstract final class NutritionPlannerSheets {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(title, style: AppTextStyles.headlineMedium),
+                Text(
+                  title,
+                  style: AppTextStyles.headlineMedium.copyWith(
+                    color: Theme.of(sheetContext).colorScheme.onSurface,
+                  ),
+                ),
                 const SizedBox(height: AppSpacing.space8),
                 Wrap(
                   spacing: AppSpacing.space8,
                   runSpacing: AppSpacing.space8,
                   children: <Widget>[
-                    _InfoPill(label: '$calories kcal', highlight: true),
-                    _InfoPill(label: '$proteinGrams g Protein'),
-                    _InfoPill(label: '$carbsGrams g Carbs'),
-                    _InfoPill(label: '$fatGrams g Fat'),
-                    _InfoPill(label: 'Prep: $prepTime'),
+                    _InfoPill(
+                      label: '$calories ${sheetContext.tr('kcal', 'سعرة')}',
+                      highlight: true,
+                    ),
+                    _InfoPill(
+                      label: '$proteinGrams ${sheetContext.tr('g Protein', 'جم بروتين')}',
+                    ),
+                    _InfoPill(
+                      label: '$carbsGrams ${sheetContext.tr('g Carbs', 'جم كربوهيدرات')}',
+                    ),
+                    _InfoPill(
+                      label: '$fatGrams ${sheetContext.tr('g Fat', 'جم دهون')}',
+                    ),
+                    _InfoPill(
+                      label: sheetContext.tr('Prep: $prepTime', 'التحضير: $prepTime'),
+                    ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.space16),
-                const Text('Ingredients', style: AppTextStyles.titleSmall),
+                Text(
+                  sheetContext.tr('Ingredients', 'المكونات'),
+                  style: AppTextStyles.titleSmall.copyWith(
+                    color: Theme.of(sheetContext).colorScheme.onSurface,
+                  ),
+                ),
                 const SizedBox(height: AppSpacing.space8),
                 for (final String ingredient in ingredients)
                   Padding(
@@ -348,7 +422,7 @@ abstract final class NutritionPlannerSheets {
                           child: Text(
                             ingredient,
                             style: AppTextStyles.bodyMedium.copyWith(
-                              color: AppColors.textPrimary,
+                              color: Theme.of(sheetContext).colorScheme.onSurface,
                             ),
                           ),
                         ),
@@ -380,6 +454,21 @@ abstract final class NutritionPlannerSheets {
     return showModalBottomSheet<PlannedMeal>(
       context: context,
       builder: (BuildContext sheetContext) {
+        final ColorScheme colorScheme = Theme.of(sheetContext).colorScheme;
+        final bool isDark = colorScheme.brightness == Brightness.dark;
+        final Color secondaryText = isDark
+            ? colorScheme.onSurfaceVariant
+            : AppColors.textSecondary;
+        final Color subtleBorder = isDark
+            ? colorScheme.outline
+            : AppColors.border;
+        final String slotLabel = switch (currentMeal.slotType) {
+          MealSlotType.breakfast => sheetContext.tr('Breakfast', 'الإفطار'),
+          MealSlotType.lunch => sheetContext.tr('Lunch', 'الغداء'),
+          MealSlotType.snack => sheetContext.tr('Snack', 'سناك'),
+          MealSlotType.dinner => sheetContext.tr('Dinner', 'العشاء'),
+        };
+
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -395,14 +484,19 @@ abstract final class NutritionPlannerSheets {
                 const _SheetHandle(),
                 const SizedBox(height: AppSpacing.space16),
                 Text(
-                  'Swap ${currentMeal.slotLabel}',
-                  style: AppTextStyles.headlineMedium,
+                  sheetContext.tr('Swap $slotLabel', 'تبديل $slotLabel'),
+                  style: AppTextStyles.headlineMedium.copyWith(
+                    color: colorScheme.onSurface,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Choose an AI-matched option for ${currentMeal.timeLabel}.',
+                  sheetContext.tr(
+                    'Choose an AI-matched option for ${currentMeal.timeLabel}.',
+                    'اختر بديلاً مقترحاً بالذكاء الاصطناعي لـ ${currentMeal.timeLabel}.',
+                  ),
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: secondaryText,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.space16),
@@ -411,10 +505,10 @@ abstract final class NutritionPlannerSheets {
                     onTap: () => Navigator.of(sheetContext).pop(option),
                     backgroundColor: option.id == currentMeal.id
                         ? AppColors.primaryContainer.withValues(alpha: 0.45)
-                        : AppColors.surface,
+                        : colorScheme.surface,
                     borderColor: option.id == currentMeal.id
                         ? AppColors.primary
-                        : AppColors.border,
+                        : subtleBorder,
                     elevation: SehatiElevationLevel.level0,
                     padding: const EdgeInsets.all(AppSpacing.space12),
                     child: Row(
@@ -439,14 +533,19 @@ abstract final class NutritionPlannerSheets {
                                 option.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.titleSmall,
+                                style: AppTextStyles.titleSmall.copyWith(
+                                  color: colorScheme.onSurface,
+                                ),
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${option.calories} kcal • ${option.proteinGrams}g P · ${option.carbsGrams}g C · ${option.fatGrams}g F',
+                                '${option.calories} ${sheetContext.tr('kcal', 'سعرة')} • '
+                                '${option.proteinGrams}${sheetContext.tr('g P', 'جم ب')} · '
+                                '${option.carbsGrams}${sheetContext.tr('g C', 'جم ك')} · '
+                                '${option.fatGrams}${sheetContext.tr('g F', 'جم د')}',
                                 style: AppTextStyles.tabular(
                                   AppTextStyles.bodySmall.copyWith(
-                                    color: AppColors.textSecondary,
+                                    color: secondaryText,
                                   ),
                                 ),
                               ),
@@ -496,9 +595,11 @@ abstract final class NutritionPlannerSheets {
               children: <Widget>[
                 const _SheetHandle(),
                 const SizedBox(height: AppSpacing.space16),
-                const Text(
-                  'Meal Planner Options',
-                  style: AppTextStyles.headlineMedium,
+                Text(
+                  sheetContext.tr('Meal Planner Options', 'خيارات مخطط الوجبات'),
+                  style: AppTextStyles.headlineMedium.copyWith(
+                    color: Theme.of(sheetContext).colorScheme.onSurface,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.space12),
                 ListTile(
@@ -507,8 +608,15 @@ abstract final class NutritionPlannerSheets {
                     Icons.tune_rounded,
                     color: AppColors.accentAI,
                   ),
-                  title: const Text('Adjust Target & Macros'),
-                  subtitle: const Text('Customize daily kcal and split'),
+                  title: Text(
+                    sheetContext.tr('Adjust Target & Macros', 'تعديل الهدف والماكروز'),
+                  ),
+                  subtitle: Text(
+                    sheetContext.tr(
+                      'Customize daily kcal and split',
+                      'تخصيص السعرات اليومية ونسب المغذيات',
+                    ),
+                  ),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     onAdjustTargets();
@@ -520,8 +628,15 @@ abstract final class NutritionPlannerSheets {
                     Icons.analytics_outlined,
                     color: AppColors.primary,
                   ),
-                  title: const Text('View Nutrition Details'),
-                  subtitle: const Text('Inspect caloric budget & hydration'),
+                  title: Text(
+                    sheetContext.tr('View Nutrition Details', 'عرض تفاصيل التغذية'),
+                  ),
+                  subtitle: Text(
+                    sheetContext.tr(
+                      'Inspect caloric budget & hydration',
+                      'مراجعة ميزانية السعرات وترطيب الجسم',
+                    ),
+                  ),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     onOpenNutritionDetails();
@@ -529,12 +644,19 @@ abstract final class NutritionPlannerSheets {
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.restart_alt_rounded,
-                    color: AppColors.textSecondary,
+                    color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                   ),
-                  title: const Text('Reset Weekly Plan'),
-                  subtitle: const Text('Restore default AI meal recommendations'),
+                  title: Text(
+                    sheetContext.tr('Reset Weekly Plan', 'إعادة ضبط الخطة الأسبوعية'),
+                  ),
+                  subtitle: Text(
+                    sheetContext.tr(
+                      'Restore default AI meal recommendations',
+                      'استعادة توصيات الوجبات الافتراضية بالذكاء الاصطناعي',
+                    ),
+                  ),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
                     onResetPlan();
@@ -632,21 +754,29 @@ class _RegeneratePlanSheetContentState
               children: <Widget>[
                 const _SheetHandle(),
                 const SizedBox(height: AppSpacing.space16),
-                const Text(
-                  'Regenerate Meal Plan',
-                  style: AppTextStyles.headlineMedium,
+                Text(
+                  context.tr('Regenerate Meal Plan', 'إعادة إنشاء خطة الوجبات'),
+                  style: AppTextStyles.headlineMedium.copyWith(
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Adjust your daily calorie target or macro distribution.',
+                  context.tr(
+                    'Adjust your daily calorie target or macro distribution.',
+                    'عدّل هدف السعرات اليومية أو توزيع الماكروز.',
+                  ),
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.space16),
                 CustomTextField(
-                  label: 'Daily Calorie Target (kcal)',
-                  hintText: 'e.g. 1750',
+                  label: context.tr(
+                    'Daily Calorie Target (kcal)',
+                    'هدف السعرات اليومية (سعرة)',
+                  ),
+                  hintText: context.tr('e.g. 1750', 'مثال: 1750'),
                   controller: _caloriesController,
                   keyboardType: TextInputType.number,
                   inputFormatters: <TextInputFormatter>[
@@ -656,17 +786,28 @@ class _RegeneratePlanSheetContentState
                   validator: (String? value) {
                     final String trimmed = (value ?? '').trim();
                     if (trimmed.isEmpty) {
-                      return 'Please enter a daily calorie target';
+                      return context.tr(
+                        'Please enter a daily calorie target',
+                        'يرجى إدخال هدف السعرات اليومية',
+                      );
                     }
                     final int? calories = int.tryParse(trimmed);
                     if (calories == null || calories < 1200 || calories > 3500) {
-                      return 'Enter a healthy target between 1,200 and 3,500 kcal';
+                      return context.tr(
+                        'Enter a healthy target between 1,200 and 3,500 kcal',
+                        'أدخل هدفاً صحياً بين 1,200 و 3,500 سعرة',
+                      );
                     }
                     return null;
                   },
                 ),
                 const SizedBox(height: AppSpacing.space16),
-                const Text('Macro Strategy', style: AppTextStyles.titleSmall),
+                Text(
+                  context.tr('Macro Strategy', 'استراتيجية الماكروز'),
+                  style: AppTextStyles.titleSmall.copyWith(
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
                 const SizedBox(height: AppSpacing.space8),
                 Wrap(
                   spacing: AppSpacing.space8,
@@ -685,7 +826,7 @@ class _RegeneratePlanSheetContentState
                         labelStyle: AppTextStyles.labelChip.copyWith(
                           color: selected
                               ? AppColors.primaryDark
-                              : AppColors.textSecondary,
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       );
                     },
@@ -695,12 +836,15 @@ class _RegeneratePlanSheetContentState
                 Text(
                   widget.presets[_selectedPresetIndex].description,
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.space24),
                 CustomButton(
-                  text: 'Apply & Regenerate Plan',
+                  text: context.tr(
+                    'Apply & Regenerate Plan',
+                    'تطبيق وإعادة إنشاء الخطة',
+                  ),
                   variant: CustomButtonVariant.ai,
                   leadingIcon: const Icon(Icons.auto_awesome_rounded, size: 18),
                   onPressed: _submit,
@@ -743,17 +887,27 @@ class _InfoPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = colorScheme.brightness == Brightness.dark;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: highlight ? AppColors.primaryContainer : AppColors.surfaceVariant,
+        color: highlight
+            ? AppColors.primaryContainer
+            : (isDark
+                ? colorScheme.surfaceContainerHighest
+                : AppColors.surfaceVariant),
         borderRadius: AppRadius.pillBorderRadius,
       ),
       child: Text(
         label,
         style: AppTextStyles.tabular(
           AppTextStyles.labelChip.copyWith(
-            color: highlight ? AppColors.primaryDark : AppColors.textSecondary,
+            color: highlight
+                ? AppColors.primaryDark
+                : (isDark
+                    ? colorScheme.onSurfaceVariant
+                    : AppColors.textSecondary),
           ),
         ),
       ),

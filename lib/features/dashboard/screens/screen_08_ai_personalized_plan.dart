@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
@@ -217,8 +218,9 @@ class _Screen08AiPersonalizedPlanState
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
@@ -254,7 +256,7 @@ class _Screen08AiPersonalizedPlanState
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      'Clinically Calibrated',
+                      context.tr('Clinically Calibrated', 'معايرة صحية دقيقة'),
                       style: AppTextStyles.labelChip.copyWith(
                         color: AppColors.primaryDark,
                       ),
@@ -264,8 +266,13 @@ class _Screen08AiPersonalizedPlanState
               ),
               const SizedBox(height: AppSpacing.space8),
               Text(
-                'Your Personalized Plan is Ready, ${_plan.userName}! 🎉',
-                style: AppTextStyles.headlineLarge,
+                context.tr(
+                  'Your Personalized Plan is Ready, ${_plan.userName}! 🎉',
+                  'خطتك الشخصية جاهزة يا ${_plan.userName}! 🎉',
+                ),
+                style: AppTextStyles.headlineLarge.copyWith(
+                  color: colors.onSurface,
+                ),
               ),
               const SizedBox(height: AppSpacing.space12),
 
@@ -278,7 +285,7 @@ class _Screen08AiPersonalizedPlanState
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceVariant,
+                        color: colors.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(AppRadius.xs),
                       ),
                       child: const Icon(
@@ -293,9 +300,9 @@ class _Screen08AiPersonalizedPlanState
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            'TARGET OBJECTIVE',
+                            context.tr('TARGET OBJECTIVE', 'الهدف الأساسي'),
                             style: AppTextStyles.labelSmall.copyWith(
-                              color: AppColors.textSecondary,
+                              color: colors.onSurfaceVariant,
                               fontWeight: FontWeight.w600,
                               letterSpacing: 0.7,
                             ),
@@ -305,7 +312,9 @@ class _Screen08AiPersonalizedPlanState
                             _plan.targetObjective,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.bodyMediumStrong,
+                            style: AppTextStyles.bodyMediumStrong.copyWith(
+                              color: colors.onSurface,
+                            ),
                           ),
                         ],
                       ),
@@ -327,14 +336,16 @@ class _Screen08AiPersonalizedPlanState
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
-                  const Text(
-                    'Target Macro Split',
-                    style: AppTextStyles.titleLarge,
+                  Text(
+                    context.tr('Target Macro Split', 'توزيع الماكروز المستهدف'),
+                    style: AppTextStyles.titleLarge.copyWith(
+                      color: colors.onSurface,
+                    ),
                   ),
                   Text(
-                    'Optimal Metabolic Ratio',
+                    context.tr('Optimal Metabolic Ratio', 'نسبة أيضية مثالية'),
                     style: AppTextStyles.labelChip.copyWith(
-                      color: AppColors.textSecondary,
+                      color: colors.onSurfaceVariant,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -342,8 +353,11 @@ class _Screen08AiPersonalizedPlanState
               ),
               const SizedBox(height: AppSpacing.space8),
               PlanMacroCard(
-                title: 'Protein',
-                subtitle: '${_plan.proteinPercent}% of energy • Muscle preservation',
+                title: context.tr('Protein', 'البروتين'),
+                subtitle: context.tr(
+                  '${_plan.proteinPercent}% of energy • Muscle preservation',
+                  '${_plan.proteinPercent}% من السعرات • الحفاظ على العضلات',
+                ),
                 grams: _plan.proteinGrams,
                 kcal: _plan.proteinKcal,
                 percent: _plan.proteinPercent,
@@ -353,8 +367,11 @@ class _Screen08AiPersonalizedPlanState
               ),
               const SizedBox(height: AppSpacing.space8),
               PlanMacroCard(
-                title: 'Carbohydrates',
-                subtitle: '${_plan.carbsPercent}% of energy • Clean daily fuel',
+                title: context.tr('Carbohydrates', 'الكربوهيدرات'),
+                subtitle: context.tr(
+                  '${_plan.carbsPercent}% of energy • Clean daily fuel',
+                  '${_plan.carbsPercent}% من السعرات • طاقة يومية نظيفة',
+                ),
                 grams: _plan.carbsGrams,
                 kcal: _plan.carbsKcal,
                 percent: _plan.carbsPercent,
@@ -364,8 +381,11 @@ class _Screen08AiPersonalizedPlanState
               ),
               const SizedBox(height: AppSpacing.space8),
               PlanMacroCard(
-                title: 'Fats',
-                subtitle: '${_plan.fatPercent}% of energy • Hormone & metabolic health',
+                title: context.tr('Fats', 'الدهون الصحية'),
+                subtitle: context.tr(
+                  '${_plan.fatPercent}% of energy • Hormone & metabolic health',
+                  '${_plan.fatPercent}% من السعرات • صحة الهرمونات والأيض',
+                ),
                 grams: _plan.fatsGrams,
                 kcal: _plan.fatsKcal,
                 percent: _plan.fatPercent,
@@ -380,9 +400,15 @@ class _Screen08AiPersonalizedPlanState
                 children: <Widget>[
                   Expanded(
                     child: PlanMetricTile(
-                      label: 'Hydration',
-                      value: '${_plan.hydrationLiters.toStringAsFixed(1)} L',
-                      caption: '~${_plan.hydrationGlasses} glasses / day',
+                      label: context.tr('Hydration', 'الترطيب'),
+                      value: context.tr(
+                        '${_plan.hydrationLiters.toStringAsFixed(1)} L',
+                        '${_plan.hydrationLiters.toStringAsFixed(1)} لتر',
+                      ),
+                      caption: context.tr(
+                        '~${_plan.hydrationGlasses} glasses / day',
+                        '~${_plan.hydrationGlasses} كوب / يوم',
+                      ),
                       icon: Icons.water_drop_rounded,
                       iconBackground: AppColors.secondaryContainer,
                       iconColor: AppColors.secondary,
@@ -391,9 +417,12 @@ class _Screen08AiPersonalizedPlanState
                   const SizedBox(width: AppSpacing.space12),
                   Expanded(
                     child: PlanMetricTile(
-                      label: 'Pace',
-                      value: '${_plan.weeklyPaceKg.toStringAsFixed(2)} kg',
-                      caption: 'Healthy weekly rate',
+                      label: context.tr('Pace', 'الوتيرة'),
+                      value: context.tr(
+                        '${_plan.weeklyPaceKg.toStringAsFixed(2)} kg',
+                        '${_plan.weeklyPaceKg.toStringAsFixed(2)} كجم',
+                      ),
+                      caption: context.tr('Healthy weekly rate', 'معدل أسبوعي صحي'),
                       icon: Icons.trending_down_rounded,
                       iconBackground: AppColors.accentAIContainer,
                       iconColor: AppColors.accentAI,
@@ -407,7 +436,7 @@ class _Screen08AiPersonalizedPlanState
               Container(
                 padding: const EdgeInsets.all(AppSpacing.space16),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant,
+                  color: colors.surfaceContainerHighest,
                   borderRadius: AppRadius.cardBorderRadius,
                 ),
                 child: Row(
@@ -421,9 +450,12 @@ class _Screen08AiPersonalizedPlanState
                     const SizedBox(width: AppSpacing.space8),
                     Expanded(
                       child: Text(
-                        'Estimated projection based on metabolic formulas. Actual rate of progress varies with sleep, stress, and routine. Adjust anytime in Settings.',
+                        context.tr(
+                          'Estimated projection based on metabolic formulas. Actual rate of progress varies with sleep, stress, and routine. Adjust anytime in Settings.',
+                          'هذه التقديرات مبنية على معادلات الأيض. قد يختلف المعدل الفعلي حسب النوم والتوتر والنشاط، ويمكنك تعديلها في أي وقت من الإعدادات.',
+                        ),
                         style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: colors.onSurfaceVariant,
                           height: 1.45,
                         ),
                       ),
@@ -467,8 +499,11 @@ class _Screen08AiPersonalizedPlanState
               // Primary CTA & Secondary Actions
               CustomButton(
                 text: _isSaving
-                    ? 'Saving Your Plan...'
-                    : 'Accept Plan & Go to Dashboard',
+                    ? context.tr('Saving Your Plan...', 'جاري حفظ خطتك...')
+                    : context.tr(
+                        'Accept Plan & Go to Dashboard',
+                        'اعتماد الخطة والانتقال للرئيسية',
+                      ),
                 trailingIcon: const Icon(Icons.arrow_forward_rounded),
                 isLoading: _isSaving,
                 onPressed: _handleAcceptPlan,
@@ -478,7 +513,7 @@ class _Screen08AiPersonalizedPlanState
                 children: <Widget>[
                   Expanded(
                     child: CustomButton(
-                      text: 'Customize Targets',
+                      text: context.tr('Customize Targets', 'تخصيص الأهداف'),
                       variant: CustomButtonVariant.secondary,
                       leadingIcon: const Icon(
                         Icons.tune_rounded,
@@ -494,11 +529,11 @@ class _Screen08AiPersonalizedPlanState
                   const SizedBox(width: AppSpacing.space8),
                   Expanded(
                     child: CustomButton(
-                      text: 'Edit Profile',
+                      text: context.tr('Edit Profile', 'تعديل البيانات'),
                       variant: CustomButtonVariant.secondary,
-                      leadingIcon: const Icon(
+                      leadingIcon: Icon(
                         Icons.history_rounded,
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                       ),
                       onPressed: _handleEditProfile,
                     ),
@@ -520,6 +555,7 @@ class _PlanHeaderBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: <Widget>[
@@ -529,14 +565,14 @@ class _PlanHeaderBar extends StatelessWidget {
           child: Container(
             width: 40,
             height: 40,
-            decoration: const BoxDecoration(
-              color: AppColors.surfaceVariant,
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.arrow_back_rounded,
               size: 20,
-              color: AppColors.textSecondary,
+              color: colors.onSurfaceVariant,
             ),
           ),
         ),
@@ -546,7 +582,7 @@ class _PlanHeaderBar extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Text(
-                  'STEP 3 OF 3',
+                  context.tr('STEP 3 OF 3', 'الخطوة ٣ من ٣'),
                   style: AppTextStyles.labelSmall.copyWith(
                     color: AppColors.primary,
                     fontWeight: FontWeight.w700,
@@ -564,9 +600,9 @@ class _PlanHeaderBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  '100% Complete',
+                  context.tr('100% Complete', 'مكتمل ١٠٠٪'),
                   style: AppTextStyles.labelSmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -589,7 +625,7 @@ class _PlanHeaderBar extends StatelessWidget {
             vertical: 5,
           ),
           decoration: BoxDecoration(
-            color: AppColors.accentAIContainer,
+            color: colors.tertiaryContainer,
             borderRadius: AppRadius.pillBorderRadius,
             boxShadow: AppShadows.level0,
           ),
@@ -603,7 +639,7 @@ class _PlanHeaderBar extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               Text(
-                'AI Ready',
+                context.tr('AI Ready', 'الذكاء جاهز'),
                 style: AppTextStyles.labelChip.copyWith(
                   color: AppColors.accentAI,
                   fontWeight: FontWeight.w600,
@@ -674,7 +710,7 @@ class _DailyCalorieHeroCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
                       Text(
-                        'DAILY CALORIE TARGET',
+                        context.tr('DAILY CALORIE TARGET', 'الهدف اليومي للسعرات'),
                         style: AppTextStyles.labelButton.copyWith(
                           color: AppColors.primaryContainer,
                           letterSpacing: 0.8,
@@ -699,7 +735,7 @@ class _DailyCalorieHeroCard extends StatelessWidget {
                             ),
                             const SizedBox(width: 2),
                             Text(
-                              'Dynamic',
+                              context.tr('Dynamic', 'ديناميكي'),
                               style: AppTextStyles.labelSmall.copyWith(
                                 color: AppColors.onPrimary,
                                 fontWeight: FontWeight.w600,
@@ -723,7 +759,7 @@ class _DailyCalorieHeroCard extends StatelessWidget {
                       ),
                       const SizedBox(width: AppSpacing.space8),
                       Text(
-                        'kcal / day',
+                        context.tr('kcal / day', 'سعرة / يوم'),
                         style: AppTextStyles.titleLarge.copyWith(
                           color: AppColors.primaryContainer,
                           fontWeight: FontWeight.w500,
@@ -752,7 +788,10 @@ class _DailyCalorieHeroCard extends StatelessWidget {
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            'Maintenance TDEE: $tdeeText kcal • Gentle Deficit: -$deficitText kcal',
+                            context.tr(
+                              'Maintenance TDEE: $tdeeText kcal • Gentle Deficit: -$deficitText kcal',
+                              'سعرات الثبات: $tdeeText سعرة • العجز اليومي: -$deficitText سعرة',
+                            ),
                             style: AppTextStyles.tabular(
                               AppTextStyles.labelSmall.copyWith(
                                 color: AppColors.onPrimary,

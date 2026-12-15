@@ -3,8 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/planner_and_assistant_repository.dart';
 import '../data/ai_assistant_mock_data.dart';
 import '../data/ai_assistant_models.dart';
 import '../widgets/ai_assistant_top_bar.dart';
@@ -46,6 +50,7 @@ class _AiNutritionAssistantScreenState
 
   late DailyBalanceContext _balance;
   late List<AiChatMessage> _messages;
+  late bool _isInitialLoading;
   bool _isVoiceListening = false;
   bool _isCoachTyping = false;
   Timer? _replyTimer;
@@ -55,6 +60,30 @@ class _AiNutritionAssistantScreenState
     super.initState();
     _balance = AiAssistantMockData.initialDailyBalance;
     _messages = AiAssistantMockData.initialMessages();
+    _isInitialLoading =
+        SupabaseService.isInitialized && AuthRepository.currentUser != null;
+    _loadLiveCoachSession();
+  }
+
+  Future<void> _loadLiveCoachSession() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      if (_isInitialLoading && mounted) {
+        setState(() => _isInitialLoading = false);
+      }
+      return;
+    }
+    try {
+      final session = await PlannerAndAssistantRepository.fetchCoachSession();
+      if (!mounted) return;
+      setState(() {
+        _balance = session.balance;
+        _messages = session.messages;
+        _isInitialLoading = false;
+      });
+      _scrollToBottom();
+    } catch (_) {
+      if (mounted) setState(() => _isInitialLoading = false);
+    }
   }
 
   @override
@@ -77,7 +106,7 @@ class _AiNutritionAssistantScreenState
     });
   }
 
-  void _handleSendMessage() {
+  Future<void> _handleSendMessage() async {
     if (!(_composerFormKey.currentState?.validate() ?? false)) {
       return;
     }
@@ -85,6 +114,7 @@ class _AiNutritionAssistantScreenState
     final String text = _inputController.text.trim();
     final String userMessageId =
         'user_${DateTime.now().microsecondsSinceEpoch}';
+    final bool wasVoice = _isVoiceListening;
 
     setState(() {
       _isVoiceListening = false;
@@ -108,6 +138,37 @@ class _AiNutritionAssistantScreenState
     _composerFormKey.currentState?.reset();
 
     _scrollToBottom();
+
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      try {
+        final AiChatMessage reply =
+            await PlannerAndAssistantRepository.sendCoachMessage(
+          messageText: text,
+          balance: _balance,
+          isVoice: wasVoice,
+        );
+        if (!mounted) return;
+        setState(() {
+          final int sentIndex = _messages
+              .indexWhere((AiChatMessage m) => m.id == userMessageId);
+          if (sentIndex != -1) {
+            _messages[sentIndex] = _messages[sentIndex].copyWith(isRead: true);
+          }
+          _messages.add(reply);
+          _isCoachTyping = false;
+        });
+        _scrollToBottom();
+      } catch (error) {
+        if (!mounted) return;
+        setState(() => _isCoachTyping = false);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(AuthRepository.friendlyErrorMessage(error))),
+          );
+      }
+      return;
+    }
 
     _replyTimer?.cancel();
     _replyTimer = Timer(const Duration(milliseconds: 650), () {
@@ -144,7 +205,7 @@ class _AiNutritionAssistantScreenState
     });
   }
 
-  void _handleAddRecipeToDiary(RecipeRecommendation recipe) {
+  Future<void> _handleAddRecipeToDiary(RecipeRecommendation recipe) async {
     if (recipe.isAddedToDiary) return;
 
     setState(() {
@@ -166,6 +227,11 @@ class _AiNutritionAssistantScreenState
       );
     });
 
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      await PlannerAndAssistantRepository.logCoachRecipeToDiary(recipe);
+    }
+
+    if (!mounted) return;
     widget.onAddMealToDiary?.call(recipe.copyWith(isAddedToDiary: true));
 
     ScaffoldMessenger.of(context)
@@ -201,9 +267,11 @@ class _AiNutritionAssistantScreenState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
-                    const Text(
-                      'Conversation History',
-                      style: AppTextStyles.headlineMedium,
+                    Text(
+                      sheetContext.tr('Conversation History', 'سجل المحادثات'),
+                      style: AppTextStyles.headlineMedium.copyWith(
+                        color: Theme.of(sheetContext).colorScheme.onSurface,
+                      ),
                     ),
                     TextButton.icon(
                       onPressed: () {
@@ -214,7 +282,7 @@ class _AiNutritionAssistantScreenState
                         });
                       },
                       icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('Reset Demo'),
+                      label: Text(sheetContext.tr('Reset Demo', 'إعادة ضبط')),
                     ),
                   ],
                 ),
@@ -276,7 +344,7 @@ class _AiNutritionAssistantScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -291,7 +359,9 @@ class _AiNutritionAssistantScreenState
               onHistoryTap: _showConversationHistorySheet,
             ),
             Expanded(
-              child: ListView.separated(
+              child: _isInitialLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : ListView.separated(
                 controller: _scrollController,
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.screenMargin,
@@ -339,6 +409,7 @@ class _CoachTypingIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Row(
       children: <Widget>[
         Container(
@@ -363,12 +434,15 @@ class _CoachTypingIndicator extends StatelessWidget {
             vertical: AppSpacing.space12,
           ),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: colors.surface,
             borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: AppColors.border, width: 0.8),
+            border: Border.all(color: colors.outline, width: 0.8),
           ),
           child: Text(
-            'SEHATI Coach is analyzing your metabolic balance...',
+            context.tr(
+              'SEHATI Coach is analyzing your metabolic balance...',
+              'مساعد SEHATI الذكي يحلل توازنك الغذائي...',
+            ),
             style: AppTextStyles.bodySmall.copyWith(
               color: AppColors.accentAI,
               fontWeight: FontWeight.w500,

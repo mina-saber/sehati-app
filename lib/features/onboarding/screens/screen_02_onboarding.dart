@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
@@ -111,10 +112,41 @@ class _Screen02OnboardingState extends State<Screen02Onboarding> {
     }
   }
 
+  String _slideBadge(BuildContext context, OnboardingSlideData s) {
+    if (!context.isArabic) return s.badgeLabel;
+    return switch (s.id) {
+      0 => 'تسجيل فوري بالكاميرا',
+      1 => 'ملف تغذية ذكي متكيف',
+      _ => 'مؤشرات متابعة دقيقة',
+    };
+  }
+
+  String _slideTitle(BuildContext context, OnboardingSlideData s) {
+    if (!context.isArabic) return s.title;
+    return switch (s.id) {
+      0 => 'افهم طعامك بذكاء',
+      1 => 'تغذية مخصصة لهدفك',
+      _ => 'تابع تقدمك باستمرار',
+    };
+  }
+
+  String _slideDescription(BuildContext context, OnboardingSlideData s) {
+    if (!context.isArabic) return s.description;
+    return switch (s.id) {
+      0 =>
+        'التقط صورة للوجبة، وسيتعرف الذكاء الاصطناعي فوراً على المكونات والحصص والسعرات الحرارية والماكروز بدون كتابة يدوية مملة.',
+      1 =>
+        'وداعاً للأنظمة العشوائية. احصل على ميزانية سعرات يومية محسوبة ديناميكياً حسب معدل حرقك ونشاطك وهدفك الصحي.',
+      _ =>
+        'راقب تطور صحتك ووزنك من خلال رسوم واضحة للماكروز والالتزام الأسبوعي وتوقعات الوزن الذكية.',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(
@@ -156,17 +188,24 @@ class _Screen02OnboardingState extends State<Screen02Onboarding> {
                         ),
                       ],
                     ),
-                    TextButton(
-                      onPressed: _handleSkip,
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.textSecondary,
-                      ),
-                      child: Text(
-                        'Skip',
-                        style: AppTextStyles.labelButton.copyWith(
-                          color: AppColors.textSecondary,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const LanguageToggleChip(),
+                        const SizedBox(width: AppSpacing.space4),
+                        TextButton(
+                          onPressed: _handleSkip,
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.textSecondary,
+                          ),
+                          child: Text(
+                            context.tr('Skip', 'تخطي'),
+                            style: AppTextStyles.labelButton.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
@@ -218,7 +257,7 @@ class _Screen02OnboardingState extends State<Screen02Onboarding> {
                                     ),
                                     const SizedBox(width: 6),
                                     Text(
-                                      slide.badgeLabel,
+                                      _slideBadge(context, slide),
                                       style: AppTextStyles.labelChip.copyWith(
                                         color: slide.badgeForegroundColor,
                                       ),
@@ -228,10 +267,10 @@ class _Screen02OnboardingState extends State<Screen02Onboarding> {
                               ),
                               const SizedBox(height: AppSpacing.space12),
                               Text(
-                                slide.title,
+                                _slideTitle(context, slide),
                                 textAlign: TextAlign.center,
                                 style: AppTextStyles.displayMedium.copyWith(
-                                  color: AppColors.textPrimary,
+                                  color: colors.onSurface,
                                 ),
                               ),
                               const SizedBox(height: AppSpacing.space8),
@@ -240,10 +279,10 @@ class _Screen02OnboardingState extends State<Screen02Onboarding> {
                                   horizontal: AppSpacing.space4,
                                 ),
                                 child: Text(
-                                  slide.description,
+                                  _slideDescription(context, slide),
                                   textAlign: TextAlign.center,
                                   style: AppTextStyles.bodyMedium.copyWith(
-                                    color: AppColors.textSecondary,
+                                    color: colors.onSurfaceVariant,
                                     height: 1.5,
                                   ),
                                 ),
@@ -269,7 +308,9 @@ class _Screen02OnboardingState extends State<Screen02Onboarding> {
               ),
               // Action CTA & Sign In Link
               CustomButton(
-                text: _isLastPage ? 'Get Started' : 'Continue',
+                text: _isLastPage
+                    ? context.tr('Get Started', 'ابدأ الآن')
+                    : context.tr('Continue', 'متابعة'),
                 trailingIcon: Icon(
                   _isLastPage
                       ? Icons.rocket_launch_rounded
@@ -284,7 +325,7 @@ class _Screen02OnboardingState extends State<Screen02Onboarding> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
                     Text(
-                      'Already have an account?',
+                      context.tr('Already have an account?', 'لديك حساب بالفعل؟'),
                       style: AppTextStyles.bodyMedium.copyWith(
                         color: AppColors.textSecondary,
                       ),

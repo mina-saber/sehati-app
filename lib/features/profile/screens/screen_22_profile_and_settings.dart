@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_text_field.dart';
+import '../../../core/widgets/disposables_scope.dart';
 import '../../../shared/repositories/auth_repository.dart';
 import '../../../shared/repositories/user_profile_repository.dart';
 import '../data/profile_mock_data.dart';
@@ -52,36 +54,50 @@ class Screen22ProfileAndSettings extends StatefulWidget {
 class _Screen22ProfileAndSettingsState
     extends State<Screen22ProfileAndSettings> {
   ProfileOverviewData _profile = ProfileMockData.initialProfileOverview;
+  late bool _isInitialLoading;
 
   @override
   void initState() {
     super.initState();
+    _isInitialLoading =
+        SupabaseService.isInitialized && AuthRepository.currentUser != null;
     _loadLiveProfile();
   }
 
   Future<void> _loadLiveProfile() async {
     if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      if (_isInitialLoading && mounted) {
+        setState(() => _isInitialLoading = false);
+      }
       return;
     }
-    final ProfileOverviewData loaded =
-        await UserProfileRepository.fetchProfileOverview();
-    if (!mounted) return;
-    setState(() {
-      _profile = loaded;
-    });
+    try {
+      final ProfileOverviewData loaded =
+          await UserProfileRepository.fetchProfileOverview();
+      if (!mounted) return;
+      setState(() {
+        _profile = loaded;
+        _isInitialLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isInitialLoading = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: ProfileTopBar(
-        subtitle: 'Profile',
+        subtitle: context.tr('Profile', 'حسابي'),
         onNotificationsTap: () {
           if (widget.onNotificationsTap != null) {
             widget.onNotificationsTap!();
           } else {
-            showProfileToast(context, 'Notifications (Screen 21)');
+            showProfileToast(
+              context,
+              context.tr('Notifications', 'الإشعارات'),
+            );
           }
         },
         onAvatarTap: _openAvatarPickerSheet,
@@ -89,7 +105,9 @@ class _Screen22ProfileAndSettingsState
       body: SafeArea(
         top: false,
         bottom: false,
-        child: Center(
+        child: _isInitialLoading
+            ? const Center(child: CircularProgressIndicator())
+            : Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
             child: SingleChildScrollView(
@@ -166,8 +184,14 @@ class _Screen22ProfileAndSettingsState
     }
     if (!mounted) return;
     final String msg = nextSystem == MeasurementUnitSystem.metric
-        ? 'Units switched to Metric (kg, cm, ml)'
-        : 'Units switched to Imperial (lbs, in, oz)';
+        ? context.tr(
+            'Units switched to Metric (kg, cm, ml)',
+            'تم التبديل للنظام المتري (كجم، سم، مل)',
+          )
+        : context.tr(
+            'Units switched to Imperial (lbs, in, oz)',
+            'تم التبديل للنظام الإمبراطوري (رطل، بوصة)',
+          );
     showProfileToast(context, msg);
   }
 
@@ -275,15 +299,28 @@ class _Screen22ProfileAndSettingsState
     final TextEditingController proteinCtrl = TextEditingController(
       text: _profile.proteinGrams.toString(),
     );
-    String selectedObjective = _profile.primaryObjective;
-    String selectedActivity = _profile.activityTier;
+    String selectedObjective =
+        ProfileMockData.objectiveOptions.contains(_profile.primaryObjective)
+            ? _profile.primaryObjective
+            : ProfileMockData.objectiveOptions.first;
+    String selectedActivity =
+        ProfileMockData.activityTierOptions.contains(_profile.activityTier)
+            ? _profile.activityTier
+            : ProfileMockData.activityTierOptions.first;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (BuildContext sheetContext) {
-        return StatefulBuilder(
-          builder: (BuildContext ctx, StateSetter setSheetState) {
+        return DisposablesScope(
+          disposables: <ChangeNotifier>[
+            currentWeightCtrl,
+            targetWeightCtrl,
+            caloriesCtrl,
+            proteinCtrl,
+          ],
+          child: StatefulBuilder(
+            builder: (BuildContext ctx, StateSetter setSheetState) {
             return SettingsSheetContainer(
               title: 'Edit Biological Targets',
               subtitle: 'Customize your weight goal & daily macro allowances',
@@ -511,14 +548,10 @@ class _Screen22ProfileAndSettingsState
               ),
             );
           },
+        ),
         );
       },
     );
-
-    currentWeightCtrl.dispose();
-    targetWeightCtrl.dispose();
-    caloriesCtrl.dispose();
-    proteinCtrl.dispose();
   }
 
   Future<void> _openEcosystemSheet() async {

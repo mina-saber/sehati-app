@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
+import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_app_bar.dart';
 import '../../../core/widgets/custom_button.dart';
+import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/daily_tracking_repository.dart';
+import '../../../shared/repositories/planner_and_assistant_repository.dart';
 import '../data/ai_assistant_mock_data.dart';
 import '../data/ai_assistant_models.dart';
 import '../widgets/notification_reminder_card.dart';
@@ -37,6 +42,7 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen> {
   late List<NotificationItem> _notifications;
   late List<NotificationPreference> _preferences;
+  late bool _isInitialLoading;
   bool _isQuietHoursAuto = true;
   String _quietHoursWindow = '10:00 PM – 7:30 AM (Silent)';
 
@@ -45,6 +51,29 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     super.initState();
     _notifications = AiAssistantMockData.initialNotifications();
     _preferences = AiAssistantMockData.initialPreferences();
+    _isInitialLoading =
+        SupabaseService.isInitialized && AuthRepository.currentUser != null;
+    _loadLiveNotifications();
+  }
+
+  Future<void> _loadLiveNotifications() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      if (_isInitialLoading && mounted) {
+        setState(() => _isInitialLoading = false);
+      }
+      return;
+    }
+    try {
+      final List<NotificationItem> live =
+          await PlannerAndAssistantRepository.fetchNotifications();
+      if (!mounted) return;
+      setState(() {
+        _notifications = live;
+        _isInitialLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isInitialLoading = false);
+    }
   }
 
   int get _pendingCount => _notifications
@@ -54,12 +83,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   bool get _hasAnyActivePreference =>
       _preferences.any((NotificationPreference p) => p.isEnabled);
 
-  void _markAllRead() {
+  Future<void> _markAllRead() async {
     setState(() {
       _notifications = _notifications
           .map((NotificationItem item) => item.copyWith(isUnread: false))
           .toList();
     });
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      await PlannerAndAssistantRepository.markAllNotificationsRead();
+    }
   }
 
   void _resetDemoReminders() {
@@ -98,19 +130,30 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       );
   }
 
-  void _handleSnoozeDinner(String id) {
+  Future<void> _handleSnoozeDinner(String id) async {
+    bool nextSnoozed = true;
     setState(() {
       _notifications = _notifications.map((NotificationItem item) {
         if (item.id == id) {
+          nextSnoozed = !item.isSnoozed;
           return item.copyWith(
             isUnread: false,
-            isSnoozed: !item.isSnoozed,
+            isSnoozed: nextSnoozed,
           );
         }
         return item;
       }).toList();
     });
 
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      await PlannerAndAssistantRepository.updateNotificationState(
+        id,
+        isRead: true,
+        isSnoozed: nextSnoozed,
+      );
+    }
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -121,7 +164,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       );
   }
 
-  void _handleQuickAddWater(String id) {
+  Future<void> _handleQuickAddWater(String id) async {
     double updatedLiters = 2.05;
     setState(() {
       _notifications = _notifications.map((NotificationItem item) {
@@ -139,6 +182,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       }).toList();
     });
 
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      final int ml = await DailyTrackingRepository.addWaterMl(250);
+      updatedLiters = ml / 1000.0;
+      await PlannerAndAssistantRepository.updateNotificationState(
+        id,
+        isRead: true,
+      );
+    }
+
+    if (!mounted) return;
     widget.onHydrationAdded?.call(updatedLiters);
   }
 
@@ -179,25 +232,33 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       ),
                     ),
                     const SizedBox(width: AppSpacing.space12),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Weekly Metabolic Projection',
-                        style: AppTextStyles.headlineMedium,
+                        sheetContext.tr(
+                          'Weekly Metabolic Projection',
+                          'التوقعات الأسبوعية للأيض',
+                        ),
+                        style: AppTextStyles.headlineMedium.copyWith(
+                          color: Theme.of(sheetContext).colorScheme.onSurface,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.space16),
                 Text(
-                  'You lost 0.5 kg ahead of your target pace this week. Daily metabolic expenditure averaged +120 kcal/day higher than last week, bringing your predicted goal date to Nov 18.',
+                  sheetContext.tr(
+                    'You lost 0.5 kg ahead of your target pace this week. Daily metabolic expenditure averaged +120 kcal/day higher than last week, bringing your predicted goal date to Nov 18.',
+                    'حققت فقدان 0.5 كجم أسرع من المعدل المستهدف هذا الأسبوع، مع ارتفاع متوسط الحرق اليومي +120 سعرة.',
+                  ),
                   style: AppTextStyles.bodyMedium.copyWith(
-                    color: AppColors.textSecondary,
+                    color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                     height: 1.5,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.space20),
                 CustomButton(
-                  text: 'Done',
+                  text: sheetContext.tr('Done', 'تم'),
                   variant: CustomButtonVariant.ai,
                   onPressed: () => Navigator.of(sheetContext).pop(),
                 ),
@@ -246,15 +307,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    const Text(
-                      'Meal Reminder Schedule',
-                      style: AppTextStyles.headlineMedium,
+                    Text(
+                      sheetContext.tr(
+                        'Meal Reminder Schedule',
+                        'جدول تذكيرات الوجبات',
+                      ),
+                      style: AppTextStyles.headlineMedium.copyWith(
+                        color: Theme.of(sheetContext).colorScheme.onSurface,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.space8),
                     Text(
-                      'Choose when SEHATI nudges you to log meals:',
+                      sheetContext.tr(
+                        'Choose when SEHATI nudges you to log meals:',
+                        'اختر أوقات التذكير بتسجيل وجباتك:',
+                      ),
                       style: AppTextStyles.bodyMedium.copyWith(
-                        color: AppColors.textSecondary,
+                        color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.space12),
@@ -321,15 +390,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const Text(
-                  'Quiet Hours',
-                  style: AppTextStyles.headlineMedium,
+                Text(
+                  sheetContext.tr('Quiet Hours', 'ساعات الهدوء'),
+                  style: AppTextStyles.headlineMedium.copyWith(
+                    color: Theme.of(sheetContext).colorScheme.onSurface,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.space8),
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text(
-                    'Automatic Quiet Hours',
+                  title: Text(
+                    sheetContext.tr('Automatic Quiet Hours', 'تفعيل ساعات الهدوء تلقائياً'),
                     style: AppTextStyles.titleSmall,
                   ),
                   subtitle: Text(
@@ -353,28 +424,31 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final List<NotificationItem> todayItems =
         _notifications.where((NotificationItem n) => n.isToday).toList();
     final List<NotificationItem> earlierItems =
         _notifications.where((NotificationItem n) => !n.isToday).toList();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: CustomAppBar(
-        title: widget.title,
-        backgroundColor: AppColors.surface,
+        title: widget.title == 'Notifications'
+            ? context.tr('Notifications', 'الإشعارات والتنبيهات')
+            : widget.title,
+        backgroundColor: colors.surface,
         showBottomBorder: true,
         leading: IconButton(
           onPressed:
               widget.onBackPressed ?? () => Navigator.of(context).maybePop(),
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-          tooltip: 'Back',
+          tooltip: context.tr('Back', 'رجوع'),
         ),
         actions: <Widget>[
           PopupMenuButton<String>(
-            icon: const Icon(
+            icon: Icon(
               Icons.more_vert_rounded,
-              color: AppColors.textSecondary,
+              color: colors.onSurfaceVariant,
             ),
             onSelected: (String value) {
               if (value == 'mark_read') {
@@ -384,13 +458,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               }
             },
             itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-              const PopupMenuItem<String>(
+              PopupMenuItem<String>(
                 value: 'mark_read',
-                child: Text('Mark all as read'),
+                child: Text(context.tr('Mark all as read', 'تحديد الكل كمقروء')),
               ),
-              const PopupMenuItem<String>(
+              PopupMenuItem<String>(
                 value: 'reset',
-                child: Text('Reset demo reminders'),
+                child: Text(context.tr('Reset demo reminders', 'إعادة ضبط التنبيهات')),
               ),
             ],
           ),
@@ -416,7 +490,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
         ],
       ),
-      body: ListView(
+      body: _isInitialLoading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.screenMargin,
           AppSpacing.space12,
@@ -455,10 +531,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     const SizedBox(width: AppSpacing.space8),
                     Text(
                       _hasAnyActivePreference
-                          ? 'Smart Reminders Active'
-                          : 'Reminders Paused',
+                          ? context.tr('Smart Reminders Active', 'التذكيرات الذكية نشطة')
+                          : context.tr('Reminders Paused', 'التذكيرات متوقفة'),
                       style: AppTextStyles.labelSmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -473,14 +549,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       : Icons.done_all_rounded,
                   size: 16,
                   color: _pendingCount == 0
-                      ? AppColors.textMuted
+                      ? colors.onSurfaceVariant
                       : AppColors.primary,
                 ),
                 label: Text(
-                  _pendingCount == 0 ? 'All caught up!' : 'Mark all read',
+                  _pendingCount == 0
+                      ? context.tr('All caught up!', 'تمت قراءة الكل!')
+                      : context.tr('Mark all read', 'تحديد الكل كمقروء'),
                   style: AppTextStyles.labelChip.copyWith(
                     color: _pendingCount == 0
-                        ? AppColors.textMuted
+                        ? colors.onSurfaceVariant
                         : AppColors.primary,
                   ),
                 ),
@@ -502,8 +580,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     Text(
-                      "Today's Reminders",
-                      style: AppTextStyles.headlineMedium.copyWith(fontSize: 18),
+                      context.tr("Today's Reminders", 'تذكيرات اليوم'),
+                      style: AppTextStyles.headlineMedium.copyWith(
+                        fontSize: 18,
+                        color: colors.onSurface,
+                      ),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -515,7 +596,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         borderRadius: AppRadius.pillBorderRadius,
                       ),
                       child: Text(
-                        'Oct 24',
+                        context.tr('Oct 24', '٢٤ أكتوبر'),
                         style: AppTextStyles.labelSmall.copyWith(
                           color: AppColors.primary,
                           fontWeight: FontWeight.w700,
@@ -527,9 +608,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ),
               const SizedBox(width: AppSpacing.space8),
               Text(
-                '$_pendingCount pending',
+                context.tr('$_pendingCount pending', '$_pendingCount قيد الانتظار'),
                 style: AppTextStyles.bodySmall.copyWith(
-                  color: AppColors.textSecondary,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
             ],
@@ -552,16 +633,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             Row(
               children: <Widget>[
                 Text(
-                  'YESTERDAY',
+                  context.tr('YESTERDAY', 'أمس'),
                   style: AppTextStyles.labelSmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.8,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.space12),
-                const Expanded(
-                  child: Divider(height: 1, color: AppColors.border),
+                Expanded(
+                  child: Divider(height: 1, color: colors.outline),
                 ),
               ],
             ),
@@ -585,8 +666,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     Text(
-                      'Preference Schedule',
-                      style: AppTextStyles.headlineMedium.copyWith(fontSize: 18),
+                      context.tr('Preference Schedule', 'جدول التفضيلات'),
+                      style: AppTextStyles.headlineMedium.copyWith(
+                        fontSize: 18,
+                        color: colors.onSurface,
+                      ),
                     ),
                     const Icon(
                       Icons.tune_rounded,
@@ -598,9 +682,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ),
               const SizedBox(width: AppSpacing.space8),
               Text(
-                'Customized for you',
+                context.tr('Customized for you', 'مخصص لك'),
                 style: AppTextStyles.bodySmall.copyWith(
-                  color: AppColors.textSecondary,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
             ],

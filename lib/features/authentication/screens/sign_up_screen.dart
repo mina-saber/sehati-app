@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -54,15 +55,19 @@ class _SignUpScreenState extends State<SignUpScreen> {
     _confirmPasswordController = TextEditingController();
     _termsRecognizer = TapGestureRecognizer()
       ..onTap = () => _showLegalInfoDialog(
-            title: 'Terms of Service',
-            body:
-                'SEHATI provides AI-assisted nutritional estimation and wellness tracking for informational purposes. Always consult a healthcare professional for medical dietary advice.',
+            title: context.tr('Terms of Service', 'شروط الاستخدام'),
+            body: context.tr(
+              'SEHATI provides AI-assisted nutritional estimation and wellness tracking for informational purposes. Always consult a healthcare professional for medical dietary advice.',
+              'يقدم تطبيق SEHATI تقديرات غذائية مدعومة بالذكاء الاصطناعي لأغراض المتابعة الصحية ولا يغني عن الاستشارة الطبية المتخصصة.',
+            ),
           );
     _privacyRecognizer = TapGestureRecognizer()
       ..onTap = () => _showLegalInfoDialog(
-            title: 'Clinical Privacy Policy',
-            body:
-                'Your meal logs, body metrics, and nutrition preferences are protected with 256-bit encryption and used solely to personalize your SEHATI experience.',
+            title: context.tr('Clinical Privacy Policy', 'سياسة الخصوصية'),
+            body: context.tr(
+              'Your meal logs, body metrics, and nutrition preferences are protected with 256-bit encryption and used solely to personalize your SEHATI experience.',
+              'بيانات وجباتك ومؤشراتك الحيوية مشفرة ومحمية وتُستخدم فقط لتخصيص تجربتك داخل SEHATI.',
+            ),
           );
   }
 
@@ -101,7 +106,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Got it'),
+              child: Text(dialogContext.tr('Got it', 'حسناً')),
             ),
           ],
         );
@@ -117,9 +122,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
     if (!_acceptedTerms) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Please agree to the Terms of Service and Privacy Policy to continue.',
+            context.tr(
+              'Please agree to the Terms of Service and Privacy Policy to continue.',
+              'يرجى الموافقة على شروط الاستخدام وسياسة الخصوصية للمتابعة.',
+            ),
           ),
         ),
       );
@@ -154,9 +162,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
             context: context,
             builder: (BuildContext dialogContext) {
               return AlertDialog(
-                title: const Text('Confirm Your Email'),
+                title: Text(dialogContext.tr('Confirm Your Email', 'تأكيد البريد الإلكتروني')),
                 content: Text(
-                  'Your SEHATI account was created! Please check ${draft.email} and click the confirmation link, then sign in.',
+                  dialogContext.tr(
+                    'Your SEHATI account was created! Please check ${draft.email} and click the confirmation link, then sign in.',
+                    'تم إنشاء حسابك في SEHATI! يرجى التحقق من ${draft.email} والضغط على رابط التأكيد ثم تسجيل الدخول.',
+                  ),
                   style: AppTextStyles.bodyMedium,
                 ),
                 actions: <Widget>[
@@ -165,7 +176,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       Navigator.of(dialogContext).pop();
                       _handleSignInTap();
                     },
-                    child: const Text('Go to Sign In'),
+                    child: Text(dialogContext.tr('Go to Sign In', 'الذهاب لتسجيل الدخول')),
                   ),
                 ],
               );
@@ -234,38 +245,41 @@ class _SignUpScreenState extends State<SignUpScreen> {
   }
 
   InputDecoration _softFieldDecoration({
+    required BuildContext context,
     required String hintText,
     required IconData prefixIcon,
     Widget? suffixIcon,
   }) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return InputDecoration(
       hintText: hintText,
       filled: true,
-      fillColor: AppColors.background,
+      fillColor: Theme.of(context).scaffoldBackgroundColor,
       prefixIcon: Icon(
         prefixIcon,
         size: 20.0,
-        color: AppColors.textSecondary,
+        color: colors.onSurfaceVariant,
       ),
       suffixIcon: suffixIcon,
       border: OutlineInputBorder(
         borderRadius: AppRadius.thumbnailBorderRadius,
-        borderSide: const BorderSide(color: AppColors.border, width: 1.0),
+        borderSide: BorderSide(color: colors.outline, width: 1.0),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: AppRadius.thumbnailBorderRadius,
-        borderSide: const BorderSide(color: AppColors.border, width: 1.0),
+        borderSide: BorderSide(color: colors.outline, width: 1.0),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final bool emailValid = _isEmailValid;
     final bool passwordsMatch = _passwordsMatch;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
@@ -277,6 +291,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              const Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: LanguageToggleChip(),
+              ),
+              const SizedBox(height: AppSpacing.space8),
               const SignUpHeader(),
               const SizedBox(height: AppSpacing.space20),
               SehatiCard(
@@ -293,13 +312,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: <Widget>[
                           Text(
-                            'Full Name',
+                            context.tr('Full Name', 'الاسم الكامل'),
                             style: AppTextStyles.labelChip.copyWith(
-                              color: AppColors.textSecondary,
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
                           Text(
-                            'Required',
+                            context.tr('Required', 'مطلوب'),
                             style: AppTextStyles.labelSmall.copyWith(
                               color: AppColors.primary,
                               fontWeight: FontWeight.w600,
@@ -312,14 +331,20 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         controller: _nameController,
                         textCapitalization: TextCapitalization.words,
                         textInputAction: TextInputAction.next,
-                        style: AppTextStyles.bodyMediumStrong,
+                        style: AppTextStyles.bodyMediumStrong.copyWith(
+                          color: colors.onSurface,
+                        ),
                         decoration: _softFieldDecoration(
-                          hintText: 'Enter your full name',
+                          context: context,
+                          hintText: context.tr('Enter your full name', 'أدخل اسمك الكامل'),
                           prefixIcon: Icons.person_outline_rounded,
                         ),
                         validator: (String? value) {
                           if (value == null || value.trim().length < 2) {
-                            return 'Please enter your full name';
+                            return context.tr(
+                              'Please enter your full name',
+                              'من فضلك أدخل اسمك الكامل',
+                            );
                           }
                           return null;
                         },
@@ -331,9 +356,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: <Widget>[
                           Text(
-                            'Email Address',
+                            context.tr('Email Address', 'البريد الإلكتروني'),
                             style: AppTextStyles.labelChip.copyWith(
-                              color: AppColors.textSecondary,
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
                           AnimatedOpacity(
@@ -358,7 +383,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                   ),
                                   const SizedBox(width: 4.0),
                                   Text(
-                                    'Verified format',
+                                    context.tr('Verified format', 'صيغة صحيحة'),
                                     style: AppTextStyles.labelSmall.copyWith(
                                       color: AppColors.primary,
                                       fontWeight: FontWeight.w600,
@@ -376,9 +401,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         keyboardType: TextInputType.emailAddress,
                         textInputAction: TextInputAction.next,
                         onChanged: (_) => setState(() {}),
-                        style: AppTextStyles.bodyMediumStrong,
+                        style: AppTextStyles.bodyMediumStrong.copyWith(
+                          color: colors.onSurface,
+                        ),
                         decoration: _softFieldDecoration(
-                          hintText: 'Enter your email',
+                          context: context,
+                          hintText: context.tr('Enter your email', 'أدخل بريدك الإلكتروني'),
                           prefixIcon: Icons.mail_outline_rounded,
                           suffixIcon: emailValid
                               ? const Icon(
@@ -390,10 +418,16 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         ),
                         validator: (String? value) {
                           if (value == null || value.trim().isEmpty) {
-                            return 'Please enter your email address';
+                            return context.tr(
+                              'Please enter your email address',
+                              'من فضلك أدخل البريد الإلكتروني',
+                            );
                           }
                           if (!AuthMockData.isValidEmail(value)) {
-                            return 'Please enter a valid email address';
+                            return context.tr(
+                              'Please enter a valid email address',
+                              'أدخل بريداً إلكترونياً صحيحاً',
+                            );
                           }
                           return null;
                         },
@@ -402,9 +436,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
                       // Password
                       Text(
-                        'Password',
+                        context.tr('Password', 'كلمة المرور'),
                         style: AppTextStyles.labelChip.copyWith(
-                          color: AppColors.textSecondary,
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: 6.0),
@@ -413,9 +447,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         obscureText: _obscurePassword,
                         textInputAction: TextInputAction.next,
                         onChanged: (_) => setState(() {}),
-                        style: AppTextStyles.bodyMediumStrong,
+                        style: AppTextStyles.bodyMediumStrong.copyWith(
+                          color: colors.onSurface,
+                        ),
                         decoration: _softFieldDecoration(
-                          hintText: 'Create strong password',
+                          context: context,
+                          hintText: context.tr('Create strong password', 'أنشئ كلمة مرور قوية'),
                           prefixIcon: Icons.lock_outline_rounded,
                           suffixIcon: IconButton(
                             onPressed: () {
@@ -423,19 +460,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                 _obscurePassword = !_obscurePassword;
                               });
                             },
-                            tooltip: 'Toggle password visibility',
+                            tooltip: context.tr('Toggle password visibility', 'إظهار/إخفاء كلمة المرور'),
                             icon: Icon(
                               _obscurePassword
                                   ? Icons.visibility_outlined
                                   : Icons.visibility_off_outlined,
                               size: 20.0,
-                              color: AppColors.textSecondary,
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
                         ),
                         validator: (String? value) {
                           if (value == null || value.length < 8) {
-                            return 'Use at least 8 characters';
+                            return context.tr(
+                              'Use at least 8 characters',
+                              'استخدم ٨ أحرف على الأقل',
+                            );
                           }
                           return null;
                         },
@@ -449,9 +489,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: <Widget>[
                           Text(
-                            'Confirm Password',
+                            context.tr('Confirm Password', 'تأكيد كلمة المرور'),
                             style: AppTextStyles.labelChip.copyWith(
-                              color: AppColors.textSecondary,
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
                           Container(
@@ -480,8 +520,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                 const SizedBox(width: 4.0),
                                 Text(
                                   passwordsMatch
-                                      ? 'Passwords match'
-                                      : 'Do not match',
+                                      ? context.tr('Passwords match', 'كلمات المرور متطابقة')
+                                      : context.tr('Do not match', 'غير متطابقة'),
                                   style: AppTextStyles.labelSmall.copyWith(
                                     color: passwordsMatch
                                         ? AppColors.primaryDark
@@ -501,9 +541,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         textInputAction: TextInputAction.done,
                         onChanged: (_) => setState(() {}),
                         onFieldSubmitted: (_) => _handleCreateAccount(),
-                        style: AppTextStyles.bodyMediumStrong,
+                        style: AppTextStyles.bodyMediumStrong.copyWith(
+                          color: colors.onSurface,
+                        ),
                         decoration: _softFieldDecoration(
-                          hintText: 'Repeat password',
+                          context: context,
+                          hintText: context.tr('Repeat password', 'أعد كتابة كلمة المرور'),
                           prefixIcon: Icons.lock_reset_rounded,
                           suffixIcon: IconButton(
                             onPressed: () {
@@ -512,7 +555,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                     !_obscureConfirmPassword;
                               });
                             },
-                            tooltip: 'Toggle confirm password visibility',
+                            tooltip: context.tr('Toggle confirm password visibility', 'إظهار/إخفاء التأكيد'),
                             icon: Icon(
                               passwordsMatch
                                   ? Icons.done_all_rounded
@@ -522,16 +565,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               size: 20.0,
                               color: passwordsMatch
                                   ? AppColors.primary
-                                  : AppColors.textSecondary,
+                                  : colors.onSurfaceVariant,
                             ),
                           ),
                         ),
                         validator: (String? value) {
                           if (value == null || value.isEmpty) {
-                            return 'Please confirm your password';
+                            return context.tr(
+                              'Please confirm your password',
+                              'من فضلك أكد كلمة المرور',
+                            );
                           }
                           if (value != _passwordController.text) {
-                            return 'Passwords do not match';
+                            return context.tr(
+                              'Passwords do not match',
+                              'كلمات المرور غير متطابقة',
+                            );
                           }
                           return null;
                         },
@@ -559,12 +608,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                 decoration: BoxDecoration(
                                   color: _acceptedTerms
                                       ? AppColors.primary
-                                      : AppColors.surfaceVariant,
+                                      : colors.surfaceContainerHighest,
                                   borderRadius:
                                       AppRadius.checkboxBorderRadius,
                                   border: _acceptedTerms
                                       ? null
-                                      : Border.all(color: AppColors.border),
+                                      : Border.all(color: colors.outline),
                                 ),
                                 child: _acceptedTerms
                                     ? const Icon(
@@ -579,13 +628,15 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                 child: RichText(
                                   text: TextSpan(
                                     style: AppTextStyles.bodySmall.copyWith(
-                                      color: AppColors.textSecondary,
+                                      color: colors.onSurfaceVariant,
                                       height: 1.45,
                                     ),
                                     children: <InlineSpan>[
-                                      const TextSpan(text: 'I agree to the '),
                                       TextSpan(
-                                        text: 'Terms of Service',
+                                        text: context.tr('I agree to the ', 'أوافق على '),
+                                      ),
+                                      TextSpan(
+                                        text: context.tr('Terms of Service', 'شروط الاستخدام'),
                                         recognizer: _termsRecognizer,
                                         style: AppTextStyles.bodySmall.copyWith(
                                           color: AppColors.primary,
@@ -593,11 +644,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                           decoration: TextDecoration.underline,
                                         ),
                                       ),
-                                      const TextSpan(
-                                        text: ' and acknowledge the clinical ',
+                                      TextSpan(
+                                        text: context.tr(
+                                          ' and acknowledge the clinical ',
+                                          ' وأقر بالاطلاع على ',
+                                        ),
                                       ),
                                       TextSpan(
-                                        text: 'Privacy Policy',
+                                        text: context.tr('Privacy Policy', 'سياسة الخصوصية'),
                                         recognizer: _privacyRecognizer,
                                         style: AppTextStyles.bodySmall.copyWith(
                                           color: AppColors.primary,
@@ -619,8 +673,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       // Create Account CTA
                       CustomButton(
                         text: _isSubmitting
-                            ? 'Setting up account...'
-                            : 'Create Account',
+                            ? context.tr('Setting up account...', 'جاري إعداد الحساب...')
+                            : context.tr('Create Account', 'إنشاء حساب'),
                         trailingIcon: const Icon(Icons.arrow_forward_rounded),
                         borderRadius: AppRadius.sm,
                         isLoading: _isSubmitting,
@@ -640,7 +694,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     vertical: 6.0,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceVariant.withValues(alpha: 0.75),
+                    color: colors.surfaceContainerHighest.withValues(alpha: 0.75),
                     borderRadius: AppRadius.pillBorderRadius,
                   ),
                   child: Row(
@@ -654,9 +708,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       const SizedBox(width: AppSpacing.space8),
                       Flexible(
                         child: Text(
-                          AuthMockData.signUpSecurityNote,
+                          context.tr(
+                            AuthMockData.signUpSecurityNote,
+                            'تشفير متقدم وحماية كاملة لبياناتك الصحية',
+                          ),
                           style: AppTextStyles.labelSmall.copyWith(
-                            color: AppColors.textSecondary,
+                            color: colors.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -673,9 +730,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
                   Text(
-                    'Already have an account?',
+                    context.tr('Already have an account?', 'لديك حساب بالفعل؟'),
                     style: AppTextStyles.bodyMedium.copyWith(
-                      color: AppColors.textSecondary,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(width: 4.0),
@@ -691,7 +748,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
                           Text(
-                            'Sign In',
+                            context.tr('Sign In', 'تسجيل الدخول'),
                             style: AppTextStyles.labelButton.copyWith(
                               color: AppColors.primary,
                             ),

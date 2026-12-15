@@ -1,6 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
+import {
+  createFoodProduct,
+  fetchFoodProducts,
+  formatRelativeTime,
+} from '../services/adminApi';
 
 interface FoodItem {
   id: string;
@@ -177,16 +182,57 @@ const INITIAL_FOODS: FoodItem[] = [
 
 export function FoodProductsPage() {
   const { showToast } = useToast();
-  const [foods, setFoods] = useState<FoodItem[]>(INITIAL_FOODS);
+  const [foods, setFoods] = useState<FoodItem[]>([]);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
   const [statusFilter, setStatusFilter] = useState('All Statuses');
-  const [selectedId, setSelectedId] = useState('1');
+  const [selectedId, setSelectedId] = useState('');
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newBrand, setNewBrand] = useState('');
   const [newKcal, setNewKcal] = useState('210');
+
+  useEffect(() => {
+    let active = true;
+    fetchFoodProducts()
+      .then((rows) => {
+        if (!active) return;
+        const mapped: FoodItem[] = rows.map((row) => ({
+          id: row.id,
+          sku: `#PRD-${row.id.slice(0, 6).toUpperCase()}`,
+          name: row.name,
+          brand: row.brand || 'SEHATI Catalog',
+          category: row.source === 'user_submission_approved' ? 'Community Verified' : 'Verified Partner',
+          barcode: row.barcode || 'N/A',
+          serving: `${row.servingDescription || '100g'}`,
+          servingDetail: `${row.servingGrams ?? 100}g standard portion`,
+          kcal: row.calories,
+          protein: row.proteinG,
+          carbs: row.carbsG,
+          fats: row.fatG,
+          fiber: row.fiberG != null ? `${row.fiberG}g` : undefined,
+          status: row.isVerified ? 'Verified' : 'Needs Review',
+          img: row.imageUrl ?? undefined,
+          icon: 'restaurant',
+          verifiedBy: row.source || 'SEHATI Admin',
+          lastAudit: formatRelativeTime(row.updatedAt),
+          micros: [
+            { label: 'Fiber', value: `${row.fiberG ?? 0} g` },
+            { label: 'Sugar', value: `${row.sugarG ?? 0} g` },
+            { label: 'Sodium', value: `${row.sodiumMg ?? 0} mg` },
+          ],
+        }));
+        setFoods(mapped);
+        if (mapped.length > 0) setSelectedId((prev) => prev || mapped[0].id);
+      })
+      .catch((err) => {
+        if (active) showToast(`Failed to load food products: ${String(err)}`, 'error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -213,37 +259,49 @@ export function FoodProductsPage() {
     setCheckedIds((prev) => (prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]));
   };
 
-  const handleCreateFood = (e: React.FormEvent) => {
+  const handleCreateFood = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
-    const item: FoodItem = {
-      id: String(Date.now()),
-      sku: `#SKU-${Math.floor(10000 + Math.random() * 89999)}-US`,
-      name: newName.trim(),
-      brand: newBrand.trim() || 'SEHATI Verified Partner',
-      category: 'Whole Grains',
-      barcode: String(Math.floor(100000000000 + Math.random() * 899999999999)),
-      serving: '100g',
-      servingDetail: '100 grams standard portion',
-      kcal: Number(newKcal) || 200,
-      protein: 12,
-      carbs: 22,
-      fats: 7,
-      status: 'Verified',
-      icon: 'restaurant',
-      verifiedBy: 'System Admin',
-      lastAudit: 'Just now',
-      micros: [
-        { label: 'Potassium (K)', value: '240 mg' },
-        { label: 'Sodium', value: '95 mg' },
-      ],
-    };
-    setFoods((prev) => [item, ...prev]);
-    setSelectedId(item.id);
-    setNewName('');
-    setNewBrand('');
-    setAddModalOpen(false);
-    showToast(`Added "${item.name}" to Food Catalog.`);
+    try {
+      const created = await createFoodProduct({
+        name: newName.trim(),
+        brand: newBrand.trim() || 'SEHATI Verified Partner',
+        calories: Number(newKcal) || 200,
+        proteinG: 12,
+        carbsG: 22,
+        fatG: 7,
+      });
+      const item: FoodItem = {
+        id: created.id,
+        sku: `#PRD-${created.id.slice(0, 6).toUpperCase()}`,
+        name: created.name,
+        brand: created.brand || 'SEHATI Verified Partner',
+        category: 'Verified Partner',
+        barcode: created.barcode || 'N/A',
+        serving: created.servingDescription || '100g',
+        servingDetail: '100 grams standard portion',
+        kcal: created.calories,
+        protein: created.proteinG,
+        carbs: created.carbsG,
+        fats: created.fatG,
+        status: 'Verified',
+        icon: 'restaurant',
+        verifiedBy: 'System Admin',
+        lastAudit: 'Just now',
+        micros: [
+          { label: 'Fiber', value: '0 g' },
+          { label: 'Sodium', value: '0 mg' },
+        ],
+      };
+      setFoods((prev) => [item, ...prev]);
+      setSelectedId(item.id);
+      setNewName('');
+      setNewBrand('');
+      setAddModalOpen(false);
+      showToast(`Saved "${item.name}" to Supabase Food Catalog.`);
+    } catch (err) {
+      showToast(`Unable to add food item: ${String(err)}`, 'error');
+    }
   };
 
   return (

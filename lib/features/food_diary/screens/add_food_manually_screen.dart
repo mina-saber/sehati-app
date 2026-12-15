@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/disposables_scope.dart';
 import '../../../shared/repositories/auth_repository.dart';
 import '../../../shared/repositories/daily_tracking_repository.dart';
 import '../data/food_diary_mock_data.dart';
@@ -344,7 +346,14 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
       context: context,
       isScrollControlled: true,
       builder: (BuildContext sheetContext) {
-        return Padding(
+        return DisposablesScope(
+          disposables: <ChangeNotifier>[
+            nameCtrl,
+            brandCtrl,
+            barcodeCtrl,
+            calCtrl,
+          ],
+          child: Padding(
           padding: EdgeInsets.fromLTRB(
             AppSpacing.screenMargin,
             AppSpacing.space20,
@@ -358,49 +367,60 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  const Text(
-                    'Request Missing Product',
-                    style: AppTextStyles.headlineMedium,
+                  Text(
+                    sheetContext.tr('Request Missing Product', 'طلب إضافة منتج غير موجود'),
+                    style: AppTextStyles.headlineMedium.copyWith(
+                      color: Theme.of(sheetContext).colorScheme.onSurface,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Submitted products are reviewed by SEHATI admins before joining the verified catalog.',
+                    sheetContext.tr(
+                      'Submitted products are reviewed by SEHATI admins before joining the verified catalog.',
+                      'تتم مراجعة المنتجات المرسلة من قِبل إدارة SEHATI قبل اعتمادها في القاعدة الرسمية.',
+                    ),
                     style: AppTextStyles.bodySmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.space12),
                   TextFormField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Product Name *',
-                      hintText: 'e.g. Almarai Greek Yogurt',
+                    decoration: InputDecoration(
+                      labelText: sheetContext.tr('Product Name *', 'اسم المنتج *'),
+                      hintText: sheetContext.tr(
+                        'e.g. Almarai Greek Yogurt',
+                        'مثال: زبادي يوناني المراعي',
+                      ),
                     ),
                     validator: (String? v) => (v == null || v.trim().length < 2)
-                        ? 'Enter product name'
+                        ? sheetContext.tr('Enter product name', 'أدخل اسم المنتج')
                         : null,
                   ),
                   const SizedBox(height: AppSpacing.space8),
                   TextFormField(
                     controller: brandCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Brand (optional)',
+                    decoration: InputDecoration(
+                      labelText: sheetContext.tr('Brand (optional)', 'العلامة التجارية (اختياري)'),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.space8),
                   TextFormField(
                     controller: barcodeCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Barcode (optional)',
+                    decoration: InputDecoration(
+                      labelText: sheetContext.tr('Barcode (optional)', 'الباركود (اختياري)'),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.space8),
                   TextFormField(
                     controller: calCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Calories per serving (optional)',
+                    decoration: InputDecoration(
+                      labelText: sheetContext.tr(
+                        'Calories per serving (optional)',
+                        'السعرات لكل حصة (اختياري)',
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.space16),
@@ -418,9 +438,12 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
                         Navigator.of(sheetContext).pop();
                         if (!mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
+                          SnackBar(
                             content: Text(
-                              'Product request submitted for admin review!',
+                              context.tr(
+                                'Product request submitted for admin review!',
+                                'تم إرسال طلب إضافة المنتج للمراجعة!',
+                              ),
                             ),
                             behavior: SnackBarBehavior.floating,
                           ),
@@ -442,14 +465,10 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
               ),
             ),
           ),
+          ),
         );
       },
     );
-
-    nameCtrl.dispose();
-    brandCtrl.dispose();
-    barcodeCtrl.dispose();
-    calCtrl.dispose();
   }
 
   Future<void> _showMealSelectorSheet() async {
@@ -464,8 +483,10 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  'Select Target Meal',
-                  style: AppTextStyles.headlineMedium,
+                  context.tr('Select Target Meal', 'اختر الوجبة المستهدفة'),
+                  style: AppTextStyles.headlineMedium.copyWith(
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.space12),
                 ...MealType.values.map((MealType meal) {
@@ -513,28 +534,29 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
     final BarcodeProductItem scannedProduct = _lookedUpBarcodeProduct ??
         FoodDiaryMockData.barcodeProducts[_barcodeIndex];
 
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
           onPressed: widget.onBackTap ?? () => Navigator.of(context).maybePop(),
-          tooltip: 'Go back',
+          tooltip: context.tr('Go back', 'رجوع'),
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
         ),
         titleSpacing: 0,
-        title: const Text(
-          'Add Food',
-          style: AppTextStyles.titleLarge,
+        title: Text(
+          context.tr('Add Food', 'إضافة طعام'),
+          style: AppTextStyles.titleLarge.copyWith(color: colors.onSurface),
         ),
         actions: <Widget>[
           PopupMenuButton<String>(
-            tooltip: 'More options',
-            icon: const Icon(
+            tooltip: context.tr('More options', 'خيارات إضافية'),
+            icon: Icon(
               Icons.more_vert_rounded,
-              color: AppColors.textSecondary,
+              color: colors.onSurfaceVariant,
               size: 22,
             ),
             onSelected: (String value) {
@@ -544,14 +566,14 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
                 _onClearSearch();
               }
             },
-            itemBuilder: (BuildContext context) => const <PopupMenuEntry<String>>[
+            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
               PopupMenuItem<String>(
                 value: 'meal',
-                child: Text('Switch Target Meal'),
+                child: Text(context.tr('Switch Target Meal', 'تغيير الوجبة المستهدفة')),
               ),
               PopupMenuItem<String>(
                 value: 'reset',
-                child: Text('Show All Catalog Foods'),
+                child: Text(context.tr('Show All Catalog Foods', 'عرض كل الأطعمة')),
               ),
             ],
           ),
@@ -710,6 +732,16 @@ class _MealContextBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final String mealLabel = context.tr(
+      targetMeal.shortLabel,
+      switch (targetMeal) {
+        MealType.breakfast => 'إفطار',
+        MealType.lunch => 'غداء',
+        MealType.dinner => 'عشاء',
+        MealType.snack => 'سناك',
+      },
+    );
     return InkWell(
       onTap: onTap,
       borderRadius: AppRadius.thumbnailBorderRadius,
@@ -719,7 +751,7 @@ class _MealContextBanner extends StatelessWidget {
           vertical: AppSpacing.space12,
         ),
         decoration: BoxDecoration(
-          color: AppColors.surfaceVariant.withValues(alpha: 0.65),
+          color: colors.surfaceContainerHighest.withValues(alpha: 0.65),
           borderRadius: AppRadius.thumbnailBorderRadius,
         ),
         child: Row(
@@ -736,9 +768,12 @@ class _MealContextBanner extends StatelessWidget {
             Expanded(
               flex: 3,
               child: Text(
-                'Target Diary:\n${targetMeal.shortLabel}',
+                context.tr(
+                  'Target Diary:\n${targetMeal.shortLabel}',
+                  'الوجبة المستهدفة:\n$mealLabel',
+                ),
                 style: AppTextStyles.labelChip.copyWith(
-                  color: AppColors.textSecondary,
+                  color: colors.onSurfaceVariant,
                   height: 1.25,
                 ),
               ),
@@ -748,21 +783,21 @@ class _MealContextBanner extends StatelessWidget {
               flex: 4,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
+                alignment: AlignmentDirectional.centerEnd,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     Text(
-                      'Daily\nBalance:',
+                      context.tr('Daily\nBalance:', 'الرصيد\nاليومي:'),
                       style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                         height: 1.25,
                       ),
                     ),
                     const SizedBox(width: AppSpacing.space8),
                     Text(
                       '${FoodDiaryFormatters.formatCommaInt(currentCalories)} / '
-                      '${FoodDiaryFormatters.formatCommaInt(dailyBudget)}\nkcal',
+                      '${FoodDiaryFormatters.formatCommaInt(dailyBudget)}\n${context.tr('kcal', 'سعرة')}',
                       style: AppTextStyles.tabular(
                         AppTextStyles.titleSmall.copyWith(
                           color: AppColors.primary,
@@ -792,29 +827,30 @@ class _EntryModeSegmentedControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppColors.surfaceVariant.withValues(alpha: 0.8),
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.8),
         borderRadius: AppRadius.thumbnailBorderRadius,
       ),
       child: Row(
         children: <Widget>[
           _SegmentButton(
             icon: Icons.search_rounded,
-            label: 'Search',
+            label: context.tr('Search', 'بحث'),
             isSelected: activeMode == AddFoodInputMode.search,
             onTap: () => onModeChanged(AddFoodInputMode.search),
           ),
           _SegmentButton(
             icon: Icons.qr_code_scanner_rounded,
-            label: 'Barcode',
+            label: context.tr('Barcode', 'باركود'),
             isSelected: activeMode == AddFoodInputMode.barcode,
             onTap: () => onModeChanged(AddFoodInputMode.barcode),
           ),
           _SegmentButton(
             icon: Icons.edit_note_rounded,
-            label: 'Custom',
+            label: context.tr('Custom', 'مخصص'),
             isSelected: activeMode == AddFoodInputMode.custom,
             onTap: () => onModeChanged(AddFoodInputMode.custom),
           ),
@@ -839,6 +875,7 @@ class _SegmentButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
@@ -849,7 +886,7 @@ class _SegmentButton extends StatelessWidget {
             horizontal: AppSpacing.space8,
           ),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.surface : Colors.transparent,
+            color: isSelected ? colors.surface : Colors.transparent,
             borderRadius: BorderRadius.circular(AppRadius.xs),
             boxShadow: isSelected ? AppShadows.level1 : AppShadows.level0,
           ),
@@ -859,7 +896,7 @@ class _SegmentButton extends StatelessWidget {
               Icon(
                 icon,
                 size: 18,
-                color: isSelected ? AppColors.primary : AppColors.textSecondary,
+                color: isSelected ? AppColors.primary : colors.onSurfaceVariant,
               ),
               const SizedBox(width: 6),
               Flexible(
@@ -870,7 +907,7 @@ class _SegmentButton extends StatelessWidget {
                   style: AppTextStyles.labelButton.copyWith(
                     color: isSelected
                         ? AppColors.primary
-                        : AppColors.textSecondary,
+                        : colors.onSurfaceVariant,
                   ),
                 ),
               ),

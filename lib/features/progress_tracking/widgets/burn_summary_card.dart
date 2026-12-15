@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -25,18 +26,23 @@ class BurnSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final double progress = (burned / goal).clamp(0.0, 1.0).toDouble();
     return SehatiCard(
       padding: AppSpacing.heroCardPadding,
       borderRadius: AppRadius.lg,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: <Color>[AppColors.surface, AppColors.primaryContainer],
+            colors: <Color>[
+              colors.surface,
+              isDark ? colors.primaryContainer : AppColors.primaryContainer,
+            ],
           ),
-          borderRadius: BorderRadius.all(Radius.circular(AppRadius.sm)),
+          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.sm)),
         ),
         padding: const EdgeInsets.all(AppSpacing.space12),
         child: Column(
@@ -48,16 +54,16 @@ class BurnSummaryCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        "TODAY'S DYNAMIC BURN",
+                        context.tr("TODAY'S DYNAMIC BURN", 'حرق السعرات اليوم'),
                         style: AppTextStyles.labelSmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: colors.onSurfaceVariant,
                           letterSpacing: 0.8,
                         ),
                       ),
                       const SizedBox(height: AppSpacing.space8),
                       FittedBox(
                         fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
+                        alignment: AlignmentDirectional.centerStart,
                         child: Text.rich(
                           TextSpan(
                             children: <InlineSpan>[
@@ -68,9 +74,9 @@ class BurnSummaryCard extends StatelessWidget {
                                 ),
                               ),
                               TextSpan(
-                                text: ' / $goal kcal',
+                                text: context.tr(' / $goal kcal', ' / $goal سعرة'),
                                 style: AppTextStyles.titleLarge.copyWith(
-                                  color: AppColors.primaryDark,
+                                  color: colors.primary,
                                 ),
                               ),
                             ],
@@ -103,7 +109,7 @@ class BurnSummaryCard extends StatelessWidget {
                             '${(progress * 100).round()}%',
                             style: AppTextStyles.tabular(
                               AppTextStyles.labelChip.copyWith(
-                                color: AppColors.primaryDark,
+                                color: colors.onSurface,
                               ),
                             ),
                           ),
@@ -120,21 +126,25 @@ class BurnSummaryCard extends StatelessWidget {
                 Expanded(
                   child: _MiniStat(
                     icon: Icons.timer_outlined,
-                    iconBg: AppColors.primaryContainer,
-                    iconColor: AppColors.primaryDark,
-                    label: 'Active Time',
+                    iconBg: colors.primaryContainer,
+                    iconColor: AppColors.primary,
+                    label: context.tr('Active Time', 'وقت النشاط'),
                     value: Text.rich(
                       TextSpan(
                         children: <InlineSpan>[
                           TextSpan(
                             text: '$activeMinutes',
                             style: AppTextStyles.tabular(
-                              AppTextStyles.titleLarge,
+                              AppTextStyles.titleLarge.copyWith(
+                                color: colors.onSurface,
+                              ),
                             ),
                           ),
-                          const TextSpan(
-                            text: ' mins',
-                            style: AppTextStyles.bodySmall,
+                          TextSpan(
+                            text: context.tr(' mins', ' د'),
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
                           ),
                         ],
                       ),
@@ -145,21 +155,25 @@ class BurnSummaryCard extends StatelessWidget {
                 Expanded(
                   child: _MiniStat(
                     icon: Icons.directions_walk,
-                    iconBg: AppColors.secondaryContainer,
+                    iconBg: colors.secondaryContainer,
                     iconColor: AppColors.secondary,
-                    label: 'Daily Steps',
+                    label: context.tr('Daily Steps', 'الخطوات اليومية'),
                     value: Text.rich(
                       TextSpan(
                         children: <InlineSpan>[
                           TextSpan(
                             text: formatNumber(steps),
                             style: AppTextStyles.tabular(
-                              AppTextStyles.titleLarge,
+                              AppTextStyles.titleLarge.copyWith(
+                                color: colors.onSurface,
+                              ),
                             ),
                           ),
                           TextSpan(
                             text: ' / ${formatNumber(mockStepsGoal)}',
-                            style: AppTextStyles.bodySmall,
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
                           ),
                         ],
                       ),
@@ -192,12 +206,13 @@ class _MiniStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.space12),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: colors.outline),
       ),
       child: Row(
         children: <Widget>[

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -35,6 +36,19 @@ class MealSectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = colorScheme.brightness == Brightness.dark;
+    final Color innerBg = isDark
+        ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.45)
+        : AppColors.background;
+    final Color chipNeutralBg = isDark
+        ? colorScheme.surfaceContainerHighest
+        : AppColors.surfaceVariant;
+    final Color subtleBorder = isDark ? colorScheme.outline : AppColors.border;
+    final Color secondaryText = isDark
+        ? colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
+
     return SehatiCard(
       padding: AppSpacing.cardPadding,
       child: Column(
@@ -64,12 +78,13 @@ class MealSectionCard extends StatelessWidget {
                       children: <Widget>[
                         Flexible(
                           child: Text(
-                            mealType.label,
+                            mealType.localizedLabel(context),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.bodyMediumStrong.copyWith(
                               fontFamily: AppTextStyles.headingFontFamily,
                               fontWeight: FontWeight.w700,
+                              color: colorScheme.onSurface,
                             ),
                           ),
                         ),
@@ -82,16 +97,16 @@ class MealSectionCard extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: totalCalories > 0
                                 ? AppColors.primaryContainer
-                                : AppColors.surfaceVariant,
+                                : chipNeutralBg,
                             borderRadius: AppRadius.pillBorderRadius,
                           ),
                           child: Text(
-                            '$totalCalories kcal',
+                            '$totalCalories ${context.tr('kcal', 'سعرة')}',
                             style: AppTextStyles.tabular(
                               AppTextStyles.labelChip.copyWith(
                                 color: totalCalories > 0
                                     ? AppColors.primaryDark
-                                    : AppColors.textSecondary,
+                                    : secondaryText,
                               ),
                             ),
                           ),
@@ -100,12 +115,12 @@ class MealSectionCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${FoodDiaryFormatters.formatMacro(totalProtein)}g P · '
-                      '${FoodDiaryFormatters.formatMacro(totalCarbs)}g C · '
-                      '${FoodDiaryFormatters.formatMacro(totalFat)}g F',
+                      '${FoodDiaryFormatters.formatMacro(totalProtein)}${context.tr('g P', 'جم ب')} · '
+                      '${FoodDiaryFormatters.formatMacro(totalCarbs)}${context.tr('g C', 'جم ك')} · '
+                      '${FoodDiaryFormatters.formatMacro(totalFat)}${context.tr('g F', 'جم د')}',
                       style: AppTextStyles.tabular(
                         AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: secondaryText,
                         ),
                       ),
                     ),
@@ -114,7 +129,7 @@ class MealSectionCard extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.space8),
               Material(
-                color: AppColors.background,
+                color: innerBg,
                 shape: const CircleBorder(),
                 child: InkWell(
                   onTap: onAddPressed,
@@ -144,31 +159,31 @@ class MealSectionCard extends StatelessWidget {
                   vertical: AppSpacing.space12,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.background,
+                  color: innerBg,
                   borderRadius: AppRadius.thumbnailBorderRadius,
                   border: Border.all(
-                    color: AppColors.border,
+                    color: subtleBorder,
                     width: 1.0,
                   ),
                 ),
                 child: Row(
                   children: <Widget>[
-                    const Icon(
+                    Icon(
                       Icons.restaurant_menu_rounded,
                       size: 18,
-                      color: AppColors.textMuted,
+                      color: secondaryText,
                     ),
                     const SizedBox(width: AppSpacing.space8),
                     Expanded(
                       child: Text(
-                        mealType.emptyStateHint,
+                        mealType.localizedEmptyStateHint(context),
                         style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: secondaryText,
                         ),
                       ),
                     ),
                     Text(
-                      'Add',
+                      context.tr('Add', 'إضافة'),
                       style: AppTextStyles.labelChip.copyWith(
                         color: AppColors.primary,
                       ),
@@ -209,12 +224,20 @@ class _LoggedFoodRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = colorScheme.brightness == Brightness.dark;
+    final Color innerBg = isDark
+        ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.45)
+        : AppColors.background;
+    final Color secondaryText = isDark
+        ? colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
     final bool isAiScan = entry.source == FoodEntrySource.aiScan;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.space12),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: innerBg,
         borderRadius: AppRadius.thumbnailBorderRadius,
       ),
       child: Row(
@@ -264,6 +287,7 @@ class _LoggedFoodRow extends StatelessWidget {
                   style: AppTextStyles.bodyMediumStrong.copyWith(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -294,7 +318,7 @@ class _LoggedFoodRow extends StatelessWidget {
                               ),
                               const SizedBox(width: 3),
                               Text(
-                                'AI Scan',
+                                context.tr('AI Scan', 'فحص AI'),
                                 style: AppTextStyles.labelSmall.copyWith(
                                   color: AppColors.accentAI,
                                   fontWeight: FontWeight.w600,
@@ -311,7 +335,7 @@ class _LoggedFoodRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.tabular(
                           AppTextStyles.bodySmall.copyWith(
-                            color: AppColors.textSecondary,
+                            color: secondaryText,
                           ),
                         ),
                       ),
@@ -324,7 +348,7 @@ class _LoggedFoodRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.tabular(
                       AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: secondaryText,
                       ),
                     ),
                   ),
@@ -341,13 +365,14 @@ class _LoggedFoodRow extends StatelessWidget {
                   AppTextStyles.bodyMediumStrong.copyWith(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
                   ),
                 ),
               ),
               Text(
-                'kcal',
+                context.tr('kcal', 'سعرة'),
                 style: AppTextStyles.labelSmall.copyWith(
-                  color: AppColors.textSecondary,
+                  color: secondaryText,
                 ),
               ),
             ],
@@ -355,24 +380,24 @@ class _LoggedFoodRow extends StatelessWidget {
           const SizedBox(width: 4),
           IconButton(
             onPressed: onEdit,
-            tooltip: 'Edit food item',
+            tooltip: context.tr('Edit food item', 'تعديل الصنف'),
             constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
             padding: EdgeInsets.zero,
-            icon: const Icon(
+            icon: Icon(
               Icons.edit_outlined,
               size: 18,
-              color: AppColors.textSecondary,
+              color: secondaryText,
             ),
           ),
           IconButton(
             onPressed: onDelete,
-            tooltip: 'Remove food item',
+            tooltip: context.tr('Remove food item', 'حذف الصنف'),
             constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
             padding: EdgeInsets.zero,
-            icon: const Icon(
+            icon: Icon(
               Icons.delete_outline_rounded,
               size: 18,
-              color: AppColors.textSecondary,
+              color: secondaryText,
             ),
           ),
         ],

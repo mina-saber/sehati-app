@@ -1,6 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
+import {
+  fetchOverviewDashboardData,
+  formatRelativeTime,
+  type LiveAuditRow,
+  type LiveReportRow,
+  type LiveSubmissionRow,
+  type OverviewMetrics,
+} from '../services/adminApi';
 
 type RangeKey = '7 Days' | '30 Days' | '90 Days' | '12 Months';
 
@@ -56,11 +65,48 @@ const RANGE_DATA: Record<
 
 export function AdminDashboardPage() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const { showToast } = useToast();
   const [range, setRange] = useState<RangeKey>('30 Days');
   const [quickActionOpen, setQuickActionOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [metrics, setMetrics] = useState<OverviewMetrics>({
+    totalUsers: 0,
+    activeUsers: 0,
+    totalFoodLogs: 0,
+    totalScans: 0,
+    pendingSubmissions: 0,
+    pendingReports: 0,
+    verifiedProducts: 0,
+    avgConfidencePct: 0,
+  });
+  const [recentSubmissions, setRecentSubmissions] = useState<LiveSubmissionRow[]>([]);
+  const [recentReports, setRecentReports] = useState<LiveReportRow[]>([]);
+  const [recentLogs, setRecentLogs] = useState<LiveAuditRow[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchOverviewDashboardData()
+      .then((res) => {
+        if (!active) return;
+        setMetrics(res.metrics);
+        setRecentSubmissions(res.recentSubmissions);
+        setRecentReports(res.recentReports);
+        setRecentLogs(res.recentLogs);
+      })
+      .catch((err) => {
+        if (active) showToast(`Failed to load live dashboard metrics: ${String(err)}`, 'error');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   const chart = RANGE_DATA[range];
+  const pendingTotal = metrics.pendingSubmissions + metrics.pendingReports;
 
   return (
     <div className="px-4 lg:px-space-lg py-space-lg flex flex-col w-full gap-space-lg max-w-[1600px] mx-auto">
@@ -69,19 +115,21 @@ export function AdminDashboardPage() {
         <div className="flex flex-col max-w-2xl">
           <div className="flex items-center gap-space-xs mb-1">
             <span className="font-label-sm text-label-sm uppercase tracking-wider text-primary">
-              Core Overview
+              {t('Core Overview', 'النظرة العامة')}
             </span>
             <span className="text-outline-variant text-[12px]">•</span>
             <span className="font-label-sm text-label-sm uppercase tracking-wider text-outline">
-              Real-Time Metrics
+              {t('Real-Time Metrics', 'بيانات لحظية')}
             </span>
           </div>
           <h1 className="font-display-lg text-display-lg text-on-surface tracking-tight">
-            Admin Dashboard
+            {t('Admin Dashboard', 'لوحة تحكم الإدارة')}
           </h1>
           <p className="font-body-md text-body-md text-on-surface-variant mt-1">
-            Operational overview of SEHATI smart nutrition tracking, food AI recognition pipeline,
-            and user activity metrics.
+            {t(
+              'Operational overview of SEHATI smart nutrition tracking, food AI recognition pipeline, and user activity metrics.',
+              'نظرة تشغيلية شاملة على متابعة التغذية، نماذج التعرف على الطعام، ونشاط المستخدمين في SEHATI.'
+            )}
           </p>
         </div>
 
@@ -127,20 +175,20 @@ export function AdminDashboardPage() {
       {/* High-Density SaaS KPI Matrix */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-space-md">
         <div
-          onClick={() => navigate('/users')}
+          onClick={() => navigate('/admin/users')}
           className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between relative overflow-hidden group hover:shadow-md transition-shadow cursor-pointer"
         >
           <div className="absolute -right-4 -top-4 w-24 h-24 bg-primary-fixed/20 rounded-full blur-xl pointer-events-none" />
           <div className="flex items-start justify-between">
             <div className="flex flex-col">
               <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
-                Total Registered Users{' '}
-                <span className="ml-1 px-1.5 py-0.5 rounded bg-surface-container text-outline text-[10px] font-normal normal-case">
-                  Sample Data
+                {t('Total Registered Users', 'إجمالي المستخدمين')}{' '}
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-primary-fixed/40 text-primary text-[10px] font-semibold normal-case">
+                  {loading ? t('Loading...', 'جارٍ التحميل...') : t('Live DB', 'مباشر')}
                 </span>
               </span>
               <span className="font-metric-display text-metric-display text-on-surface mt-1">
-                42,850
+                {metrics.totalUsers.toLocaleString()}
               </span>
             </div>
             <div className="w-10 h-10 rounded-xl bg-primary-fixed/50 flex items-center justify-center text-primary">
@@ -149,29 +197,30 @@ export function AdminDashboardPage() {
           </div>
           <div className="mt-4 pt-3 flex items-center justify-between text-on-surface-variant">
             <div className="flex items-center gap-1 font-label-sm text-label-sm text-primary">
-              <span className="material-symbols-outlined text-[16px]">trending_up</span>
-              <span>+12.4%</span>
-              <span className="text-outline font-normal">vs last mo</span>
+              <span className="material-symbols-outlined text-[16px]">verified_user</span>
+              <span>{metrics.activeUsers} Active</span>
             </div>
-            <span className="font-body-sm text-body-sm text-outline">38,210 Active</span>
+            <span className="font-body-sm text-body-sm text-outline">
+              {metrics.verifiedProducts} Verified Foods
+            </span>
           </div>
         </div>
 
         <div
-          onClick={() => navigate('/ai-monitoring')}
+          onClick={() => navigate('/admin/ai-monitoring')}
           className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between relative overflow-hidden group hover:shadow-md transition-shadow cursor-pointer"
         >
           <div className="absolute -right-4 -top-4 w-24 h-24 bg-secondary-fixed/20 rounded-full blur-xl pointer-events-none" />
           <div className="flex items-start justify-between">
             <div className="flex flex-col">
               <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
-                Daily Food Scans{' '}
-                <span className="ml-1 px-1.5 py-0.5 rounded bg-surface-container text-outline text-[10px] font-normal normal-case">
-                  Sample Data
+                {t('AI Food Scans', 'عمليات المسح بالـ AI')}{' '}
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-secondary-fixed/50 text-secondary text-[10px] font-semibold normal-case">
+                  {t('Live DB', 'مباشر')}
                 </span>
               </span>
               <span className="font-metric-display text-metric-display text-on-surface mt-1">
-                18,420
+                {metrics.totalScans.toLocaleString()}
               </span>
             </div>
             <div className="w-10 h-10 rounded-xl bg-secondary-fixed/50 flex items-center justify-center text-secondary">
@@ -180,28 +229,28 @@ export function AdminDashboardPage() {
           </div>
           <div className="mt-4 pt-3 flex items-center justify-between text-on-surface-variant">
             <div className="flex items-center gap-1 font-label-sm text-label-sm text-secondary">
-              <span className="material-symbols-outlined text-[16px]">trending_up</span>
-              <span>+8.6%</span>
+              <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
+              <span>{metrics.avgConfidencePct > 0 ? `${metrics.avgConfidencePct}% avg conf.` : 'Ready'}</span>
             </div>
-            <span className="font-body-sm text-body-sm text-outline">98.2% AI confidence</span>
+            <span className="font-body-sm text-body-sm text-outline">Vision sessions</span>
           </div>
         </div>
 
         <div
-          onClick={() => navigate('/reports-analytics')}
+          onClick={() => navigate('/admin/reports-analytics')}
           className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between relative overflow-hidden group hover:shadow-md transition-shadow cursor-pointer"
         >
           <div className="absolute -right-4 -top-4 w-24 h-24 bg-tertiary-fixed/40 rounded-full blur-xl pointer-events-none" />
           <div className="flex items-start justify-between">
             <div className="flex flex-col">
               <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
-                Daily Food Logs{' '}
-                <span className="ml-1 px-1.5 py-0.5 rounded bg-surface-container text-outline text-[10px] font-normal normal-case">
-                  Sample Data
+                {t('Total Food Logs', 'إجمالي الوجبات المسجلة')}{' '}
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-tertiary-fixed text-tertiary text-[10px] font-semibold normal-case">
+                  {t('Live DB', 'مباشر')}
                 </span>
               </span>
               <span className="font-metric-display text-metric-display text-on-surface mt-1">
-                31,640
+                {metrics.totalFoodLogs.toLocaleString()}
               </span>
             </div>
             <div className="w-10 h-10 rounded-xl bg-tertiary-fixed flex items-center justify-center text-tertiary">
@@ -210,29 +259,29 @@ export function AdminDashboardPage() {
           </div>
           <div className="mt-4 pt-3 flex items-center justify-between text-on-surface-variant">
             <div className="flex items-center gap-1 font-label-sm text-label-sm text-tertiary">
-              <span className="material-symbols-outlined text-[16px]">trending_up</span>
-              <span>+15.2%</span>
+              <span className="material-symbols-outlined text-[16px]">insights</span>
+              <span>Diary Sync</span>
             </div>
-            <span className="font-body-sm text-body-sm text-outline">3.4 logs / user</span>
+            <span className="font-body-sm text-body-sm text-outline">Supabase `food_logs`</span>
           </div>
         </div>
 
         <div
-          onClick={() => navigate('/reports-management')}
+          onClick={() => navigate('/admin/reports-management')}
           className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between relative overflow-hidden group hover:shadow-md transition-shadow cursor-pointer"
         >
           <div className="absolute -right-4 -top-4 w-24 h-24 bg-error-container/40 rounded-full blur-xl pointer-events-none" />
           <div className="flex items-start justify-between">
             <div className="flex flex-col">
               <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
-                Moderation Queue{' '}
-                <span className="ml-1 px-1.5 py-0.5 rounded bg-surface-container text-outline text-[10px] font-normal normal-case">
-                  Sample Data
+                {t('Moderation Queue', 'قائمة المراجعة')}{' '}
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-surface-container text-on-surface text-[10px] font-semibold normal-case">
+                  {t('Live DB', 'مباشر')}
                 </span>
               </span>
               <div className="flex items-baseline gap-2 mt-1">
                 <span className="font-metric-display text-metric-display text-on-surface">
-                  15 Items
+                  {pendingTotal} {pendingTotal === 1 ? 'Item' : 'Items'}
                 </span>
               </div>
             </div>
@@ -242,9 +291,11 @@ export function AdminDashboardPage() {
           </div>
           <div className="mt-4 pt-3 flex items-center justify-between">
             <span className="px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-[11px] font-semibold">
-              Action Needed
+              {pendingTotal > 0 ? 'Action Needed' : 'All Clear'}
             </span>
-            <span className="font-body-sm text-body-sm text-outline">12 Products • 3 Reports</span>
+            <span className="font-body-sm text-body-sm text-outline">
+              {metrics.pendingSubmissions} Products • {metrics.pendingReports} Reports
+            </span>
           </div>
         </div>
       </div>
@@ -382,7 +433,7 @@ export function AdminDashboardPage() {
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/ai-monitoring')}
+                onClick={() => navigate('/admin/ai-monitoring')}
                 className="font-label-sm text-label-sm text-primary cursor-pointer hover:underline shrink-0"
               >
                 Detailed Pipeline Analysis →
@@ -398,11 +449,11 @@ export function AdminDashboardPage() {
                   Recent Items Requiring Admin Review
                 </h2>
                 <span className="px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-[11px] font-semibold">
-                  15 pending
+                  {pendingTotal} pending
                 </span>
               </div>
               <div className="flex items-center gap-space-xs">
-                <span className="font-body-sm text-body-sm text-outline">Auto-syncing every 30s</span>
+                <span className="font-body-sm text-body-sm text-outline">Live Supabase Queue</span>
                 <span className="w-2 h-2 rounded-full bg-primary-fixed-dim animate-ping" />
               </div>
             </div>
@@ -420,169 +471,129 @@ export function AdminDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="text-on-surface font-body-md text-body-md">
-                  <tr
-                    onClick={() => navigate('/product-submissions')}
-                    className="hover:bg-surface-container-low/60 transition-colors cursor-pointer"
-                  >
-                    <td className="py-3.5 px-space-lg whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary-container/50 text-on-secondary-container font-label-sm text-[11px]">
-                        <span className="material-symbols-outlined text-[14px]">barcode_scanner</span>
-                        Product
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md">
-                      <div className="flex flex-col">
-                        <span className="font-body-md-medium text-body-md-medium text-on-surface">
-                          Organic Oat Milk Barista Edition
+                  {recentSubmissions.slice(0, 3).map((sub) => (
+                    <tr
+                      key={sub.id}
+                      onClick={() => navigate('/admin/product-submissions')}
+                      className="hover:bg-surface-container-low/60 transition-colors cursor-pointer"
+                    >
+                      <td className="py-3.5 px-space-lg whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary-container/50 text-on-secondary-container font-label-sm text-[11px]">
+                          <span className="material-symbols-outlined text-[14px]">barcode_scanner</span>
+                          Product
                         </span>
-                        <span className="font-body-sm text-body-sm text-outline">
-                          Barcode: 890124801 • 240ml
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-space-md whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-full bg-surface-container-highest flex items-center justify-center font-label-sm text-[10px]">
-                          US
+                      </td>
+                      <td className="py-3.5 px-space-md">
+                        <div className="flex flex-col">
+                          <span className="font-body-md-medium text-body-md-medium text-on-surface">
+                            {sub.productName}
+                          </span>
+                          <span className="font-body-sm text-body-sm text-outline">
+                            Barcode: {sub.barcode || 'N/A'} • {sub.calories} kcal
+                          </span>
                         </div>
-                        <span className="font-body-sm text-body-sm text-on-surface">User #US-8821</span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-space-md whitespace-nowrap">
-                      <span className="px-2.5 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-[11px] font-medium">
-                        Pending Review
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md whitespace-nowrap font-body-sm text-body-sm text-outline">
-                      14 mins ago
-                    </td>
-                    <td className="py-3.5 px-space-lg text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate('/product-submissions');
-                        }}
-                        className="px-3.5 py-1.5 rounded-lg bg-surface-container hover:bg-primary hover:text-on-primary text-on-surface font-label-sm text-label-sm transition-colors cursor-pointer"
-                      >
-                        Review
-                      </button>
-                    </td>
-                  </tr>
+                      </td>
+                      <td className="py-3.5 px-space-md whitespace-nowrap">
+                        <span className="font-body-sm text-body-sm text-on-surface">
+                          User {sub.submittedBy.slice(0, 8)}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-space-md whitespace-nowrap">
+                        <span className="px-2.5 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-[11px] font-medium capitalize">
+                          {sub.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-space-md whitespace-nowrap font-body-sm text-body-sm text-outline">
+                        {formatRelativeTime(sub.createdAt)}
+                      </td>
+                      <td className="py-3.5 px-space-lg text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate('/admin/product-submissions');
+                          }}
+                          className="px-3.5 py-1.5 rounded-lg bg-surface-container hover:bg-primary hover:text-on-primary text-on-surface font-label-sm text-label-sm transition-colors cursor-pointer"
+                        >
+                          Review
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
 
-                  <tr
-                    onClick={() => navigate('/reports-management')}
-                    className="hover:bg-surface-container-low/60 transition-colors bg-error-container/10 cursor-pointer"
-                  >
-                    <td className="py-3.5 px-space-lg whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-error-container text-on-error-container font-label-sm text-[11px]">
-                        <span className="material-symbols-outlined text-[14px]">flag</span>
-                        User Report
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md">
-                      <div className="flex flex-col">
-                        <span className="font-body-md-medium text-body-md-medium text-on-surface">
-                          Inaccurate Calorie Count on Granola Bar
+                  {recentReports.slice(0, 2).map((rep) => (
+                    <tr
+                      key={rep.id}
+                      onClick={() => navigate('/admin/reports-management')}
+                      className="hover:bg-surface-container-low/60 transition-colors bg-error-container/10 cursor-pointer"
+                    >
+                      <td className="py-3.5 px-space-lg whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-error-container text-on-error-container font-label-sm text-[11px]">
+                          <span className="material-symbols-outlined text-[14px]">flag</span>
+                          User Report
                         </span>
-                        <span className="font-body-sm text-body-sm text-error">
-                          Claims 420 kcal vs label 190 kcal
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-space-md whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-full bg-surface-container-highest flex items-center justify-center font-label-sm text-[10px]">
-                          SJ
+                      </td>
+                      <td className="py-3.5 px-space-md">
+                        <div className="flex flex-col">
+                          <span className="font-body-md-medium text-body-md-medium text-on-surface">
+                            {rep.targetEntity} ({rep.reportType})
+                          </span>
+                          <span className="font-body-sm text-body-sm text-error line-clamp-1">
+                            {rep.description}
+                          </span>
                         </div>
-                        <span className="font-body-sm text-body-sm text-on-surface">Sarah Jenkins</span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-space-md whitespace-nowrap">
-                      <span className="px-2.5 py-1 rounded-full bg-error text-on-error font-label-sm text-[11px] font-medium">
-                        High Priority
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md whitespace-nowrap font-body-sm text-body-sm text-outline">
-                      32 mins ago
-                    </td>
-                    <td className="py-3.5 px-space-lg text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate('/reports-management');
-                        }}
-                        className="px-3.5 py-1.5 rounded-lg bg-error hover:bg-on-error-container text-on-error font-label-sm text-label-sm transition-colors shadow-sm cursor-pointer"
-                      >
-                        Review
-                      </button>
-                    </td>
-                  </tr>
+                      </td>
+                      <td className="py-3.5 px-space-md whitespace-nowrap">
+                        <span className="font-body-sm text-body-sm text-on-surface">
+                          {rep.reporterName}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-space-md whitespace-nowrap">
+                        <span className="px-2.5 py-1 rounded-full bg-error text-on-error font-label-sm text-[11px] font-medium capitalize">
+                          {rep.severity}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-space-md whitespace-nowrap font-body-sm text-body-sm text-outline">
+                        {formatRelativeTime(rep.createdAt)}
+                      </td>
+                      <td className="py-3.5 px-space-lg text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate('/admin/reports-management');
+                          }}
+                          className="px-3.5 py-1.5 rounded-lg bg-error hover:bg-on-error-container text-on-error font-label-sm text-label-sm transition-colors shadow-sm cursor-pointer"
+                        >
+                          Review
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
 
-                  <tr
-                    onClick={() => navigate('/product-submissions')}
-                    className="hover:bg-surface-container-low/60 transition-colors cursor-pointer"
-                  >
-                    <td className="py-3.5 px-space-lg whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary-container/50 text-on-secondary-container font-label-sm text-[11px]">
-                        <span className="material-symbols-outlined text-[14px]">barcode_scanner</span>
-                        Product
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md">
-                      <div className="flex flex-col">
-                        <span className="font-body-md-medium text-body-md-medium text-on-surface">
-                          Greek Style High Protein Quark
-                        </span>
-                        <span className="font-body-sm text-body-sm text-outline">
-                          Barcode: 501824109 • 200g
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-space-md whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-full bg-surface-container-highest flex items-center justify-center font-label-sm text-[10px]">
-                          US
-                        </div>
-                        <span className="font-body-sm text-body-sm text-on-surface">User #US-4402</span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-space-md whitespace-nowrap">
-                      <span className="px-2.5 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-[11px] font-medium">
-                        Pending Review
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md whitespace-nowrap font-body-sm text-body-sm text-outline">
-                      1 hr ago
-                    </td>
-                    <td className="py-3.5 px-space-lg text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate('/product-submissions');
-                        }}
-                        className="px-3.5 py-1.5 rounded-lg bg-surface-container hover:bg-primary hover:text-on-primary text-on-surface font-label-sm text-label-sm transition-colors cursor-pointer"
-                      >
-                        Review
-                      </button>
-                    </td>
-                  </tr>
+                  {recentSubmissions.length === 0 && recentReports.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center font-body-sm text-outline">
+                        {loading
+                          ? 'Loading live moderation queue...'
+                          : 'Queue is clear — no product submissions or user reports yet.'}
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
 
             <div className="p-space-md bg-surface-container-low/50 flex items-center justify-between">
               <span className="font-body-sm text-body-sm text-outline">
-                Displaying top 3 triage tasks
+                Synced with Supabase moderation tables
               </span>
               <button
                 type="button"
-                onClick={() => navigate('/product-submissions')}
+                onClick={() => navigate('/admin/product-submissions')}
                 className="font-label-sm text-label-sm text-primary hover:text-primary-container flex items-center gap-1 font-semibold cursor-pointer"
               >
-                View all 15 pending items in queue
+                Open submissions queue ({metrics.pendingSubmissions} pending)
                 <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
               </button>
             </div>
@@ -599,38 +610,38 @@ export function AdminDashboardPage() {
                 <h3 className="font-title-sm text-title-sm text-on-surface">AI Recognition Engine</h3>
               </div>
               <span className="px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-[11px]">
-                Healthy • Sample Data
+                Live Telemetry
               </span>
             </div>
             <div className="flex flex-col gap-space-sm pt-1">
               <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between font-label-sm text-label-sm">
-                  <span className="text-on-surface-variant">Inference Latency</span>
-                  <span className="text-primary font-semibold">142ms avg</span>
+                  <span className="text-on-surface-variant">Mean Vision Confidence</span>
+                  <span className="text-primary font-semibold">
+                    {metrics.avgConfidencePct > 0 ? `${metrics.avgConfidencePct}%` : 'No scans yet'}
+                  </span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-surface-container overflow-hidden">
-                  <div className="h-full bg-primary rounded-full" style={{ width: '28%' }} />
-                </div>
-              </div>
-              <div className="flex flex-col gap-1">
-                <div className="flex items-center justify-between font-label-sm text-label-sm">
-                  <span className="text-on-surface-variant">OCR Nutrition Accuracy</span>
-                  <span className="text-secondary font-semibold">98.6%</span>
-                </div>
-                <div className="w-full h-2 rounded-full bg-surface-container overflow-hidden">
-                  <div className="h-full bg-secondary rounded-full" style={{ width: '98.6%' }} />
+                  <div
+                    className="h-full bg-primary rounded-full"
+                    style={{ width: `${Math.min(100, metrics.avgConfidencePct || 15)}%` }}
+                  />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-space-sm pt-2">
                 <div className="p-3 bg-surface-container-low rounded-xl flex flex-col">
-                  <span className="font-label-sm text-label-sm text-outline">Model Uptime</span>
-                  <span className="font-title-sm text-title-sm text-on-surface mt-0.5">99.98%</span>
-                  <span className="font-body-sm text-[11px] text-primary">Last 30 days</span>
+                  <span className="font-label-sm text-label-sm text-outline">Total Scans</span>
+                  <span className="font-title-sm text-title-sm text-on-surface mt-0.5">
+                    {metrics.totalScans}
+                  </span>
+                  <span className="font-body-sm text-[11px] text-primary">Logged sessions</span>
                 </div>
                 <div className="p-3 bg-surface-container-low rounded-xl flex flex-col">
-                  <span className="font-label-sm text-label-sm text-outline">Model Health</span>
-                  <span className="font-title-sm text-title-sm text-on-surface mt-0.5">Optimal</span>
-                  <span className="font-body-sm text-[11px] text-primary">Illustrative</span>
+                  <span className="font-label-sm text-label-sm text-outline">Catalog Items</span>
+                  <span className="font-title-sm text-title-sm text-on-surface mt-0.5">
+                    {metrics.verifiedProducts}
+                  </span>
+                  <span className="font-body-sm text-[11px] text-primary">Verified foods</span>
                 </div>
               </div>
             </div>
@@ -642,47 +653,35 @@ export function AdminDashboardPage() {
               <h3 className="font-title-sm text-title-sm text-on-surface">Admin Activity Stream</h3>
               <button
                 type="button"
-                onClick={() => navigate('/activity-logs')}
+                onClick={() => navigate('/admin/activity-logs')}
                 className="font-label-sm text-label-sm text-primary hover:underline cursor-pointer"
               >
                 View all
               </button>
             </div>
             <div className="flex flex-col gap-space-md">
-              <div className="flex items-start gap-space-sm">
-                <div className="w-8 h-8 rounded-full bg-primary-fixed/50 flex items-center justify-center text-primary shrink-0 mt-0.5">
-                  <span className="material-symbols-outlined text-[16px]">verified</span>
-                </div>
-                <div className="flex flex-col">
-                  <p className="font-body-sm text-body-sm text-on-surface leading-tight">
-                    <strong>Admin #02</strong> approved 4 new verified foods into USDA sync database.
-                  </p>
-                  <span className="font-body-sm text-[11px] text-outline mt-1">12 mins ago</span>
-                </div>
-              </div>
-              <div className="flex items-start gap-space-sm">
-                <div className="w-8 h-8 rounded-full bg-secondary-fixed/50 flex items-center justify-center text-secondary shrink-0 mt-0.5">
-                  <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                </div>
-                <div className="flex flex-col">
-                  <p className="font-body-sm text-body-sm text-on-surface leading-tight">
-                    System resolved reported calorie flag on <strong>Item #9021</strong>{' '}
-                    automatically.
-                  </p>
-                  <span className="font-body-sm text-[11px] text-outline mt-1">45 mins ago</span>
-                </div>
-              </div>
-              <div className="flex items-start gap-space-sm">
-                <div className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant shrink-0 mt-0.5">
-                  <span className="material-symbols-outlined text-[16px]">cloud_sync</span>
-                </div>
-                <div className="flex flex-col">
-                  <p className="font-body-sm text-body-sm text-on-surface leading-tight">
-                    Daily automated backup of food taxonomy schema completed successfully.
-                  </p>
-                  <span className="font-body-sm text-[11px] text-outline mt-1">2 hours ago</span>
-                </div>
-              </div>
+              {recentLogs.length === 0 ? (
+                <p className="font-body-sm text-body-sm text-outline">
+                  No administrative audit logs recorded yet.
+                </p>
+              ) : (
+                recentLogs.map((log) => (
+                  <div key={log.id} className="flex items-start gap-space-sm">
+                    <div className="w-8 h-8 rounded-full bg-primary-fixed/50 flex items-center justify-center text-primary shrink-0 mt-0.5">
+                      <span className="material-symbols-outlined text-[16px]">verified</span>
+                    </div>
+                    <div className="flex flex-col">
+                      <p className="font-body-sm text-body-sm text-on-surface leading-tight">
+                        <strong>{log.actorRole || 'Admin'}</strong>: {log.actionType.replace(/_/g, ' ')} on{' '}
+                        <strong>{log.targetEntity}</strong>
+                      </p>
+                      <span className="font-body-sm text-[11px] text-outline mt-1">
+                        {formatRelativeTime(log.createdAt)}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 
@@ -691,7 +690,7 @@ export function AdminDashboardPage() {
             <h3 className="font-title-sm text-title-sm text-on-surface mb-1">Platform Operations</h3>
             <button
               type="button"
-              onClick={() => navigate('/product-submissions')}
+              onClick={() => navigate('/admin/product-submissions')}
               className="w-full flex items-center justify-between p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors text-left cursor-pointer"
             >
               <div className="flex items-center gap-space-sm">
@@ -702,41 +701,34 @@ export function AdminDashboardPage() {
                   Review Product Submissions
                 </span>
               </div>
-              <span className="material-symbols-outlined text-outline text-[18px]">
-                chevron_right
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/product-submissions')}
-              className="w-full flex items-center justify-between p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors text-left cursor-pointer"
-            >
-              <div className="flex items-center gap-space-sm">
-                <span className="material-symbols-outlined text-secondary text-[20px]">
-                  fact_check
-                </span>
-                <div className="flex flex-col">
-                  <span className="font-label-md text-label-md text-on-surface">
-                    Review Pending Submissions
-                  </span>
-                  <span className="font-body-sm text-[11px] text-outline">
-                    12 awaiting moderation
-                  </span>
-                </div>
-              </div>
               <span className="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-[11px]">
-                12
+                {metrics.pendingSubmissions}
               </span>
             </button>
             <button
               type="button"
-              onClick={() => navigate('/reports-management')}
+              onClick={() => navigate('/admin/reports-management')}
               className="w-full flex items-center justify-between p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors text-left cursor-pointer"
             >
               <div className="flex items-center gap-space-sm">
                 <span className="material-symbols-outlined text-tertiary text-[20px]">flag</span>
                 <span className="font-label-md text-label-md text-on-surface">
                   Manage User Reports
+                </span>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-[11px]">
+                {metrics.pendingReports}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/admin/users')}
+              className="w-full flex items-center justify-between p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors text-left cursor-pointer"
+            >
+              <div className="flex items-center gap-space-sm">
+                <span className="material-symbols-outlined text-secondary text-[20px]">group</span>
+                <span className="font-label-md text-label-md text-on-surface">
+                  Manage Users &amp; Roles
                 </span>
               </div>
               <span className="material-symbols-outlined text-outline text-[18px]">
@@ -753,7 +745,7 @@ export function AdminDashboardPage() {
           <span className="material-symbols-outlined text-[18px] text-outline">info</span>
           <span>All administrative operations are stored in the Activity Logs.</span>
         </div>
-        <span className="text-outline text-[11px]">SEHATI Web Admin • Illustrative Sample Data</span>
+        <span className="text-outline text-[11px]">SEHATI Web Admin • Connected to Supabase</span>
       </div>
 
       {/* Quick Action Modal */}
@@ -780,10 +772,10 @@ export function AdminDashboardPage() {
             </div>
             <div className="grid grid-cols-1 gap-2.5">
               {[
-                { label: 'Add Verified Food Item', sub: 'Open Food & Products catalog', icon: 'restaurant', to: '/food-products' },
-                { label: 'Publish Nutrition Article', sub: 'Open Nutrition Content CMS', icon: 'article', to: '/nutrition-content' },
-                { label: 'Create Meal Plan Template', sub: 'Open Meal Plans builder', icon: 'calendar_month', to: '/meal-plans' },
-                { label: 'Inspect AI Error Stream', sub: 'Open AI Monitoring telemetry', icon: 'memory', to: '/ai-monitoring' },
+                { label: 'Add Verified Food Item', sub: 'Open Food & Products catalog', icon: 'restaurant', to: '/admin/food-products' },
+                { label: 'Publish Nutrition Article', sub: 'Open Nutrition Content CMS', icon: 'article', to: '/admin/nutrition-content' },
+                { label: 'Create Meal Plan Template', sub: 'Open Meal Plans builder', icon: 'calendar_month', to: '/admin/meal-plans' },
+                { label: 'Inspect AI Error Stream', sub: 'Open AI Monitoring telemetry', icon: 'memory', to: '/admin/ai-monitoring' },
               ].map((a) => (
                 <button
                   key={a.label}

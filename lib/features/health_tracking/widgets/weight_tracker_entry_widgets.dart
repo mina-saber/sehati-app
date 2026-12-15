@@ -34,12 +34,15 @@ class _WeightEntryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String differenceLabel =
-        '${difference > 0 ? '+' : ''}${difference.toStringAsFixed(1)} kg vs previous';
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final String differenceLabel = context.tr(
+      '${difference > 0 ? '+' : ''}${difference.toStringAsFixed(1)} kg vs previous',
+      '${difference > 0 ? '+' : ''}${difference.toStringAsFixed(1)} كجم مقارنة بالسابق',
+    );
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.space16),
-      decoration: _weightCardDecoration(),
+      decoration: _weightCardDecoration(context),
       child: Form(
         key: formKey,
         child: Column(
@@ -61,10 +64,12 @@ class _WeightEntryCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.space8),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Log New Weigh-In',
-                  style: AppTextStyles.titleLarge,
+                  context.tr('Log New Weigh-In', 'تسجيل قياس وزن جديد'),
+                  style: AppTextStyles.titleLarge.copyWith(
+                    color: colors.onSurface,
+                  ),
                 ),
               ),
               TextButton.icon(
@@ -84,19 +89,22 @@ class _WeightEntryCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(AppSpacing.space8),
             decoration: BoxDecoration(
-              color: AppColors.accentAIContainer,
+              color: colors.tertiaryContainer,
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
                 IconButton.filledTonal(
-                  tooltip: 'Decrease weight by 0.1 kg',
+                  tooltip: context.tr(
+                    'Decrease weight by 0.1 kg',
+                    'إنقاص الوزن بمقدار 0.1 كجم',
+                  ),
                   onPressed: canDecrease ? () => onWeightChange(-0.1) : null,
                   icon: const Icon(Icons.remove),
                   style: IconButton.styleFrom(
-                    backgroundColor: AppColors.surface,
-                    foregroundColor: AppColors.textPrimary,
+                    backgroundColor: colors.surface,
+                    foregroundColor: colors.onSurface,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
@@ -114,10 +122,17 @@ class _WeightEntryCard extends StatelessWidget {
                           children: <Widget>[
                             Text(
                               currentWeight.toStringAsFixed(1),
-                              style: AppTextStyles.metricDisplay,
+                              style: AppTextStyles.metricDisplay.copyWith(
+                                color: colors.onSurface,
+                              ),
                             ),
                             const SizedBox(width: AppSpacing.space4),
-                            Text('kg', style: AppTextStyles.titleMedium),
+                            Text(
+                              context.tr('kg', 'كجم'),
+                              style: AppTextStyles.titleMedium.copyWith(
+                                color: colors.onSurface,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -126,7 +141,7 @@ class _WeightEntryCard extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: AppTextStyles.labelSmall.copyWith(
                           color: difference <= 0
-                              ? AppColors.primaryDark
+                              ? AppColors.primary
                               : AppColors.warning,
                         ),
                       ),
@@ -134,12 +149,15 @@ class _WeightEntryCard extends StatelessWidget {
                   ),
                 ),
                 IconButton.filledTonal(
-                  tooltip: 'Increase weight by 0.1 kg',
+                  tooltip: context.tr(
+                    'Increase weight by 0.1 kg',
+                    'زيادة الوزن بمقدار 0.1 كجم',
+                  ),
                   onPressed: canIncrease ? () => onWeightChange(0.1) : null,
                   icon: const Icon(Icons.add),
                   style: IconButton.styleFrom(
-                    backgroundColor: AppColors.surface,
-                    foregroundColor: AppColors.textPrimary,
+                    backgroundColor: colors.surface,
+                    foregroundColor: colors.onSurface,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
@@ -155,17 +173,28 @@ class _WeightEntryCard extends StatelessWidget {
               children: <Widget>[
                 for (final String label in availableContexts) ...<Widget>[
                   Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.space8),
+                    padding: const EdgeInsetsDirectional.only(end: AppSpacing.space8),
                     child: FilterChip(
-                      label: Text(label),
+                      label: Text(
+                        context.tr(
+                          label,
+                          switch (label) {
+                            'Fasted' => 'على معدة فارغة',
+                            'Morning' => 'صباحاً',
+                            'Post Workout' => 'بعد التمرين',
+                            'Evening' => 'مساءً',
+                            _ => label,
+                          },
+                        ),
+                      ),
                       selected: selectedContexts.contains(label),
                       showCheckmark: false,
                       labelStyle: AppTextStyles.labelSmall.copyWith(
                         color: selectedContexts.contains(label)
                             ? AppColors.primaryDark
-                            : AppColors.textSecondary,
+                            : colors.onSurfaceVariant,
                       ),
-                      backgroundColor: AppColors.surfaceVariant,
+                      backgroundColor: colors.surfaceContainerHighest,
                       selectedColor: AppColors.primaryContainer,
                       onSelected: (bool selected) => onContextToggle(label),
                     ),
@@ -176,24 +205,33 @@ class _WeightEntryCard extends StatelessWidget {
           ),
           CustomTextField(
             controller: noteController,
-            hintText: 'Add context note (e.g. hydration, workout)...',
+            hintText: context.tr(
+              'Add context note (e.g. hydration, workout)...',
+              'أضف ملاحظة (مثلاً: بعد التمرين، شرب الماء)...',
+            ),
             prefixIcon: const Icon(Icons.edit_note),
-            fillColor: AppColors.background,
+            fillColor: Theme.of(context).scaffoldBackgroundColor,
             maxLength: 120,
             validator: (String? value) {
               final String trimmed = value?.trim() ?? '';
               if (trimmed.isEmpty && selectedContexts.isEmpty) {
-                return 'Select a context tag or enter a short note.';
+                return context.tr(
+                  'Select a context tag or enter a short note.',
+                  'اختر حالة أو أضف ملاحظة قصيرة.',
+                );
               }
               if (trimmed.length > 120) {
-                return 'Note must be 120 characters or fewer.';
+                return context.tr(
+                  'Note must be 120 characters or fewer.',
+                  'يجب ألا تتجاوز الملاحظة ١٢٠ حرفاً.',
+                );
               }
               return null;
             },
           ),
           const SizedBox(height: AppSpacing.space12),
           CustomButton(
-            text: 'Save Weight Entry',
+            text: context.tr('Save Weight Entry', 'حفظ قياس الوزن'),
             leadingIcon: const Icon(Icons.check),
             onPressed: onSave,
           ),
@@ -215,10 +253,14 @@ class _WeightHistoryHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Row(
       children: <Widget>[
-        const Expanded(
-          child: Text('Log History', style: AppTextStyles.titleLarge),
+        Expanded(
+          child: Text(
+            context.tr('Log History', 'سجل القياسات'),
+            style: AppTextStyles.titleLarge.copyWith(color: colors.onSurface),
+          ),
         ),
         Container(
           padding: const EdgeInsets.symmetric(
@@ -226,12 +268,14 @@ class _WeightHistoryHeading extends StatelessWidget {
             vertical: AppSpacing.space4,
           ),
           decoration: BoxDecoration(
-            color: AppColors.surfaceVariant,
+            color: colors.surfaceContainerHighest,
             borderRadius: AppRadius.pillBorderRadius,
           ),
           child: Text(
-            '$entryCount entries',
-            style: AppTextStyles.labelSmall,
+            context.tr('$entryCount entries', '$entryCount قياس'),
+            style: AppTextStyles.labelSmall.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
         ),
         const SizedBox(width: AppSpacing.space8),
@@ -242,7 +286,7 @@ class _WeightHistoryHeading extends StatelessWidget {
             minimumSize: const Size(48, 40),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
-          child: const Text('Export CSV'),
+          child: Text(context.tr('Export CSV', 'تصدير CSV')),
         ),
       ],
     );

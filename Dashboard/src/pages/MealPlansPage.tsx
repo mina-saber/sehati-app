@@ -1,6 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
+import {
+  createMealPlanTemplate,
+  fetchMealPlanTemplates,
+} from '../services/adminApi';
 
 interface MealPlanTemplate {
   id: string;
@@ -141,17 +145,52 @@ const DAY_MEALS = [
 
 export function MealPlansPage() {
   const { showToast } = useToast();
-  const [plans, setPlans] = useState<MealPlanTemplate[]>(INITIAL_PLANS);
+  const [plans, setPlans] = useState<MealPlanTemplate[]>([]);
   const [search, setSearch] = useState('');
   const [dietFilter, setDietFilter] = useState('All');
   const [goalFilter, setGoalFilter] = useState('All');
   const [kcalFilter, setKcalFilter] = useState('All');
   const [sortBy, setSortBy] = useState('subscribers');
-  const [selectedPlanId, setSelectedPlanId] = useState('p1');
+  const [selectedPlanId, setSelectedPlanId] = useState('');
   const [activeDay, setActiveDay] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newKcal, setNewKcal] = useState('1900');
+
+  useEffect(() => {
+    let active = true;
+    fetchMealPlanTemplates()
+      .then((rows) => {
+        if (!active) return;
+        const mapped: MealPlanTemplate[] = rows.map((r) => ({
+          id: r.id,
+          code: `PLN-${r.id.slice(0, 6).toUpperCase()}`,
+          title: r.title,
+          subtitle: r.description || `${r.dietaryPreset || 'Balanced'} · Live Template`,
+          badge: 'Active In App',
+          kcal: r.dailyCalorieTarget,
+          users: 'Live DB Template',
+          protein: { g: Math.round((r.dailyCalorieTarget * 0.3) / 4), pct: 30 },
+          carbs: { g: Math.round((r.dailyCalorieTarget * 0.4) / 4), pct: 40 },
+          fats: { g: Math.round((r.dailyCalorieTarget * 0.3) / 9), pct: 30 },
+          recipesCount: 4,
+          mealsPerDay: '4 Meals/day',
+          rating: '5.0',
+          icon: 'set_meal',
+          iconBg: 'bg-primary/10 text-primary',
+          dietary: r.dietaryPreset || 'Balanced',
+          goal: 'Weight Loss',
+        }));
+        setPlans(mapped);
+        if (mapped.length > 0) setSelectedPlanId((prev) => prev || mapped[0].id);
+      })
+      .catch((err) => {
+        if (active) showToast(`Failed to load meal plans: ${String(err)}`, 'error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -182,33 +221,45 @@ export function MealPlansPage() {
 
   const activePlan = plans.find((p) => p.id === selectedPlanId) ?? plans[0];
 
-  const handleCreateTemplate = (e: React.FormEvent) => {
+  const handleCreateTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    const item: MealPlanTemplate = {
-      id: `p-${Date.now()}`,
-      code: `PLN-NEW-${Math.floor(100 + Math.random() * 899)}`,
-      title: newTitle.trim(),
-      subtitle: '7-Day Cycle · Custom Clinical Protocol',
-      badge: 'Active In App',
-      kcal: Number(newKcal) || 1900,
-      users: '0 active users',
-      protein: { g: 145, pct: 30 },
-      carbs: { g: 190, pct: 40 },
-      fats: { g: 63, pct: 30 },
-      recipesCount: 28,
-      mealsPerDay: '4 Meals/day',
-      rating: '5.0 Rating',
-      icon: 'set_meal',
-      iconBg: 'bg-primary/10 text-primary',
-      dietary: 'High Protein',
-      goal: 'Weight Loss',
-    };
-    setPlans((prev) => [item, ...prev]);
-    setSelectedPlanId(item.id);
-    setNewTitle('');
-    setCreateOpen(false);
-    showToast(`Created meal plan template "${item.title}".`);
+    const kcalVal = Number(newKcal) || 1900;
+    try {
+      await createMealPlanTemplate({
+        title: newTitle.trim(),
+        description: '7-Day Cycle · Created from Admin Console',
+        dietaryPreset: 'High Protein',
+        dailyCalorieTarget: kcalVal,
+      });
+      const rows = await fetchMealPlanTemplates();
+      const mapped: MealPlanTemplate[] = rows.map((r) => ({
+        id: r.id,
+        code: `PLN-${r.id.slice(0, 6).toUpperCase()}`,
+        title: r.title,
+        subtitle: r.description || `${r.dietaryPreset || 'Balanced'} · Live Template`,
+        badge: 'Active In App',
+        kcal: r.dailyCalorieTarget,
+        users: 'Live DB Template',
+        protein: { g: Math.round((r.dailyCalorieTarget * 0.3) / 4), pct: 30 },
+        carbs: { g: Math.round((r.dailyCalorieTarget * 0.4) / 4), pct: 40 },
+        fats: { g: Math.round((r.dailyCalorieTarget * 0.3) / 9), pct: 30 },
+        recipesCount: 4,
+        mealsPerDay: '4 Meals/day',
+        rating: '5.0',
+        icon: 'set_meal',
+        iconBg: 'bg-primary/10 text-primary',
+        dietary: r.dietaryPreset || 'Balanced',
+        goal: 'Weight Loss',
+      }));
+      setPlans(mapped);
+      if (mapped.length > 0) setSelectedPlanId(mapped[0].id);
+      setNewTitle('');
+      setCreateOpen(false);
+      showToast(`Saved meal plan template "${newTitle.trim()}" to Supabase.`);
+    } catch (err) {
+      showToast(`Failed to create meal plan: ${String(err)}`, 'error');
+    }
   };
 
   return (

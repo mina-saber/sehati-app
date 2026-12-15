@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -41,6 +42,14 @@ class EnergyBreakdownCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = colorScheme.brightness == Brightness.dark;
+    final Color secondaryText = isDark
+        ? colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
+    final Color trackBg = isDark
+        ? colorScheme.surfaceContainerHighest
+        : AppColors.surfaceVariant;
     final int targetPercent = dailyCalorieGoal > 0
         ? ((calories / dailyCalorieGoal) * 100).round().clamp(0, 999)
         : 0;
@@ -70,9 +79,9 @@ class EnergyBreakdownCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'ENERGY BREAKDOWN',
+                      context.tr('ENERGY BREAKDOWN', 'تفاصيل الطاقة'),
                       style: AppTextStyles.labelChip.copyWith(
-                        color: AppColors.textMuted,
+                        color: secondaryText,
                         letterSpacing: 0.8,
                       ),
                     ),
@@ -89,9 +98,9 @@ class EnergyBreakdownCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 6.0),
                         Text(
-                          'kcal',
+                          context.tr('kcal', 'سعرة'),
                           style: AppTextStyles.titleSmall.copyWith(
-                            color: AppColors.textSecondary,
+                            color: secondaryText,
                           ),
                         ),
                       ],
@@ -122,7 +131,10 @@ class EnergyBreakdownCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 4.0),
                         Text(
-                          '$targetPercent% Daily Target',
+                          context.tr(
+                            '$targetPercent% Daily Target',
+                            '$targetPercent% من الهدف اليومي',
+                          ),
                           style: AppTextStyles.labelChip.copyWith(
                             color: AppColors.primaryDark,
                           ),
@@ -132,8 +144,11 @@ class EnergyBreakdownCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4.0),
                   Text(
-                    'Goal: ${_formatWithCommas(dailyCalorieGoal)} kcal',
-                    style: AppTextStyles.bodySmall,
+                    context.tr(
+                      'Goal: ${_formatWithCommas(dailyCalorieGoal)} kcal',
+                      'الهدف: ${_formatWithCommas(dailyCalorieGoal)} سعرة',
+                    ),
+                    style: AppTextStyles.bodySmall.copyWith(color: secondaryText),
                   ),
                 ],
               ),
@@ -145,7 +160,7 @@ class EnergyBreakdownCard extends StatelessWidget {
             child: SizedBox(
               height: 12.0,
               child: ColoredBox(
-                color: AppColors.surfaceVariant,
+                color: trackBg,
                 child: Row(
                   children: <Widget>[
                     Expanded(
@@ -175,12 +190,21 @@ class EnergyBreakdownCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.space8),
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              _MacroLegendItem(color: _proteinColor, label: 'Protein'),
-              _MacroLegendItem(color: _carbsColor, label: 'Carbs'),
-              _MacroLegendItem(color: _fatColor, label: 'Healthy Fats'),
+              _MacroLegendItem(
+                color: _proteinColor,
+                label: context.tr('Protein', 'البروتين'),
+              ),
+              _MacroLegendItem(
+                color: _carbsColor,
+                label: context.tr('Carbs', 'الكربوهيدرات'),
+              ),
+              _MacroLegendItem(
+                color: _fatColor,
+                label: context.tr('Healthy Fats', 'الدهون الصحية'),
+              ),
             ],
           ),
           const SizedBox(height: AppSpacing.space16),
@@ -190,8 +214,8 @@ class EnergyBreakdownCard extends StatelessWidget {
                 child: _MacroTile(
                   icon: Icons.fitness_center_rounded,
                   grams: proteinGrams,
-                  label: 'Protein',
-                  subtitle: 'High Lean',
+                  label: context.tr('Protein', 'البروتين'),
+                  subtitle: context.tr('High Lean', 'صافي عالٍ'),
                   accentColor: _proteinColor,
                 ),
               ),
@@ -200,8 +224,8 @@ class EnergyBreakdownCard extends StatelessWidget {
                 child: _MacroTile(
                   icon: Icons.grain_rounded,
                   grams: carbsGrams,
-                  label: 'Carbs',
-                  subtitle: 'Complex',
+                  label: context.tr('Carbs', 'الكربوهيدرات'),
+                  subtitle: context.tr('Complex', 'معقدة'),
                   accentColor: _carbsColor,
                 ),
               ),
@@ -210,8 +234,8 @@ class EnergyBreakdownCard extends StatelessWidget {
                 child: _MacroTile(
                   icon: Icons.water_drop_outlined,
                   grams: fatGrams,
-                  label: 'Fat',
-                  subtitle: 'Unsaturated',
+                  label: context.tr('Fat', 'الدهون'),
+                  subtitle: context.tr('Unsaturated', 'غير مشبعة'),
                   accentColor: _fatColor,
                 ),
               ),
@@ -249,7 +273,7 @@ class _MacroLegendItem extends StatelessWidget {
         Text(
           label,
           style: AppTextStyles.labelSmall.copyWith(
-            color: AppColors.textMuted,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ],
@@ -274,15 +298,25 @@ class _MacroTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = colorScheme.brightness == Brightness.dark;
+    final Color tileBg = isDark
+        ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.45)
+        : AppColors.background;
+    final Color subtleBorder = isDark ? colorScheme.outline : AppColors.border;
+    final Color secondaryText = isDark
+        ? colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
+
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.space8,
         vertical: AppSpacing.space12,
       ),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: tileBg,
         borderRadius: AppRadius.thumbnailBorderRadius,
-        border: Border.all(color: AppColors.border, width: 1.0),
+        border: Border.all(color: subtleBorder, width: 1.0),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -295,11 +329,14 @@ class _MacroTile extends StatelessWidget {
                 TextSpan(
                   text: '$grams',
                   style: AppTextStyles.tabular(AppTextStyles.headlineMedium)
-                      .copyWith(fontWeight: FontWeight.w700),
+                      .copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.onSurface,
+                      ),
                 ),
-                const TextSpan(
-                  text: 'g',
-                  style: AppTextStyles.bodySmall,
+                TextSpan(
+                  text: context.tr('g', 'جم'),
+                  style: AppTextStyles.bodySmall.copyWith(color: secondaryText),
                 ),
               ],
             ),
@@ -314,7 +351,7 @@ class _MacroTile extends StatelessWidget {
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.labelSmall,
+            style: AppTextStyles.labelSmall.copyWith(color: secondaryText),
           ),
         ],
       ),

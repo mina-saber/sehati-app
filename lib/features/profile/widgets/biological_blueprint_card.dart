@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -20,41 +21,45 @@ class BiologicalBlueprintCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final bool isMetric = profile.unitSystem == MeasurementUnitSystem.metric;
+    final String weightUnit = isMetric
+        ? context.tr('kg', 'كجم')
+        : context.tr('lbs', 'رطل');
     final String weightTransition = isMetric
         ? '${profile.currentWeightKg.toStringAsFixed(1)} → '
-            '${profile.targetWeightKg.toStringAsFixed(1)} kg'
+            '${profile.targetWeightKg.toStringAsFixed(1)} $weightUnit'
         : '${(profile.currentWeightKg * 2.20462).toStringAsFixed(1)} → '
-            '${(profile.targetWeightKg * 2.20462).toStringAsFixed(1)} lbs';
+            '${(profile.targetWeightKg * 2.20462).toStringAsFixed(1)} $weightUnit';
 
     final String heightDisplay = isMetric
-        ? '${profile.heightCm} cm'
+        ? '${profile.heightCm} ${context.tr('cm', 'سم')}'
         : _formatFeetInches(profile.heightCm);
 
     final List<MacroAllowanceItem> allowances = <MacroAllowanceItem>[
       MacroAllowanceItem(
-        label: 'Energy',
+        label: context.tr('Energy', 'الطاقة'),
         value: _formatCalories(profile.dailyCalories),
-        unitOrShare: 'kcal',
-        labelColor: AppColors.textSecondary,
+        unitOrShare: context.tr('kcal', 'سعرة'),
+        labelColor: colors.onSurfaceVariant,
       ),
       MacroAllowanceItem(
-        label: 'Protein',
+        label: context.tr('Protein', 'بروتين'),
         value: '${profile.proteinGrams}g',
         unitOrShare: '${profile.proteinPercent}%',
         labelColor: AppColors.secondary,
       ),
       MacroAllowanceItem(
-        label: 'Carbs',
+        label: context.tr('Carbs', 'كربوهيدرات'),
         value: '${profile.carbsGrams}g',
         unitOrShare: '${profile.carbsPercent}%',
         labelColor: AppColors.accentAI,
       ),
       MacroAllowanceItem(
-        label: 'Fats',
+        label: context.tr('Fats', 'دهون'),
         value: '${profile.fatsGrams}g',
         unitOrShare: '${profile.fatsPercent}%',
-        labelColor: AppColors.textSecondary,
+        labelColor: colors.onSurfaceVariant,
       ),
     ];
 
@@ -73,8 +78,10 @@ class BiologicalBlueprintCard extends StatelessWidget {
               const SizedBox(width: AppSpacing.space8),
               Expanded(
                 child: Text(
-                  'Biological Blueprint',
-                  style: AppTextStyles.titleLarge,
+                  context.tr('Biological Blueprint', 'المخطط البيولوجي'),
+                  style: AppTextStyles.titleLarge.copyWith(
+                    color: colors.onSurface,
+                  ),
                 ),
               ),
               TextButton.icon(
@@ -93,7 +100,7 @@ class BiologicalBlueprintCard extends StatelessWidget {
                   color: AppColors.primary,
                 ),
                 label: Text(
-                  'Edit Target',
+                  context.tr('Edit Target', 'تعديل الهدف'),
                   style: AppTextStyles.labelChip.copyWith(
                     color: AppColors.primary,
                   ),
@@ -105,7 +112,7 @@ class BiologicalBlueprintCard extends StatelessWidget {
           Container(
             padding: AppSpacing.cardPadding,
             decoration: BoxDecoration(
-              color: AppColors.surfaceVariant.withValues(alpha: 0.7),
+              color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
               borderRadius: BorderRadius.circular(AppRadius.sm),
             ),
             child: Column(
@@ -115,13 +122,16 @@ class BiologicalBlueprintCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
                     Text(
-                      'Primary Objective',
+                      context.tr('Primary Objective', 'الهدف الأساسي'),
                       style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                     Text(
-                      'Progress: ${profile.progressPercent}%',
+                      context.tr(
+                        'Progress: ${profile.progressPercent}%',
+                        'التقدم: ${profile.progressPercent}%',
+                      ),
                       style: AppTextStyles.labelChip.copyWith(
                         color: AppColors.primary,
                       ),
@@ -135,7 +145,9 @@ class BiologicalBlueprintCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         profile.primaryObjective,
-                        style: AppTextStyles.titleSmall,
+                        style: AppTextStyles.titleSmall.copyWith(
+                          color: colors.onSurface,
+                        ),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.space8),
@@ -155,7 +167,7 @@ class BiologicalBlueprintCard extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: (profile.progressPercent.clamp(0, 100)) / 100.0,
                     minHeight: AppConstants.macroProgressBarHeight,
-                    backgroundColor: AppColors.border,
+                    backgroundColor: colors.outline,
                     valueColor: const AlwaysStoppedAnimation<Color>(
                       AppColors.primary,
                     ),
@@ -166,9 +178,9 @@ class BiologicalBlueprintCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.space16),
           Text(
-            'DAILY TARGET ALLOWANCES',
+            context.tr('DAILY TARGET ALLOWANCES', 'الحصص اليومية المستهدفة'),
             style: AppTextStyles.labelSmall.copyWith(
-              color: AppColors.textSecondary,
+              color: colors.onSurfaceVariant,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.8,
             ),
@@ -179,8 +191,8 @@ class BiologicalBlueprintCard extends StatelessWidget {
               final MacroAllowanceItem item = allowances[index];
               return Expanded(
                 child: Padding(
-                  padding: EdgeInsets.only(
-                    right: index < allowances.length - 1 ? AppSpacing.space8 : 0,
+                  padding: EdgeInsetsDirectional.only(
+                    end: index < allowances.length - 1 ? AppSpacing.space8 : 0,
                   ),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -188,7 +200,7 @@ class BiologicalBlueprintCard extends StatelessWidget {
                       vertical: 10,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceVariant.withValues(alpha: 0.7),
+                      color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
                     child: Column(
@@ -207,14 +219,18 @@ class BiologicalBlueprintCard extends StatelessWidget {
                           item.value,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.tabular(AppTextStyles.titleSmall),
+                          style: AppTextStyles.tabular(
+                            AppTextStyles.titleSmall.copyWith(
+                              color: colors.onSurface,
+                            ),
+                          ),
                         ),
                         Text(
                           item.unitOrShare,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.labelSmall.copyWith(
-                            color: AppColors.textMuted,
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -230,15 +246,18 @@ class BiologicalBlueprintCard extends StatelessWidget {
               Expanded(
                 child: _BiometricMiniBox(
                   icon: Icons.person_outline_rounded,
-                  label: 'Age & Height',
-                  value: '${profile.ageYears} yrs • $heightDisplay',
+                  label: context.tr('Age & Height', 'العمر والطول'),
+                  value: context.tr(
+                    '${profile.ageYears} yrs • $heightDisplay',
+                    '${profile.ageYears} سنة • $heightDisplay',
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpacing.space8),
               Expanded(
                 child: _BiometricMiniBox(
                   icon: Icons.directions_run_rounded,
-                  label: 'Activity Tier',
+                  label: context.tr('Activity Tier', 'مستوى النشاط'),
                   value: profile.activityTier,
                 ),
               ),
@@ -249,18 +268,18 @@ class BiologicalBlueprintCard extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(AppSpacing.space12),
             decoration: BoxDecoration(
-              color: AppColors.surfaceVariant.withValues(alpha: 0.7),
+              color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
               borderRadius: BorderRadius.circular(AppRadius.sm),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const Padding(
-                  padding: EdgeInsets.only(top: 2),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
                   child: Icon(
                     Icons.restaurant_menu_rounded,
                     size: 20,
-                    color: AppColors.textMuted,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.space8),
@@ -269,9 +288,12 @@ class BiologicalBlueprintCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        'Dietary Style & Allergens',
+                        context.tr(
+                          'Dietary Style & Allergens',
+                          'النظام الغذائي والحساسية',
+                        ),
                         style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.textMuted,
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -282,10 +304,10 @@ class BiologicalBlueprintCard extends StatelessWidget {
                           ...profile.dietaryTags.map(
                             (String tag) => _DietaryTagChip(
                               label: tag,
-                              backgroundColor: AppColors.border.withValues(
+                              backgroundColor: colors.outline.withValues(
                                 alpha: 0.7,
                               ),
-                              textColor: AppColors.textPrimary,
+                              textColor: colors.onSurface,
                             ),
                           ),
                           ...profile.allergenTags.map(
@@ -335,15 +357,16 @@ class _BiometricMiniBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.space12),
       decoration: BoxDecoration(
-        color: AppColors.surfaceVariant.withValues(alpha: 0.7),
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Row(
         children: <Widget>[
-          Icon(icon, size: 20, color: AppColors.textMuted),
+          Icon(icon, size: 20, color: colors.onSurfaceVariant),
           const SizedBox(width: AppSpacing.space8),
           Expanded(
             child: Column(
@@ -354,14 +377,16 @@ class _BiometricMiniBox extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.textMuted,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
                 Text(
                   value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.labelButton,
+                  style: AppTextStyles.labelButton.copyWith(
+                    color: colors.onSurface,
+                  ),
                 ),
               ],
             ),

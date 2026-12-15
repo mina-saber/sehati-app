@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -26,6 +27,7 @@ class ProfilePreferencesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final bool isMetric = profile.unitSystem == MeasurementUnitSystem.metric;
 
     return SehatiCard(
@@ -42,18 +44,26 @@ class ProfilePreferencesCard extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.space8),
               Text(
-                'App Preferences',
-                style: AppTextStyles.titleLarge,
+                context.tr('App Preferences', 'تفضيلات التطبيق'),
+                style: AppTextStyles.titleLarge.copyWith(color: colors.onSurface),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.space16),
           _PreferenceItemRow(
+            icon: Icons.translate_rounded,
+            title: context.tr('App Language', 'لغة التطبيق'),
+            subtitle: context.isArabic ? 'العربية (RTL)' : 'English (US)',
+            onTap: () => AppLocaleController.toggle(),
+            trailing: const LanguageToggleChip(),
+          ),
+          const SizedBox(height: AppSpacing.space12),
+          _PreferenceItemRow(
             icon: Icons.straighten_rounded,
-            title: 'Measurement Units',
+            title: context.tr('Measurement Units', 'وحدات القياس'),
             subtitle: isMetric
-                ? 'Metric (kg, cm, ml)'
-                : 'Imperial (lbs, in, oz)',
+                ? context.tr('Metric (kg, cm, ml)', 'متري (كجم، سم، مل)')
+                : context.tr('Imperial (lbs, in, oz)', 'إمبراطوري (رطل، بوصة)'),
             trailing: _EmeraldSwitch(
               value: isMetric,
               onChanged: (bool next) => onUnitSystemChanged(
@@ -66,7 +76,7 @@ class ProfilePreferencesCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.space12),
           _PreferenceItemRow(
             icon: Icons.sync_rounded,
-            title: 'Connected Ecosystem',
+            title: context.tr('Connected Ecosystem', 'الأنظمة المرتبطة'),
             subtitle: profile.connectedEcosystem,
             onTap: onEcosystemTap,
             trailing: Container(
@@ -91,7 +101,9 @@ class ProfilePreferencesCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    profile.ecosystemSynced ? 'Synced' : 'Paused',
+                    profile.ecosystemSynced
+                        ? context.tr('Synced', 'متزامن')
+                        : context.tr('Paused', 'متوقف'),
                     style: AppTextStyles.labelChip.copyWith(
                       color: AppColors.primaryDark,
                       fontSize: 11.5,
@@ -104,25 +116,28 @@ class ProfilePreferencesCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.space12),
           _PreferenceItemRow(
             icon: Icons.lock_outline_rounded,
-            title: 'Data Privacy & Vault',
+            title: context.tr('Data Privacy & Vault', 'الخصوصية وخزنة البيانات'),
             subtitle: profile.privacyLevel,
             onTap: onPrivacyVaultTap,
-            trailing: const Icon(
+            trailing: Icon(
               Icons.shield_outlined,
               size: 20,
-              color: AppColors.textMuted,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.space12),
           _PreferenceItemRow(
             icon: Icons.notifications_active_outlined,
-            title: 'Notification Preferences',
-            subtitle: 'Reminders, AI nudges, meal alarms',
+            title: context.tr('Notification Preferences', 'إعدادات الإشعارات واللغة'),
+            subtitle: context.tr(
+              'Reminders, AI nudges, meal alarms',
+              'التذكيرات، تنبيهات الوجبات، والإعدادات',
+            ),
             onTap: onNotificationPreferencesTap,
-            trailing: const Icon(
+            trailing: Icon(
               Icons.chevron_right_rounded,
               size: 22,
-              color: AppColors.textMuted,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
         ],
@@ -148,6 +163,7 @@ class ProfileAccountActionsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return SehatiCard(
       padding: AppSpacing.heroCardPadding,
       child: Column(
@@ -162,14 +178,14 @@ class ProfileAccountActionsCard extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.space8),
               Text(
-                'Data & Account Actions',
-                style: AppTextStyles.titleLarge,
+                context.tr('Data & Account Actions', 'إدارة البيانات والحساب'),
+                style: AppTextStyles.titleLarge.copyWith(color: colors.onSurface),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.space16),
           Material(
-            color: AppColors.surfaceVariant.withValues(alpha: 0.75),
+            color: colors.surfaceContainerHighest.withValues(alpha: 0.75),
             borderRadius: BorderRadius.circular(AppRadius.sm),
             child: InkWell(
               onTap: onExportDataTap,
@@ -182,13 +198,13 @@ class ProfileAccountActionsCard extends StatelessWidget {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: AppColors.border.withValues(alpha: 0.65),
+                        color: colors.outline.withValues(alpha: 0.65),
                         borderRadius: BorderRadius.circular(AppRadius.xs),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.download_for_offline_outlined,
                         size: 18,
-                        color: AppColors.textPrimary,
+                        color: colors.onSurface,
                       ),
                     ),
                     const SizedBox(width: AppSpacing.space12),
@@ -197,14 +213,19 @@ class ProfileAccountActionsCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            'Export Personal Health Data',
-                            style: AppTextStyles.labelButton,
+                            context.tr('Export Personal Health Data', 'تصدير بياناتي الصحية'),
+                            style: AppTextStyles.labelButton.copyWith(
+                              color: colors.onSurface,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Includes nutrition logs, macros & biometrics',
+                            context.tr(
+                              'Includes nutrition logs, macros & biometrics',
+                              'يشمل سجلات الوجبات والماكروز والقياسات',
+                            ),
                             style: AppTextStyles.bodySmall.copyWith(
-                              color: AppColors.textSecondary,
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -217,7 +238,7 @@ class ProfileAccountActionsCard extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.primaryContainer.withValues(alpha: 0.7),
+                        color: colors.primaryContainer.withValues(alpha: 0.7),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -235,7 +256,7 @@ class ProfileAccountActionsCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.space12),
           Material(
-            color: AppColors.surfaceVariant.withValues(alpha: 0.75),
+            color: colors.surfaceContainerHighest.withValues(alpha: 0.75),
             borderRadius: AppRadius.cardBorderRadius,
             child: InkWell(
               onTap: onSignOutTap,
@@ -253,7 +274,7 @@ class ProfileAccountActionsCard extends StatelessWidget {
                     ),
                     const SizedBox(width: AppSpacing.space8),
                     Text(
-                      'Sign Out of SEHATI',
+                      context.tr('Sign Out of SEHATI', 'تسجيل الخروج من SEHATI'),
                       style: AppTextStyles.labelButton.copyWith(
                         color: AppColors.primary,
                       ),
@@ -279,7 +300,10 @@ class ProfileAccountActionsCard extends StatelessWidget {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: Text(
-                    'Delete Account & Clear Biometric Data',
+                    context.tr(
+                      'Delete Account & Clear Biometric Data',
+                      'حذف الحساب ومسح البيانات الحيوية',
+                    ),
                     style: AppTextStyles.bodySmall.copyWith(
                       color: AppColors.error.withValues(alpha: 0.85),
                     ),
@@ -290,7 +314,7 @@ class ProfileAccountActionsCard extends StatelessWidget {
                   appVersionLabel,
                   textAlign: TextAlign.center,
                   style: AppTextStyles.labelSmall.copyWith(
-                    color: AppColors.textMuted,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
               ],
@@ -319,6 +343,7 @@ class _PreferenceItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final Widget rowContent = Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -327,13 +352,13 @@ class _PreferenceItemRow extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: AppColors.surfaceVariant,
+              color: colors.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(AppRadius.sm),
             ),
             child: Icon(
               icon,
               size: 20,
-              color: AppColors.textMuted,
+              color: colors.onSurfaceVariant,
             ),
           ),
           const SizedBox(width: AppSpacing.space12),
@@ -343,12 +368,12 @@ class _PreferenceItemRow extends StatelessWidget {
               children: <Widget>[
                 Text(
                   title,
-                  style: AppTextStyles.titleSmall,
+                  style: AppTextStyles.titleSmall.copyWith(color: colors.onSurface),
                 ),
                 Text(
                   subtitle,
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
               ],

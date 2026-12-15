@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -10,6 +12,7 @@ import '../../../core/widgets/sehati_card.dart';
 class MealHeroCard extends StatelessWidget {
   const MealHeroCard({
     required this.imageAssetPath,
+    this.capturedImageBytes,
     required this.visionModelVersion,
     required this.mealCategory,
     required this.mealTitle,
@@ -23,6 +26,7 @@ class MealHeroCard extends StatelessWidget {
   });
 
   final String imageAssetPath;
+  final Uint8List? capturedImageBytes;
   final String visionModelVersion;
   final String mealCategory;
   final String mealTitle;
@@ -57,6 +61,7 @@ class MealHeroCard extends StatelessWidget {
         children: <Widget>[
           _MealImagePreview(
             imageAssetPath: imageAssetPath,
+            capturedImageBytes: capturedImageBytes,
             visionModelVersion: visionModelVersion,
           ),
           const SizedBox(height: AppSpacing.space16),
@@ -220,14 +225,59 @@ class MealHeroCard extends StatelessWidget {
 class _MealImagePreview extends StatelessWidget {
   const _MealImagePreview({
     required this.imageAssetPath,
+    this.capturedImageBytes,
     required this.visionModelVersion,
   });
 
   final String imageAssetPath;
+  final Uint8List? capturedImageBytes;
   final String visionModelVersion;
 
   @override
   Widget build(BuildContext context) {
+    final Widget imageWidget = capturedImageBytes != null
+        ? Image.memory(
+            capturedImageBytes!,
+            fit: BoxFit.cover,
+          )
+        : Image.asset(
+            imageAssetPath,
+            fit: BoxFit.cover,
+            errorBuilder: (
+              BuildContext context,
+              Object error,
+              StackTrace? stackTrace,
+            ) {
+              return Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: <Color>[
+                      AppColors.primaryContainer,
+                      AppColors.secondaryContainer,
+                    ],
+                  ),
+                ),
+                child: const Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Icon(
+                      Icons.lunch_dining_rounded,
+                      size: 48.0,
+                      color: AppColors.primaryDark,
+                    ),
+                    SizedBox(height: AppSpacing.space8),
+                    Text(
+                      'Scanned Meal Preview',
+                      style: AppTextStyles.labelChip,
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+
     return ClipRRect(
       borderRadius: AppRadius.thumbnailBorderRadius,
       child: SizedBox(
@@ -236,43 +286,7 @@ class _MealImagePreview extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            Image.asset(
-              imageAssetPath,
-              fit: BoxFit.cover,
-              errorBuilder: (
-                BuildContext context,
-                Object error,
-                StackTrace? stackTrace,
-              ) {
-                return Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: <Color>[
-                        AppColors.primaryContainer,
-                        AppColors.secondaryContainer,
-                      ],
-                    ),
-                  ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      Icon(
-                        Icons.lunch_dining_rounded,
-                        size: 48.0,
-                        color: AppColors.primaryDark,
-                      ),
-                      SizedBox(height: AppSpacing.space8),
-                      Text(
-                        'Scanned Meal Preview',
-                        style: AppTextStyles.labelChip,
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
+            imageWidget,
             Positioned(
               left: AppSpacing.space12,
               bottom: AppSpacing.space12,

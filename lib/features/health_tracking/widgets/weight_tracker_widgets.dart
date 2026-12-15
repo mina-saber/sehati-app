@@ -7,12 +7,13 @@ class _BrandHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
       height: 56,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenMargin),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(bottom: BorderSide(color: colors.outline)),
       ),
       child: Row(
         children: <Widget>[
@@ -26,29 +27,36 @@ class _BrandHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.space8),
-          const Expanded(
+          Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Text('SEHATI', style: AppTextStyles.titleMedium),
-                    SizedBox(width: AppSpacing.space4),
-                    Icon(Icons.circle, size: 6, color: AppColors.primary),
+                    Text(
+                      'SEHATI',
+                      style: AppTextStyles.titleMedium.copyWith(
+                        color: colors.onSurface,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.space4),
+                    const Icon(Icons.circle, size: 6, color: AppColors.primary),
                   ],
                 ),
                 Text(
-                  'Vitality & Metabolic Track',
+                  context.tr('Vitality & Metabolic Track', 'متابعة الوزن والأيض'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.labelSmall,
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
           ),
           IconButton(
-            tooltip: 'Notifications',
+            tooltip: context.tr('Notifications', 'الإشعارات'),
             onPressed: onNotificationTap,
             icon: const Icon(Icons.notifications_none),
           ),
@@ -79,13 +87,14 @@ class _TrackerTitleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Row(
       children: <Widget>[
         IconButton(
-          tooltip: 'Go back',
+          tooltip: context.tr('Go back', 'رجوع'),
           onPressed: onBack,
           style: IconButton.styleFrom(
-            backgroundColor: AppColors.accentAIContainer,
+            backgroundColor: colors.tertiaryContainer,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppRadius.sm),
             ),
@@ -93,23 +102,33 @@ class _TrackerTitleRow extends StatelessWidget {
           icon: const Icon(Icons.arrow_back_ios_new, size: 18),
         ),
         const SizedBox(width: AppSpacing.space8),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text('Weight Tracker', style: AppTextStyles.headlineMedium),
               Text(
-                'Metabolic trend & body mass progress',
-                style: AppTextStyles.bodySmall,
+                context.tr('Weight Tracker', 'سجل الوزن'),
+                style: AppTextStyles.headlineMedium.copyWith(
+                  color: colors.onSurface,
+                ),
+              ),
+              Text(
+                context.tr(
+                  'Metabolic trend & body mass progress',
+                  'مؤشرات الوزن وتطور الكتلة',
+                ),
+                style: AppTextStyles.bodySmall.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ],
           ),
         ),
         IconButton(
-          tooltip: 'Weight tracker settings',
+          tooltip: context.tr('Weight tracker settings', 'إعدادات متابعة الوزن'),
           onPressed: onSettings,
           style: IconButton.styleFrom(
-            backgroundColor: AppColors.accentAIContainer,
+            backgroundColor: colors.tertiaryContainer,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppRadius.sm),
             ),
@@ -136,18 +155,23 @@ class _WeightOverviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final double lost = _startingWeightValue - currentWeight;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.space20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[AppColors.surface, Color(0xFFE9FFF6)],
+          colors: <Color>[
+            colors.surface,
+            isDark ? colors.primaryContainer : const Color(0xFFE9FFF6),
+          ],
         ),
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: colors.outline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -164,20 +188,25 @@ class _WeightOverviewCard extends StatelessWidget {
                     color: AppColors.primaryContainer,
                     borderRadius: AppRadius.pillBorderRadius,
                   ),
-                  child: const Row(
+                  child: Row(
                     children: <Widget>[
-                      Icon(
+                      const Icon(
                         Icons.trending_down,
                         size: 15,
                         color: AppColors.primaryDark,
                       ),
-                      SizedBox(width: AppSpacing.space4),
+                      const SizedBox(width: AppSpacing.space4),
                       Flexible(
                         child: Text(
-                          'Steady Pace (0.8 kg/wk)',
+                          context.tr(
+                            'Steady Pace (0.8 kg/wk)',
+                            'معدل ثابت (٠٫٨ كجم/أسبوع)',
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.labelSmall,
+                          style: AppTextStyles.labelSmall.copyWith(
+                            color: AppColors.primaryDark,
+                          ),
                         ),
                       ),
                     ],
@@ -185,7 +214,12 @@ class _WeightOverviewCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.space8),
-              Text('Target: Dec 15', style: AppTextStyles.bodySmall),
+              Text(
+                context.tr('Target: Dec 15', 'الهدف: ١٥ ديسمبر'),
+                style: AppTextStyles.bodySmall.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: AppSpacing.space16),
@@ -197,16 +231,16 @@ class _WeightOverviewCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'CURRENT WEIGHT',
+                      context.tr('CURRENT WEIGHT', 'الوزن الحالي'),
                       style: AppTextStyles.labelSmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                         letterSpacing: 0.8,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.space4),
                     FittedBox(
                       fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
+                      alignment: AlignmentDirectional.centerStart,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -214,16 +248,25 @@ class _WeightOverviewCard extends StatelessWidget {
                         children: <Widget>[
                           Text(
                             currentWeight.toStringAsFixed(1),
-                            style: AppTextStyles.metricDisplay,
+                            style: AppTextStyles.metricDisplay.copyWith(
+                              color: colors.onSurface,
+                            ),
                           ),
                           const SizedBox(width: AppSpacing.space4),
-                          Text('kg', style: AppTextStyles.titleMedium),
+                          Text(
+                            context.tr('kg', 'كجم'),
+                            style: AppTextStyles.titleMedium.copyWith(
+                              color: colors.onSurface,
+                            ),
+                          ),
                         ],
                       ),
                     ),
                     Text(
-                      'Recorded $recordedDate',
-                      style: AppTextStyles.bodySmall,
+                      context.tr('Recorded $recordedDate', 'سُجّل $recordedDate'),
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -240,22 +283,30 @@ class _WeightOverviewCard extends StatelessWidget {
                       ),
                       const SizedBox(width: AppSpacing.space4),
                       Text(
-                        '${lost >= 0 ? '-' : '+'}${lost.abs().toStringAsFixed(1)} kg',
+                        '${lost >= 0 ? '-' : '+'}${lost.abs().toStringAsFixed(1)} ${context.tr('kg', 'كجم')}',
                         style: AppTextStyles.titleLarge.copyWith(
-                          color: AppColors.primaryDark,
+                          color: AppColors.primary,
                         ),
                       ),
                     ],
                   ),
                   Text(
-                    '${(progress * 100).round()}% completed',
+                    context.tr(
+                      '${(progress * 100).round()}% completed',
+                      'مكتمل ${(progress * 100).round()}%',
+                    ),
                     style: AppTextStyles.labelSmall.copyWith(
-                      color: AppColors.primaryDark,
+                      color: AppColors.primary,
                     ),
                   ),
                   Text(
-                    '${remainingWeight.toStringAsFixed(1)} kg remaining',
-                    style: AppTextStyles.bodySmall,
+                    context.tr(
+                      '${remainingWeight.toStringAsFixed(1)} kg remaining',
+                      'متبقي ${remainingWeight.toStringAsFixed(1)} كجم',
+                    ),
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -267,44 +318,61 @@ class _WeightOverviewCard extends StatelessWidget {
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 10,
-              backgroundColor: AppColors.accentAIContainer,
-              color: AppColors.primaryDark,
+              backgroundColor: colors.tertiaryContainer,
+              color: AppColors.primary,
             ),
           ),
           const SizedBox(height: AppSpacing.space8),
-          const Row(
+          Row(
             children: <Widget>[
-              Icon(Icons.circle, size: 8, color: AppColors.textMuted),
-              SizedBox(width: AppSpacing.space4),
+              Icon(Icons.circle, size: 8, color: colors.onSurfaceVariant),
+              const SizedBox(width: AppSpacing.space4),
               Expanded(
                 child: Text(
-                  'Start: 64.5 kg (Oct 01)',
-                  style: AppTextStyles.labelSmall,
+                  context.tr('Start: 64.5 kg (Oct 01)', 'البداية: 64.5 كجم'),
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ),
-              Icon(Icons.circle, size: 8, color: AppColors.primary),
-              SizedBox(width: AppSpacing.space4),
-              Text('Goal: 58.0 kg', style: AppTextStyles.labelSmall),
+              const Icon(Icons.circle, size: 8, color: AppColors.primary),
+              const SizedBox(width: AppSpacing.space4),
+              Text(
+                context.tr('Goal: 58.0 kg', 'الهدف: 58.0 كجم'),
+                style: AppTextStyles.labelSmall.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: AppSpacing.space12),
           Container(
             padding: const EdgeInsets.all(AppSpacing.space12),
             decoration: BoxDecoration(
-              color: AppColors.accentAIContainer.withValues(alpha: 0.65),
+              color: colors.tertiaryContainer.withValues(alpha: 0.65),
               borderRadius: BorderRadius.circular(AppRadius.sm),
             ),
             child: Row(
               children: <Widget>[
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text('24-Day Journey', style: AppTextStyles.labelChip),
-                      SizedBox(height: AppSpacing.space4),
                       Text(
-                        '4 official weigh-ins completed',
-                        style: AppTextStyles.bodySmall,
+                        context.tr('24-Day Journey', 'رحلة ٢٤ يوماً'),
+                        style: AppTextStyles.labelChip.copyWith(
+                          color: colors.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.space4),
+                      Text(
+                        context.tr(
+                          '4 official weigh-ins completed',
+                          'تم تسجيل ٤ قياسات رسمية',
+                        ),
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
@@ -394,7 +462,7 @@ class _ForecastBanner extends StatelessWidget {
                       children: <Widget>[
                         Flexible(
                           child: Text(
-                            'ML Weight Forecast',
+                            context.tr('ML Weight Forecast', 'توقع الوزن بالذكاء الاصطناعي'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.titleMedium.copyWith(
@@ -406,11 +474,16 @@ class _ForecastBanner extends StatelessWidget {
                         const _AiBadge(),
                       ],
                     ),
-                    const Text(
-                      'Predictive trajectory & metabolic velocity',
+                    Text(
+                      context.tr(
+                        'Predictive trajectory & metabolic velocity',
+                        'المسار المتوقع ومعدل تغيّر الوزن',
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.bodySmall,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: AppColors.onPrimary.withValues(alpha: 0.88),
+                      ),
                     ),
                   ],
                 ),

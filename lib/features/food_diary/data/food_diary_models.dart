@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 
 /// Meal slots supported in the Food Diary.
@@ -19,11 +20,25 @@ extension MealTypeX on MealType {
     MealType.dinner => 'Dinner',
   };
 
+  String localizedLabel(BuildContext context) => switch (this) {
+    MealType.breakfast => context.tr('Breakfast', 'الإفطار'),
+    MealType.lunch => context.tr('Lunch', 'الغداء'),
+    MealType.snack => context.tr('Afternoon Snack', 'وجبة خفيفة'),
+    MealType.dinner => context.tr('Dinner', 'العشاء'),
+  };
+
   String get shortLabel => switch (this) {
     MealType.breakfast => 'Breakfast',
     MealType.lunch => 'Lunch',
     MealType.snack => 'Snack',
     MealType.dinner => 'Dinner',
+  };
+
+  String localizedShortLabel(BuildContext context) => switch (this) {
+    MealType.breakfast => context.tr('Breakfast', 'الإفطار'),
+    MealType.lunch => context.tr('Lunch', 'الغداء'),
+    MealType.snack => context.tr('Snack', 'سناك'),
+    MealType.dinner => context.tr('Dinner', 'العشاء'),
   };
 
   IconData get icon => switch (this) {
@@ -52,6 +67,22 @@ extension MealTypeX on MealType {
     MealType.lunch => 'Add your midday meal',
     MealType.snack => 'Log a light snack to stay energized',
     MealType.dinner => 'Light balanced dinner recommended · Tap + to log',
+  };
+
+  String localizedEmptyStateHint(BuildContext context) => switch (this) {
+    MealType.breakfast => context.tr(
+      'Start your morning with balanced fuel',
+      'ابدأ صباحك بوجبة متوازنة',
+    ),
+    MealType.lunch => context.tr('Add your midday meal', 'أضف وجبة منتصف اليوم'),
+    MealType.snack => context.tr(
+      'Log a light snack to stay energized',
+      'سجّل وجبة خفيفة للحفاظ على نشاطك',
+    ),
+    MealType.dinner => context.tr(
+      'Light balanced dinner recommended · Tap + to log',
+      'يُفضّل عشاء خفيف ومتوازن · اضغط + للتسجيل',
+    ),
   };
 }
 
@@ -84,6 +115,13 @@ extension FoodFilterChipX on FoodFilterChip {
     FoodFilterChip.lowCarb => 'Low Carb',
     FoodFilterChip.recentFavorites => 'Recent Favorites',
     FoodFilterChip.verifiedOnly => 'Verified Only',
+  };
+
+  String localizedLabel(BuildContext context) => switch (this) {
+    FoodFilterChip.highProtein => context.tr('High Protein', 'عالي البروتين'),
+    FoodFilterChip.lowCarb => context.tr('Low Carb', 'قليل الكربوهيدرات'),
+    FoodFilterChip.recentFavorites => context.tr('Recent Favorites', 'المفضلة الأخيرة'),
+    FoodFilterChip.verifiedOnly => context.tr('Verified Only', 'موثّق فقط'),
   };
 }
 

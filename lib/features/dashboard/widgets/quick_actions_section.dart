@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -33,10 +34,21 @@ class QuickActionsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final String localizedWeightNote = context.isArabic
+        ? lastWeightNote
+            .replaceAll('Last recorded:', 'آخر تسجيل:')
+            .replaceAll('(Just now)', '(الآن)')
+            .replaceAll('No weight logged yet', 'لم يتم تسجيل وزن بعد')
+        : lastWeightNote;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const Text('Quick Actions', style: AppTextStyles.titleMedium),
+        Text(
+          context.tr('Quick Actions', 'إجراءات سريعة'),
+          style: AppTextStyles.titleMedium.copyWith(color: colors.onSurface),
+        ),
         const SizedBox(height: AppSpacing.space8),
         // Primary Indigo AI Scan Food Banner
         Container(
@@ -78,7 +90,7 @@ class QuickActionsSection extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            'AI Scan Food',
+                            context.tr('AI Scan Food', 'تحليل الوجبة بالـ AI'),
                             style: AppTextStyles.titleSmall.copyWith(
                               color: AppColors.onPrimary,
                               fontWeight: FontWeight.w700,
@@ -86,7 +98,10 @@ class QuickActionsSection extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Instant lens calorie & macro breakdown',
+                            context.tr(
+                              'Instant lens calorie & macro breakdown',
+                              'حساب فوري للسعرات والماكروز بالصورة',
+                            ),
                             style: AppTextStyles.bodySmall.copyWith(
                               color: AppColors.onPrimary.withValues(alpha: 0.85),
                             ),
@@ -143,11 +158,11 @@ class QuickActionsSection extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            'Log Water',
+                            context.tr('Log Water', 'تسجيل الماء'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.labelChip.copyWith(
-                              color: AppColors.textPrimary,
+                              color: colors.onSurface,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -157,7 +172,7 @@ class QuickActionsSection extends StatelessWidget {
                             text: TextSpan(
                               style: AppTextStyles.tabular(
                                 AppTextStyles.bodySmall.copyWith(
-                                  color: AppColors.textSecondary,
+                                  color: colors.onSurfaceVariant,
                                 ),
                               ),
                               children: <InlineSpan>[
@@ -167,8 +182,8 @@ class QuickActionsSection extends StatelessWidget {
                                 ),
                                 TextSpan(
                                   text: waterLoggedFeedback
-                                      ? 'Logged!'
-                                      : '+250ml',
+                                      ? context.tr('Logged!', 'تم التسجيل!')
+                                      : context.tr('+250ml', '+٢٥٠ مل'),
                                   style: const TextStyle(
                                     color: AppColors.primary,
                                     fontWeight: FontWeight.w600,
@@ -195,7 +210,7 @@ class QuickActionsSection extends StatelessWidget {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceVariant,
+                        color: colors.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(AppRadius.xs),
                       ),
                       child: const Icon(
@@ -210,20 +225,20 @@ class QuickActionsSection extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            'Manual Log',
+                            context.tr('Manual Log', 'تسجيل يدوي'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.labelChip.copyWith(
-                              color: AppColors.textPrimary,
+                              color: colors.onSurface,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Search database',
+                            context.tr('Search database', 'بحث في الأطعمة'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.bodySmall.copyWith(
-                              color: AppColors.textSecondary,
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -246,13 +261,13 @@ class QuickActionsSection extends StatelessWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant,
+                  color: colors.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(AppRadius.xs),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.monitor_weight_outlined,
                   size: 20,
-                  color: AppColors.textPrimary,
+                  color: colors.onSurface,
                 ),
               ),
               const SizedBox(width: AppSpacing.space12),
@@ -261,18 +276,18 @@ class QuickActionsSection extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'Weight Check-in',
+                      context.tr('Weight Check-in', 'تسجيل الوزن'),
                       style: AppTextStyles.labelChip.copyWith(
-                        color: AppColors.textPrimary,
+                        color: colors.onSurface,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      lastWeightNote,
+                      localizedWeightNote,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -289,7 +304,10 @@ class QuickActionsSection extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.xs),
                 ),
                 child: Text(
-                  'Log ${suggestedWeightKg.toStringAsFixed(1)} kg',
+                  context.tr(
+                    'Log ${suggestedWeightKg.toStringAsFixed(1)} kg',
+                    'سجّل ${suggestedWeightKg.toStringAsFixed(1)} كجم',
+                  ),
                   style: AppTextStyles.tabular(
                     AppTextStyles.labelChip.copyWith(
                       color: AppColors.primaryDark,

@@ -2,18 +2,88 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
-import { INITIAL_USERS, type AdminUser } from '../data/mockData';
+import { type AdminUser } from '../data/mockData';
+import {
+  fetchUsers,
+  formatRelativeTime,
+  updateUserStatus,
+  type LiveUserRow,
+} from '../services/adminApi';
+
+function mapLiveUserToAdminUser(u: LiveUserRow): AdminUser {
+  const initials = u.fullName
+    .split(/\s+/)
+    .map((p) => p[0] || '')
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || 'U';
+  const goalMap: Record<string, AdminUser['goal']> = {
+    lose: 'Weight Loss',
+    gain: 'Muscle Gain',
+    maintain: 'Maintenance',
+  };
+  const activityMap: Record<string, AdminUser['activityLevel']> = {
+    sedentary: 'Sedentary',
+    light: 'Light',
+    moderate: 'Moderate',
+    active: 'Very Active',
+    very_active: 'Very Active',
+  };
+  const goal = goalMap[(u.goalFocus || '').toLowerCase()] ?? 'Undefined';
+  return {
+    id: u.id,
+    name: u.fullName,
+    email: u.email,
+    avatar: u.avatarUrl ?? undefined,
+    initials,
+    joined: new Date(u.createdAt).toLocaleDateString(),
+    joinedAgo: formatRelativeTime(u.createdAt),
+    age: u.age,
+    gender: u.biologicalSex.toLowerCase().startsWith('m') ? 'M' : 'F',
+    heightCm: Math.round(u.heightCm),
+    goal,
+    goalDetail: u.targetWeightKg
+      ? `${goal} (${u.targetWeightKg} kg target)`
+      : `${goal} (${u.currentWeightKg} kg)`,
+    targetWeightKg: u.targetWeightKg,
+    currentWeightKg: u.currentWeightKg,
+    baselineWeightKg: u.baselineWeightKg,
+    caloriesTarget: u.dailyCalorieTarget,
+    streakDays: u.streakDays,
+    activityLevel: activityMap[u.activityLevel.toLowerCase()] ?? 'Light',
+    status: u.status.toLowerCase() === 'suspended' ? 'Suspended' : 'Active',
+  };
+}
 
 export function UserManagementPage() {
   const { showToast } = useToast();
   const [searchParams] = useSearchParams();
-  const [users, setUsers] = useState<AdminUser[]>(INITIAL_USERS);
+  const [users, setUsers] = useState<AdminUser[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [goalFilter, setGoalFilter] = useState('');
   const [activityFilter, setActivityFilter] = useState('');
-  const [selectedIds, setSelectedIds] = useState<string[]>(['#US-904128']);
-  const [drawerUserId, setDrawerUserId] = useState<string | null>('#US-904128');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [drawerUserId, setDrawerUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchUsers()
+      .then((rows) => {
+        if (!active) return;
+        const mapped = rows.map(mapLiveUserToAdminUser);
+        setUsers(mapped);
+        if (mapped.length > 0) {
+          setDrawerUserId((prev) => prev ?? mapped[0].id);
+        }
+      })
+      .catch((err) => {
+        if (active) showToast(`Failed to load users: ${String(err)}`, 'error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   useEffect(() => {
     const qUser = searchParams.get('user');
@@ -78,22 +148,27 @@ export function UserManagementPage() {
     }
   };
 
-  const handleToggleAccountStatus = (id: string, nextStatus: 'Active' | 'Suspended') => {
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id === id
-          ? {
-              ...u,
-              status: nextStatus,
-              inactiveNote: nextStatus === 'Suspended' ? 'Suspended by Admin' : undefined,
-            }
-          : u
-      )
-    );
-    showToast(
-      `Account ${id} marked as ${nextStatus}.`,
-      nextStatus === 'Suspended' ? 'warning' : 'success'
-    );
+  const handleToggleAccountStatus = async (id: string, nextStatus: 'Active' | 'Suspended') => {
+    try {
+      await updateUserStatus(id, nextStatus === 'Suspended' ? 'suspended' : 'active');
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === id
+            ? {
+                ...u,
+                status: nextStatus,
+                inactiveNote: nextStatus === 'Suspended' ? 'Suspended by Admin' : undefined,
+              }
+            : u
+        )
+      );
+      showToast(
+        `Account ${id.slice(0, 8)} marked as ${nextStatus}.`,
+        nextStatus === 'Suspended' ? 'warning' : 'success'
+      );
+    } catch (err) {
+      showToast(`Unable to update account status: ${String(err)}`, 'error');
+    }
   };
 
   const resetFilters = () => {

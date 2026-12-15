@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_text_field.dart';
@@ -34,11 +34,24 @@ class _LogWorkoutSheetState extends State<LogWorkoutSheet> {
     super.dispose();
   }
 
-  String? _intValidator(String? v, String field, int min, int max) {
-    if (v == null || v.trim().isEmpty) return '$field is required';
+  String? _intValidator(
+    BuildContext context,
+    String? v,
+    String field,
+    int min,
+    int max,
+  ) {
+    if (v == null || v.trim().isEmpty) {
+      return context.tr('$field is required', '$field مطلوب');
+    }
     final int? n = int.tryParse(v.trim());
-    if (n == null) return 'Enter a valid number';
-    if (n < min || n > max) return '$field must be between $min and $max';
+    if (n == null) return context.tr('Enter a valid number', 'أدخل رقماً صحيحاً');
+    if (n < min || n > max) {
+      return context.tr(
+        '$field must be between $min and $max',
+        'يجب أن يكون $field بين $min و$max',
+      );
+    }
     return null;
   }
 
@@ -81,6 +94,7 @@ class _LogWorkoutSheetState extends State<LogWorkoutSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final ActivityPreset? p = widget.preset;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
@@ -92,7 +106,7 @@ class _LogWorkoutSheetState extends State<LogWorkoutSheet> {
           AppSpacing.space20,
         ),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: colors.surface,
           borderRadius: AppRadius.bottomSheetBorderRadius,
         ),
         child: SafeArea(
@@ -108,27 +122,38 @@ class _LogWorkoutSheetState extends State<LogWorkoutSheet> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.border,
+                      color: colors.outline,
                       borderRadius: AppRadius.pillBorderRadius,
                     ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.space16),
                 Text(
-                  p == null ? 'Log Custom Workout' : 'Log ${p.name}',
-                  style: AppTextStyles.headlineMedium,
+                  p == null
+                      ? context.tr('Log Custom Workout', 'تسجيل تمرين مخصص')
+                      : context.tr('Log ${p.name}', 'تسجيل ${p.name}'),
+                  style: AppTextStyles.headlineMedium.copyWith(
+                    color: colors.onSurface,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.space16),
                 if (_isCustom) ...<Widget>[
                   CustomTextField(
                     controller: _nameCtrl,
-                    label: 'Workout name',
-                    hintText: 'e.g. Evening Jog',
-                    fillColor: AppColors.surfaceVariant,
+                    label: context.tr('Workout name', 'اسم التمرين'),
+                    hintText: context.tr('e.g. Evening Jog', 'مثال: جري مسائي'),
+                    fillColor: colors.surfaceContainerHighest,
                     validator: (String? v) {
                       final String t = v?.trim() ?? '';
-                      if (t.isEmpty) return 'Workout name is required';
-                      if (t.length > 40) return 'Max 40 characters';
+                      if (t.isEmpty) {
+                        return context.tr(
+                          'Workout name is required',
+                          'اسم التمرين مطلوب',
+                        );
+                      }
+                      if (t.length > 40) {
+                        return context.tr('Max 40 characters', 'بحد أقصى ٤٠ حرفاً');
+                      }
                       return null;
                     },
                   ),
@@ -136,27 +161,38 @@ class _LogWorkoutSheetState extends State<LogWorkoutSheet> {
                 ],
                 CustomTextField(
                   controller: _minutesCtrl,
-                  label: 'Duration (mins)',
+                  label: context.tr('Duration (mins)', 'المدة (بالدقائق)'),
                   hintText: '30',
                   keyboardType: TextInputType.number,
-                  fillColor: AppColors.surfaceVariant,
-                  validator: (String? v) => _intValidator(v, 'Duration', 1, 600),
+                  fillColor: colors.surfaceContainerHighest,
+                  validator: (String? v) => _intValidator(
+                    context,
+                    v,
+                    context.tr('Duration', 'المدة'),
+                    1,
+                    600,
+                  ),
                 ),
                 if (_isCustom) ...<Widget>[
                   const SizedBox(height: AppSpacing.space12),
                   CustomTextField(
                     controller: _kcalCtrl,
-                    label: 'Calories burned (kcal)',
+                    label: context.tr('Calories burned (kcal)', 'السعرات المحروقة'),
                     hintText: '220',
                     keyboardType: TextInputType.number,
-                    fillColor: AppColors.surfaceVariant,
-                    validator: (String? v) =>
-                        _intValidator(v, 'Calories', 1, 5000),
+                    fillColor: colors.surfaceContainerHighest,
+                    validator: (String? v) => _intValidator(
+                      context,
+                      v,
+                      context.tr('Calories', 'السعرات'),
+                      1,
+                      5000,
+                    ),
                   ),
                 ],
                 const SizedBox(height: AppSpacing.space20),
                 CustomButton(
-                  text: 'Log Workout',
+                  text: context.tr('Log Workout', 'تسجيل التمرين'),
                   onPressed: _submit,
                 ),
               ],

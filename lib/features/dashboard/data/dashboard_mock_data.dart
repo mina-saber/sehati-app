@@ -117,6 +117,7 @@ class HomeDashboardState {
     required this.dateLabel,
     required this.streakDays,
     required this.avatarAssetPath,
+    this.avatarUrl,
     required this.calorieGoal,
     required this.caloriesBurned,
     required this.proteinGoalGrams,
@@ -136,6 +137,7 @@ class HomeDashboardState {
   final String dateLabel;
   final int streakDays;
   final String avatarAssetPath;
+  final String? avatarUrl;
   final int calorieGoal;
   final int caloriesBurned;
   final int proteinGoalGrams;
@@ -195,6 +197,7 @@ class HomeDashboardState {
       dateLabel: dateLabel,
       streakDays: streakDays,
       avatarAssetPath: avatarAssetPath,
+      avatarUrl: avatarUrl,
       calorieGoal: calorieGoal ?? this.calorieGoal,
       caloriesBurned: caloriesBurned ?? this.caloriesBurned,
       proteinGoalGrams: proteinGoalGrams,

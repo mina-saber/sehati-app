@@ -1,7 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
+import {
+  fetchUserReports,
+  formatRelativeTime,
+  updateReportStatus as updateLiveReportStatus,
+} from '../services/adminApi';
 
 interface ReportItem {
   id: string;
@@ -97,13 +102,66 @@ const INITIAL_REPORTS: ReportItem[] = [
 export function ReportsManagementPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const [reports, setReports] = useState<ReportItem[]>(INITIAL_REPORTS);
+  const [reports, setReports] = useState<ReportItem[]>([]);
   const [tab, setTab] = useState('All Reports');
   const [search, setSearch] = useState('');
   const [severityFilter, setSeverityFilter] = useState('All');
-  const [selectedId, setSelectedId] = useState<string>('#REP-2024-881');
+  const [selectedId, setSelectedId] = useState<string>('');
   const [drawerOpen, setDrawerOpen] = useState(true);
-  const [checkedIds, setCheckedIds] = useState<string[]>(['#REP-2024-881']);
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchUserReports()
+      .then((rows) => {
+        if (!active) return;
+        const mapped: ReportItem[] = rows.map((row) => {
+          const cat: ReportItem['category'] =
+            row.reportType.includes('barcode')
+              ? 'Barcode Mismatch'
+              : row.reportType.includes('account')
+              ? 'Reported Account'
+              : row.reportType.includes('ai') || row.reportType.includes('scan')
+              ? 'Vision AI Log'
+              : 'Food Inaccuracy';
+          const sev: ReportItem['severity'] =
+            row.severity.toLowerCase() === 'high'
+              ? 'High'
+              : row.severity.toLowerCase() === 'low'
+              ? 'Low'
+              : 'Medium';
+          const st: ReportItem['status'] =
+            row.status === 'resolved'
+              ? 'Resolved'
+              : row.status === 'dismissed'
+              ? 'Dismissed'
+              : row.status === 'in_progress'
+              ? 'Under Review'
+              : 'Pending Triage';
+          return {
+            id: row.id,
+            time: formatRelativeTime(row.createdAt),
+            category: cat,
+            severity: sev,
+            entityName: row.targetEntity || 'User Report',
+            entityMeta: row.reportType,
+            entityIcon: cat === 'Vision AI Log' ? 'psychology' : cat === 'Barcode Mismatch' ? 'barcode_scanner' : 'flag',
+            reporter: row.reporterName,
+            reason: row.description || 'Submitted via mobile app',
+            status: st,
+            assigned: 'Admin Queue',
+          };
+        });
+        setReports(mapped);
+        if (mapped.length > 0) setSelectedId((prev) => prev || mapped[0].id);
+      })
+      .catch((err) => {
+        if (active) showToast(`Failed to load reports: ${String(err)}`, 'error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -127,9 +185,22 @@ export function ReportsManagementPage() {
 
   const activeReport = reports.find((r) => r.id === selectedId) ?? filtered[0] ?? reports[0];
 
-  const updateReportStatus = (id: string, status: ReportItem['status']) => {
-    setReports((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
-    showToast(`Report ${id} marked as ${status}.`);
+  const updateReportStatus = async (id: string, status: ReportItem['status']) => {
+    const dbStatus =
+      status === 'Resolved'
+        ? 'resolved'
+        : status === 'Dismissed'
+        ? 'dismissed'
+        : status === 'Under Review'
+        ? 'in_progress'
+        : 'pending';
+    try {
+      await updateLiveReportStatus(id, dbStatus);
+      setReports((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
+      showToast(`Report ${id.slice(0, 8)} marked as ${status}.`);
+    } catch (err) {
+      showToast(`Failed to update report: ${String(err)}`, 'error');
+    }
   };
 
   const toggleChecked = (id: string) => {
@@ -600,7 +671,7 @@ export function ReportsManagementPage() {
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/users')}
+                onClick={() => navigate('/admin/users')}
                 className="text-primary hover:underline font-label-sm text-[11px] flex items-center gap-0.5 cursor-pointer"
               >
                 <span>Profile</span>
@@ -712,7 +783,7 @@ export function ReportsManagementPage() {
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/users')}
+                onClick={() => navigate('/admin/users')}
                 className="w-full h-9 px-space-md rounded-xl bg-surface-container-low text-on-surface-variant hover:bg-surface-container font-label-sm text-label-sm flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">manage_accounts</span>

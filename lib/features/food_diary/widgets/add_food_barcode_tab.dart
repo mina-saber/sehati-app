@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -49,6 +50,14 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
     final BarcodeProductItem scannedProduct = widget.scannedProduct;
     final FoodCatalogItem item = scannedProduct.item;
     final bool flashlightOn = widget.flashlightOn;
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = colorScheme.brightness == Brightness.dark;
+    final Color secondaryText = isDark
+        ? colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
+    final Color neutralBg = isDark
+        ? colorScheme.surfaceContainerHighest
+        : AppColors.surfaceVariant;
 
     return Column(
       children: <Widget>[
@@ -90,7 +99,7 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              'Camera Active',
+                              context.tr('Camera Active', 'الكاميرا نشطة'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.labelChip.copyWith(
@@ -108,7 +117,10 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                     children: <Widget>[
                       IconButton(
                         onPressed: widget.onSimulateNextScan,
-                        tooltip: 'Simulate another barcode',
+                        tooltip: context.tr(
+                          'Simulate another barcode',
+                          'تجربة باركود آخر',
+                        ),
                         style: IconButton.styleFrom(
                           backgroundColor: AppColors.surface.withValues(
                             alpha: 0.14,
@@ -120,7 +132,10 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                       const SizedBox(width: AppSpacing.space4),
                       IconButton(
                         onPressed: widget.onToggleFlashlight,
-                        tooltip: 'Flashlight toggle',
+                        tooltip: context.tr(
+                          'Flashlight toggle',
+                          'تشغيل/إيقاف الفلاش',
+                        ),
                         style: IconButton.styleFrom(
                           backgroundColor: flashlightOn
                               ? AppColors.primary
@@ -171,7 +186,10 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                   ),
                   const SizedBox(height: AppSpacing.space8),
                   Text(
-                    'Align barcode inside frame',
+                    context.tr(
+                      'Align barcode inside frame',
+                      'ضع الباركود داخل الإطار',
+                    ),
                     style: AppTextStyles.labelChip.copyWith(
                       color: AppColors.secondaryContainer,
                     ),
@@ -179,7 +197,10 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                 ],
               ),
               Text(
-                'SEHATI BioVision Optical Engine',
+                context.tr(
+                  'SEHATI BioVision Optical Engine',
+                  'محرك الرؤية البصرية SEHATI BioVision',
+                ),
                 style: AppTextStyles.bodySmall.copyWith(
                   color: AppColors.onPrimary.withValues(alpha: 0.75),
                 ),
@@ -196,7 +217,10 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                   controller: _barcodeController,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
-                    hintText: 'Enter barcode (e.g. 033383002159)',
+                    hintText: context.tr(
+                      'Enter barcode (e.g. 033383002159)',
+                      'أدخل الباركود (مثال: 033383002159)',
+                    ),
                     prefixIcon: const Icon(Icons.qr_code_rounded, size: 18),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.space12,
@@ -234,7 +258,7 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                             color: AppColors.onPrimary,
                           ),
                         )
-                      : const Text('Lookup'),
+                      : Text(context.tr('Lookup', 'بحث')),
                 ),
               ),
             ],
@@ -251,14 +275,19 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      'Barcode "${widget.notFoundBarcode}" not found in database.',
-                      style: AppTextStyles.bodySmall,
+                      context.tr(
+                        'Barcode "${widget.notFoundBarcode}" not found in database.',
+                        'الباركود "${widget.notFoundBarcode}" غير موجود في قاعدة البيانات.',
+                      ),
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: colorScheme.onSurface,
+                      ),
                     ),
                   ),
                   if (widget.onRequestMissingProduct != null)
                     TextButton(
                       onPressed: widget.onRequestMissingProduct,
-                      child: const Text('Request Add'),
+                      child: Text(context.tr('Request Add', 'طلب إضافة')),
                     ),
                 ],
               ),
@@ -284,7 +313,7 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                       ),
                       const SizedBox(width: AppSpacing.space8),
                       Text(
-                        'Barcode Detected',
+                        context.tr('Barcode Detected', 'تم اكتشاف الباركود'),
                         style: AppTextStyles.labelButton.copyWith(
                           color: AppColors.primary,
                         ),
@@ -295,7 +324,9 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                     child: Text(
                       'UPC: ${scannedProduct.upc}',
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.tabular(AppTextStyles.bodySmall),
+                      style: AppTextStyles.tabular(
+                        AppTextStyles.bodySmall.copyWith(color: secondaryText),
+                      ),
                     ),
                   ),
                 ],
@@ -307,7 +338,7 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                     width: 48,
                     height: 48,
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceVariant,
+                      color: neutralBg,
                       borderRadius: AppRadius.thumbnailBorderRadius,
                     ),
                     alignment: Alignment.center,
@@ -325,7 +356,9 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                           item.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.titleSmall,
+                          style: AppTextStyles.titleSmall.copyWith(
+                            color: colorScheme.onSurface,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -333,7 +366,7 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.bodySmall.copyWith(
-                            color: AppColors.textSecondary,
+                            color: secondaryText,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -343,22 +376,25 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: <Widget>[
                             Text(
-                              '${item.calories} kcal',
+                              '${item.calories} ${context.tr('kcal', 'سعرة')}',
                               style: AppTextStyles.tabular(
                                 AppTextStyles.labelChip.copyWith(
-                                  color: AppColors.textPrimary,
+                                  color: colorScheme.onSurface,
                                 ),
                               ),
                             ),
-                            const Text(
+                            Text(
                               '•',
                               style: TextStyle(
-                                color: AppColors.textMuted,
+                                color: secondaryText,
                                 fontSize: 10,
                               ),
                             ),
                             Text(
-                              '${item.proteinGrams.round()}g Protein',
+                              context.tr(
+                                '${item.proteinGrams.round()}g Protein',
+                                '${item.proteinGrams.round()} جم بروتين',
+                              ),
                               style: AppTextStyles.tabular(
                                 AppTextStyles.labelChip.copyWith(
                                   color: AppColors.primary,
@@ -388,7 +424,10 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                   ),
                   icon: const Icon(Icons.check_rounded, size: 18),
                   label: Text(
-                    'Use This Scanned Item',
+                    context.tr(
+                      'Use This Scanned Item',
+                      'استخدام هذا المنتج الممسوح',
+                    ),
                     style: AppTextStyles.labelButton.copyWith(
                       color: AppColors.primaryDark,
                     ),
@@ -403,7 +442,12 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
           TextButton.icon(
             onPressed: widget.onRequestMissingProduct,
             icon: const Icon(Icons.add_box_outlined, size: 18),
-            label: const Text("Missing a packaged product? Submit request to SEHATI"),
+            label: Text(
+              context.tr(
+                'Missing a packaged product? Submit request to SEHATI',
+                'منتج غير موجود؟ أرسل طلب إضافته لـ SEHATI',
+              ),
+            ),
           ),
         ],
       ],

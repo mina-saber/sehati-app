@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -42,7 +43,10 @@ class AiConfidenceBanner extends StatelessWidget {
           const SizedBox(width: AppSpacing.space8),
           Expanded(
             child: Text(
-              'Identified with $confidencePercent% AI confidence',
+              context.tr(
+                'Identified with $confidencePercent% AI confidence',
+                'تم التعرف بدقة ذكاء اصطناعي $confidencePercent%',
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyles.labelChip.copyWith(
@@ -62,7 +66,7 @@ class AiConfidenceBanner extends StatelessWidget {
                 ),
                 const SizedBox(width: 4.0),
                 Text(
-                  'USDA Linked',
+                  context.tr('USDA Linked', 'مرتبط بقاعدة USDA'),
                   style: AppTextStyles.labelChip.copyWith(
                     color: AppColors.accentAI,
                   ),

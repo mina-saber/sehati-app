@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -42,6 +43,12 @@ class _CaloricBudgetHeroCardState extends State<CaloricBudgetHeroCard> {
 
   Widget _buildDayViewCard() {
     final NutritionDaySummary summary = widget.summary;
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = colorScheme.brightness == Brightness.dark;
+    final Color secondaryText = isDark
+        ? colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
+
     return SehatiCard(
       padding: AppSpacing.heroCardPadding,
       child: Stack(
@@ -72,9 +79,9 @@ class _CaloricBudgetHeroCardState extends State<CaloricBudgetHeroCard> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          'CALORIC BUDGET',
+                          context.tr('CALORIC BUDGET', 'ميزانية السعرات'),
                           style: AppTextStyles.labelSmall.copyWith(
-                            color: AppColors.textSecondary,
+                            color: secondaryText,
                             fontWeight: FontWeight.w600,
                             letterSpacing: 0.8,
                           ),
@@ -91,15 +98,16 @@ class _CaloricBudgetHeroCardState extends State<CaloricBudgetHeroCard> {
                               style: AppTextStyles.displayMedium.copyWith(
                                 fontSize: 30,
                                 height: 1.05,
+                                color: colorScheme.onSurface,
                               ),
                             ),
                             Padding(
                               padding: const EdgeInsets.only(bottom: 3),
                               child: Text(
-                                '/ ${NutritionPlannerFormatters.formatNumber(summary.targetCalories)} kcal',
+                                '/ ${NutritionPlannerFormatters.formatNumber(summary.targetCalories)} ${context.tr('kcal', 'سعرة')}',
                                 style: AppTextStyles.tabular(
                                   AppTextStyles.bodySmall.copyWith(
-                                    color: AppColors.textSecondary,
+                                    color: secondaryText,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
@@ -118,9 +126,12 @@ class _CaloricBudgetHeroCardState extends State<CaloricBudgetHeroCard> {
                             const SizedBox(width: AppSpacing.space4),
                             Flexible(
                               child: Text(
-                                '${summary.caloriePercentage}% of daily recommendation',
+                                context.tr(
+                                  '${summary.caloriePercentage}% of daily recommendation',
+                                  '${summary.caloriePercentage}% من الاحتياج اليومي',
+                                ),
                                 style: AppTextStyles.bodySmall.copyWith(
-                                  color: AppColors.textSecondary,
+                                  color: secondaryText,
                                 ),
                               ),
                             ),
@@ -144,10 +155,10 @@ class _CaloricBudgetHeroCardState extends State<CaloricBudgetHeroCard> {
                       icon: Icons.local_fire_department_rounded,
                       iconColor: AppColors.primary,
                       iconBackground: AppColors.primaryContainer,
-                      label: 'Remaining',
+                      label: context.tr('Remaining', 'المتبقي'),
                       value:
-                          '${NutritionPlannerFormatters.formatNumber(summary.remainingCalories)} kcal',
-                      valueColor: AppColors.textPrimary,
+                          '${NutritionPlannerFormatters.formatNumber(summary.remainingCalories)} ${context.tr('kcal', 'سعرة')}',
+                      valueColor: colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.space8),
@@ -156,8 +167,8 @@ class _CaloricBudgetHeroCardState extends State<CaloricBudgetHeroCard> {
                       icon: Icons.monitor_heart_rounded,
                       iconColor: AppColors.accentAI,
                       iconBackground: AppColors.accentAIContainer,
-                      label: 'Pace Status',
-                      value: summary.paceStatus,
+                      label: context.tr('Pace Status', 'معدل الالتزام'),
+                      value: _localizedPaceStatus(summary.paceStatus),
                       valueColor: AppColors.primary,
                     ),
                   ),
@@ -170,7 +181,25 @@ class _CaloricBudgetHeroCardState extends State<CaloricBudgetHeroCard> {
     );
   }
 
+  String _localizedPaceStatus(String raw) {
+    return switch (raw.trim().toLowerCase()) {
+      'on track' => context.tr('On Track', 'على المسار'),
+      'over target' => context.tr('Over Target', 'تجاوز الهدف'),
+      'slightly under' => context.tr('Slightly Under', 'أقل قليلاً'),
+      'behind' => context.tr('Behind', 'متأخر'),
+      _ => raw,
+    };
+  }
+
   Widget _buildWeeklyTrendCard() {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = colorScheme.brightness == Brightness.dark;
+    final Color secondaryText = isDark
+        ? colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
+    final Color innerBg = isDark
+        ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.45)
+        : AppColors.background;
     final List<WeeklyNutritionDayPoint> points = widget.weeklyPoints;
     final int avgCalories = points.isEmpty
         ? 0
@@ -194,9 +223,12 @@ class _CaloricBudgetHeroCardState extends State<CaloricBudgetHeroCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      '7-DAY AVERAGE INTAKE',
+                      context.tr(
+                        '7-DAY AVERAGE INTAKE',
+                        'متوسط السعرات (7 أيام)',
+                      ),
                       style: AppTextStyles.labelSmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: secondaryText,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.8,
                       ),
@@ -211,15 +243,16 @@ class _CaloricBudgetHeroCardState extends State<CaloricBudgetHeroCard> {
                           style: AppTextStyles.displayMedium.copyWith(
                             fontSize: 30,
                             height: 1.05,
+                            color: colorScheme.onSurface,
                           ),
                         ),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 3),
                           child: Text(
-                            '/ ${NutritionPlannerFormatters.formatNumber(target)} kcal',
+                            '/ ${NutritionPlannerFormatters.formatNumber(target)} ${context.tr('kcal', 'سعرة')}',
                             style: AppTextStyles.tabular(
                               AppTextStyles.bodySmall.copyWith(
-                                color: AppColors.textSecondary,
+                                color: secondaryText,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -261,7 +294,7 @@ class _CaloricBudgetHeroCardState extends State<CaloricBudgetHeroCard> {
                               fontSize: 10,
                               color: isSelected
                                   ? AppColors.primary
-                                  : AppColors.textMuted,
+                                  : secondaryText,
                               fontWeight: isSelected
                                   ? FontWeight.w700
                                   : FontWeight.w500,
@@ -285,8 +318,8 @@ class _CaloricBudgetHeroCardState extends State<CaloricBudgetHeroCard> {
                           point.dayLabel,
                           style: AppTextStyles.labelSmall.copyWith(
                             color: isSelected
-                                ? AppColors.textPrimary
-                                : AppColors.textSecondary,
+                                ? colorScheme.onSurface
+                                : secondaryText,
                             fontWeight: isSelected
                                 ? FontWeight.w700
                                 : FontWeight.w500,
@@ -306,23 +339,23 @@ class _CaloricBudgetHeroCardState extends State<CaloricBudgetHeroCard> {
               vertical: AppSpacing.space8,
             ),
             decoration: BoxDecoration(
-              color: AppColors.background,
+              color: innerBg,
               borderRadius: AppRadius.thumbnailBorderRadius,
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
                 Text(
-                  '${selected.dayLabel}: ${NutritionPlannerFormatters.formatNumber(selected.calories)} kcal',
+                  '${selected.dayLabel}: ${NutritionPlannerFormatters.formatNumber(selected.calories)} ${context.tr('kcal', 'سعرة')}',
                   style: AppTextStyles.labelChip.copyWith(
-                    color: AppColors.textPrimary,
+                    color: colorScheme.onSurface,
                   ),
                 ),
                 Text(
-                  '${selected.proteinGrams}g P · ${selected.carbsGrams}g C · ${selected.fatGrams}g F',
+                  '${selected.proteinGrams}${context.tr('g P', 'جم ب')} · ${selected.carbsGrams}${context.tr('g C', 'جم ك')} · ${selected.fatGrams}${context.tr('g F', 'جم د')}',
                   style: AppTextStyles.tabular(
                     AppTextStyles.bodySmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: secondaryText,
                     ),
                   ),
                 ),
@@ -443,10 +476,19 @@ class _CaloricSubMetricTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = colorScheme.brightness == Brightness.dark;
+    final Color tileBg = isDark
+        ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.45)
+        : AppColors.background;
+    final Color secondaryText = isDark
+        ? colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
+
     return Container(
       padding: const EdgeInsets.all(AppSpacing.space8),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: tileBg,
         borderRadius: AppRadius.thumbnailBorderRadius,
       ),
       child: Row(
@@ -471,7 +513,7 @@ class _CaloricSubMetricTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: secondaryText,
                   ),
                 ),
                 const SizedBox(height: 2),

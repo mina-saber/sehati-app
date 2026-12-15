@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
@@ -23,6 +24,18 @@ class HydrationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = colorScheme.brightness == Brightness.dark;
+    final Color secondaryText = isDark
+        ? colorScheme.onSurfaceVariant
+        : AppColors.textSecondary;
+    final Color chipBg = isDark
+        ? colorScheme.surfaceContainerHighest
+        : AppColors.surfaceVariant;
+    final Color innerBg = isDark
+        ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.45)
+        : AppColors.background;
+    final Color subtleBorder = isDark ? colorScheme.outline : AppColors.border;
     final int percent =
         goalMl > 0 ? ((hydrationMl / goalMl) * 100).round().clamp(0, 200) : 0;
 
@@ -53,12 +66,13 @@ class HydrationCard extends StatelessWidget {
                   children: <Widget>[
                     Flexible(
                       child: Text(
-                        'Daily Hydration',
+                        context.tr('Daily Hydration', 'ترطيب الجسم اليومي'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.bodyMediumStrong.copyWith(
                           fontFamily: AppTextStyles.headingFontFamily,
                           fontWeight: FontWeight.w700,
+                          color: colorScheme.onSurface,
                         ),
                       ),
                     ),
@@ -69,14 +83,14 @@ class HydrationCard extends StatelessWidget {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceVariant,
+                        color: chipBg,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         '$percent%',
                         style: AppTextStyles.tabular(
                           AppTextStyles.labelSmall.copyWith(
-                            color: AppColors.textSecondary,
+                            color: secondaryText,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -86,11 +100,15 @@ class HydrationCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${FoodDiaryFormatters.formatCommaInt(hydrationMl)} ml of '
-                  '${FoodDiaryFormatters.formatCommaInt(goalMl)} ml goal',
+                  context.tr(
+                    '${FoodDiaryFormatters.formatCommaInt(hydrationMl)} ml of '
+                        '${FoodDiaryFormatters.formatCommaInt(goalMl)} ml goal',
+                    '${FoodDiaryFormatters.formatCommaInt(hydrationMl)} مل من أصل '
+                        '${FoodDiaryFormatters.formatCommaInt(goalMl)} مل',
+                  ),
                   style: AppTextStyles.tabular(
                     AppTextStyles.bodySmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: secondaryText,
                     ),
                   ),
                 ),
@@ -99,7 +117,7 @@ class HydrationCard extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.space8),
           Material(
-            color: AppColors.background,
+            color: innerBg,
             borderRadius: AppRadius.thumbnailBorderRadius,
             child: InkWell(
               onTap: onAddWater,
@@ -109,7 +127,7 @@ class HydrationCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.space12),
                 decoration: BoxDecoration(
                   borderRadius: AppRadius.thumbnailBorderRadius,
-                  border: Border.all(color: AppColors.border, width: 1.0),
+                  border: Border.all(color: subtleBorder, width: 1.0),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -121,7 +139,7 @@ class HydrationCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      '250ml',
+                      context.tr('250ml', '250 مل'),
                       style: AppTextStyles.tabular(
                         AppTextStyles.labelChip.copyWith(
                           color: AppColors.secondary,
