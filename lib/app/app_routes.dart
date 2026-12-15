@@ -23,6 +23,7 @@ import '../features/user_setup/data/user_setup_models.dart';
 import '../features/user_setup/screens/screen_06_personal_profile_setup.dart';
 import '../features/user_setup/screens/screen_07_health_and_goals_setup.dart';
 import '../shared/repositories/auth_repository.dart';
+import '../presentation/screens/watch_connectivity_screen.dart';
 import 'app_shell.dart';
 
 /// Route arguments passed from Screen 07 (`HealthAndGoalsSetupScreen`)
@@ -77,6 +78,7 @@ abstract final class AppRoutes {
   // Progress Tracking
   static const String progressAndPrediction = '/progress-and-prediction';
   static const String activityTracker = '/activity-tracker';
+  static const String watchConnectivity = '/watch-connectivity';
 
   // AI Assistant
   static const String aiNutritionAssistant = '/ai-nutrition-assistant';
@@ -94,10 +96,8 @@ abstract final class AppRoutes {
       4 => profileAndSettings,
       _ => homeDashboard,
     };
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      targetRoute,
-      (Route<dynamic> route) => false,
-    );
+    Navigator.of(context)
+        .pushNamedAndRemoveUntil(targetRoute, (Route<dynamic> route) => false);
   }
 
   static void _handleBottomNavTab(BuildContext context, int tabIndex) {
@@ -198,26 +198,24 @@ abstract final class AppRoutes {
       case personalProfileSetup:
         final UserProfileSetupData? initialProfile =
             routeSettings.arguments is UserProfileSetupData
-                ? routeSettings.arguments as UserProfileSetupData
-                : null;
+            ? routeSettings.arguments as UserProfileSetupData
+            : null;
         return MaterialPageRoute<void>(
           settings: routeSettings,
           builder: (BuildContext context) => PersonalProfileSetupScreen(
             initialData: initialProfile,
             onBack: () => Navigator.of(context).maybePop(),
             onContinue: (UserProfileSetupData data) =>
-                Navigator.of(context).pushNamed(
-              healthAndGoalsSetup,
-              arguments: data,
-            ),
+                Navigator.of(context)
+                    .pushNamed(healthAndGoalsSetup, arguments: data),
           ),
         );
 
       case healthAndGoalsSetup:
         final UserProfileSetupData? profileData =
             routeSettings.arguments is UserProfileSetupData
-                ? routeSettings.arguments as UserProfileSetupData
-                : null;
+            ? routeSettings.arguments as UserProfileSetupData
+            : null;
         return MaterialPageRoute<void>(
           settings: routeSettings,
           builder: (BuildContext context) => HealthAndGoalsSetupScreen(
@@ -285,18 +283,16 @@ abstract final class AppRoutes {
             onProfileTap: () =>
                 Navigator.of(context).pushNamed(profileAndSettings),
             onAnalyzeComplete: (FoodAnalysisResult result) =>
-                Navigator.of(context).pushNamed(
-              foodAnalysisResult,
-              arguments: result,
-            ),
+                Navigator.of(context)
+                    .pushNamed(foodAnalysisResult, arguments: result),
           ),
         );
 
       case foodAnalysisResult:
         final FoodAnalysisResult result =
             routeSettings.arguments is FoodAnalysisResult
-                ? routeSettings.arguments as FoodAnalysisResult
-                : FoodAnalysisMockData.defaultAnalysisResult;
+            ? routeSettings.arguments as FoodAnalysisResult
+            : FoodAnalysisMockData.defaultAnalysisResult;
         return MaterialPageRoute<void>(
           settings: routeSettings,
           builder: (BuildContext context) => FoodAnalysisResultScreen(
@@ -397,6 +393,12 @@ abstract final class AppRoutes {
             onProfileTap: () =>
                 Navigator.of(context).pushNamed(profileAndSettings),
           ),
+        );
+
+      case watchConnectivity:
+        return MaterialPageRoute<void>(
+          settings: routeSettings,
+          builder: (_) => const WatchConnectivityScreen(),
         );
 
       case aiNutritionAssistant:

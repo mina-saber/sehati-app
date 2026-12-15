@@ -24,8 +24,8 @@ class SehatiApp extends StatelessWidget {
               debugShowCheckedModeBanner: false,
               locale: locale,
               supportedLocales: const <Locale>[
-                Locale('en'),
                 Locale('ar'),
+                Locale('en'),
               ],
               localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
                 GlobalMaterialLocalizations.delegate,

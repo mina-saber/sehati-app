@@ -14,10 +14,7 @@ import 'app_routes.dart';
 /// [IndexedStack] so local state is preserved across tab switches, while the
 /// center Scan AI button launches Screen 10 (AI Food Scanner).
 class SehatiMainShell extends StatefulWidget {
-  const SehatiMainShell({
-    super.key,
-    this.initialTabIndex = 0,
-  });
+  const SehatiMainShell({super.key, this.initialTabIndex = 0});
 
   /// Initial active tab index (0: Home, 1: Diary, 3: Goals, 4: Profile).
   final int initialTabIndex;
@@ -72,6 +69,8 @@ class _SehatiMainShellState extends State<SehatiMainShell> {
         children: <Widget>[
           Screen09HomeDashboard(
             showBottomNav: false,
+            onWatchTap: () =>
+                Navigator.of(context).pushNamed(AppRoutes.watchConnectivity),
             onNotificationsTap: () =>
                 Navigator.of(context).pushNamed(AppRoutes.notifications),
             onProfileTap: () => _onTabSelected(4),

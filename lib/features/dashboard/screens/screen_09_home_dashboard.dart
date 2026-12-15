@@ -40,6 +40,7 @@ class Screen09HomeDashboard extends StatefulWidget {
     this.onGoalsTap,
     this.onWeightTrackerTap,
     this.onCalorieBudgetTap,
+    this.onWatchTap,
   });
 
   final HomeDashboardState initialState;
@@ -53,6 +54,7 @@ class Screen09HomeDashboard extends StatefulWidget {
   final VoidCallback? onGoalsTap;
   final VoidCallback? onWeightTrackerTap;
   final VoidCallback? onCalorieBudgetTap;
+  final VoidCallback? onWatchTap;
 
   @override
   State<Screen09HomeDashboard> createState() => _Screen09HomeDashboardState();
@@ -241,8 +243,9 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                   text: sheetContext.tr('Save Weight Check-in', 'حفظ الوزن'),
                   onPressed: () async {
                     if (!(formKey.currentState?.validate() ?? false)) return;
-                    final double enteredWeight =
-                        double.parse(controller.text.trim());
+                    final double enteredWeight = double.parse(
+                      controller.text.trim(),
+                    );
                     setState(() {
                       _state = _state.copyWith(
                         lastWeightKg: enteredWeight,
@@ -453,7 +456,10 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                       size: 20,
                     ),
                   ),
-                  title: Text(item.title, style: AppTextStyles.bodyMediumStrong),
+                  title: Text(
+                    item.title,
+                    style: AppTextStyles.bodyMediumStrong,
+                  ),
                   subtitle: Text(item.body, style: AppTextStyles.bodySmall),
                   trailing: Text(item.time, style: AppTextStyles.labelSmall),
                 ),
@@ -478,7 +484,8 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
               avatarAssetPath: _state.avatarAssetPath,
               avatarUrl: _isInitialLoading ? null : _state.avatarUrl,
               onNotificationsTap: _handleNotificationsTap,
-              onProfileTap: widget.onProfileTap ??
+              onProfileTap:
+                  widget.onProfileTap ??
                   () => _showPendingIntegrationMessage('Profile & Settings'),
             ),
             // Scrollable Body
@@ -556,15 +563,27 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                       onTap: widget.onCalorieBudgetTap,
                     ),
                     const SizedBox(height: AppSpacing.space16),
+                    if (widget.onWatchTap != null) ...<Widget>[
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: widget.onWatchTap,
+                          icon: const Icon(Icons.watch_rounded),
+                          label: const Text('Connect a smartwatch'),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.space16),
+                    ],
 
                     // AI Insight Card
                     AiInsightCard(
                       remainingProteinGrams: _state.remainingProteinGrams,
                       remainingCalories: _state.caloriesRemaining,
-                      onTap: widget.onAiAssistantTap ??
+                      onTap:
+                          widget.onAiAssistantTap ??
                           () => _showPendingIntegrationMessage(
-                                'AI Nutrition Assistant',
-                              ),
+                            'AI Nutrition Assistant',
+                          ),
                     ),
                     const SizedBox(height: AppSpacing.space16),
 
@@ -575,13 +594,16 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                       waterLoggedFeedback: _waterFeedbackActive,
                       lastWeightNote: _state.lastWeightNote,
                       suggestedWeightKg: _state.suggestedWeightKg,
-                      onScanFoodTap: widget.onScanFoodTap ??
-                          () => _showPendingIntegrationMessage('AI Food Scanner'),
+                      onScanFoodTap:
+                          widget.onScanFoodTap ??
+                          () =>
+                              _showPendingIntegrationMessage('AI Food Scanner'),
                       onLogWaterTap: _handleLogWater,
-                      onManualLogTap: widget.onManualLogTap ??
+                      onManualLogTap:
+                          widget.onManualLogTap ??
                           () => _showPendingIntegrationMessage(
-                                'Add Food Manually',
-                              ),
+                            'Add Food Manually',
+                          ),
                       onWeightCheckInTap: _handleWeightCheckIn,
                     ),
                     const SizedBox(height: AppSpacing.space16),
@@ -592,7 +614,8 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                       remainingCalories: _state.caloriesRemaining,
                       remainingProteinGrams: _state.remainingProteinGrams,
                       hasDinnerLogged: _state.hasDinnerLogged,
-                      onViewFullDiaryTap: widget.onDiaryTap ??
+                      onViewFullDiaryTap:
+                          widget.onDiaryTap ??
                           () => _showPendingIntegrationMessage('Food Diary'),
                       onLogDinnerTap: _handleLogDinner,
                       onMealTap: _handleMealTap,
@@ -614,13 +637,17 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                   curve: Curves.easeOut,
                 );
               },
-              onDiaryTap: widget.onDiaryTap ??
+              onDiaryTap:
+                  widget.onDiaryTap ??
                   () => _showPendingIntegrationMessage('Food Diary'),
-              onScanAiTap: widget.onScanFoodTap ??
+              onScanAiTap:
+                  widget.onScanFoodTap ??
                   () => _showPendingIntegrationMessage('AI Food Scanner'),
-              onGoalsTap: widget.onGoalsTap ??
+              onGoalsTap:
+                  widget.onGoalsTap ??
                   () => _showPendingIntegrationMessage('Goals & Progress'),
-              onProfileTap: widget.onProfileTap ??
+              onProfileTap:
+                  widget.onProfileTap ??
                   () => _showPendingIntegrationMessage('Profile & Settings'),
             )
           : null,

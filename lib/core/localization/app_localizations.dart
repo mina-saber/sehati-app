@@ -10,7 +10,7 @@ import '../theme/app_text_styles.dart';
 /// (avoids `shared_preferences_android` JNI/Pigeon dependencies).
 abstract final class AppLocaleController {
   static final ValueNotifier<Locale> notifier =
-      ValueNotifier<Locale>(const Locale('en'));
+      ValueNotifier<Locale>(const Locale('ar'));
 
   static Locale get locale => notifier.value;
 
@@ -37,7 +37,7 @@ abstract final class AppLocaleController {
         notifier.value = const Locale('en');
       }
     } catch (_) {
-      // Fall back to default English if temp directory is unavailable.
+      // Fall back to the default Arabic locale if temp storage is unavailable.
     }
   }
 
