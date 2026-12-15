@@ -288,8 +288,7 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
     ).whenComplete(controller.dispose);
   }
 
-  void _handleLogDinner() {
-  Future<void> _openQuickLogDinnerSheet() async {
+  Future<void> _handleLogDinner() async {
     if (widget.onScanFoodTap != null) {
       widget.onScanFoodTap!();
       return;
@@ -312,7 +311,6 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                 proteinGrams: m.proteinGrams,
                 carbsGrams: m.carbsGrams,
                 fatsGrams: m.fatGrams,
-                iconKey: 'dinner',
               ),
             )
             .toList(growable: false);

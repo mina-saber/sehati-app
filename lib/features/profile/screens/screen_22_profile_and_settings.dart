@@ -259,6 +259,7 @@ class _Screen22ProfileAndSettingsState
       showProfileToast(
         context,
         AuthRepository.friendlyErrorMessage(error),
+        isError: true,
       );
     } finally {
       if (mounted) setState(() => _isUploadingAvatar = false);
@@ -559,7 +560,7 @@ class _Screen22ProfileAndSettingsState
                         Expanded(
                           child: CustomButton(
                             text: 'Save Target',
-                            onPressed: () {
+                            onPressed: () async {
                               if (!(formKey.currentState?.validate() ?? false)) {
                                 return;
                               }
@@ -588,46 +589,60 @@ class _Screen22ProfileAndSettingsState
                               final int nextFats =
                                   ((nextCalories * fatsPct / 100) / 9).round();
 
-                                setState(() {
-                                  _profile = _profile.copyWith(
+                              setState(() {
+                                _profile = _profile.copyWith(
+                                  primaryObjective: selectedObjective,
+                                  currentWeightKg: nextCurrent,
+                                  targetWeightKg: nextTarget,
+                                  dailyCalories: nextCalories,
+                                  proteinGrams: nextProtein,
+                                  proteinPercent: proteinPct,
+                                  carbsGrams: nextCarbs,
+                                  carbsPercent: carbsPct,
+                                  fatsGrams: nextFats,
+                                  activityTier: selectedActivity,
+                                );
+                              });
+                              Navigator.of(sheetContext).pop();
+                              if (SupabaseService.isInitialized &&
+                                  AuthRepository.currentUser != null) {
+                                try {
+                                  await UserProfileRepository
+                                      .updateBiologicalTargets(
                                     primaryObjective: selectedObjective,
                                     currentWeightKg: nextCurrent,
                                     targetWeightKg: nextTarget,
                                     dailyCalories: nextCalories,
                                     proteinGrams: nextProtein,
-                                    proteinPercent: proteinPct,
                                     carbsGrams: nextCarbs,
-                                    carbsPercent: carbsPct,
                                     fatsGrams: nextFats,
                                     activityTier: selectedActivity,
                                   );
-                                });
-                                Navigator.of(sheetContext).pop();
-                                if (SupabaseService.isInitialized &&
-                                    AuthRepository.currentUser != null) {
-                                  UserProfileRepository.updateBiologicalTargets(
-                                    primaryObjective: selectedObjective,
-                                    currentWeightKg: nextCurrent,
-                                    targetWeightKg: nextTarget,
-                                    dailyCalories: nextCalories,
-                                    proteinGrams: nextProtein,
-                                    carbsGrams: nextCarbs,
-                                    fatsGrams: nextFats,
-                                    activityTier: selectedActivity,
-                                  ).catchError((Object err) {
-                                    if (mounted) {
-                                      showProfileToast(
-                                        context,
-                                        AuthRepository.friendlyErrorMessage(
-                                            err),
-                                      );
-                                    }
-                                  });
+                                  if (!mounted) return;
+                                  showProfileToast(
+                                    context,
+                                    context.tr(
+                                      'Biological targets updated successfully',
+                                      'تم حفظ الأهداف الحيوية بنجاح',
+                                    ),
+                                  );
+                                } catch (err) {
+                                  if (!mounted) return;
+                                  showProfileToast(
+                                    context,
+                                    AuthRepository.friendlyErrorMessage(err),
+                                    isError: true,
+                                  );
                                 }
+                              } else {
                                 showProfileToast(
                                   context,
-                                  'Biological targets updated successfully',
+                                  context.tr(
+                                    'Biological targets updated successfully',
+                                    'تم حفظ الأهداف الحيوية بنجاح',
+                                  ),
                                 );
+                              }
                             },
                           ),
                         ),

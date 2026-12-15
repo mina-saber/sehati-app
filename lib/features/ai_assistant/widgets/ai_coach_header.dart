@@ -161,9 +161,11 @@ class AiCoachHeader extends StatelessWidget {
                 Expanded(
                   flex: 4,
                   child: Text(
-                    'Daily Balance Context:',
+                    context.tr('Daily Balance Context:', 'ملخص التوازن اليومي:'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.labelChip.copyWith(
-                      color: AppColors.textPrimary,
+                      color: colors.onSurface,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -187,21 +189,23 @@ class AiCoachHeader extends StatelessWidget {
                       Text(
                         '•',
                         style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
                       RichText(
                         text: TextSpan(
                           style: AppTextStyles.labelChip.copyWith(
-                            color: AppColors.textSecondary,
+                            color: colors.onSurfaceVariant,
                             fontWeight: FontWeight.w500,
                           ),
                           children: <TextSpan>[
-                            const TextSpan(text: 'Deficit: '),
+                            TextSpan(
+                              text: context.tr('Deficit: ', 'العجز: '),
+                            ),
                             TextSpan(
                               text: '${balance.deficitKcal}',
                               style: AppTextStyles.labelChip.copyWith(
-                                color: AppColors.textPrimary,
+                                color: colors.onSurface,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),

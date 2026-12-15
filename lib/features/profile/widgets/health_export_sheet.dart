@@ -8,11 +8,10 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../shared/repositories/auth_repository.dart';
 import '../../../shared/repositories/user_profile_repository.dart';
-import 'profile_toast.dart';
 import 'settings_components.dart';
 
-/// Interactive modal sheet for exporting live health records (`csv`, `json`,
-/// or `summary`) with file saving and one-tap clipboard copy.
+/// Interactive modal sheet for exporting live health records (`pdf` or `csv`)
+/// directly to the phone's `Downloads/SEHATI/` folder, with preview & copy.
 class HealthExportSheet {
   static Future<void> show(BuildContext context) async {
     await showModalBottomSheet<void>(
@@ -34,24 +33,56 @@ class _HealthExportSheetBody extends StatefulWidget {
 class _HealthExportSheetBodyState extends State<_HealthExportSheetBody> {
   bool _isExporting = false;
   HealthExportResult? _result;
+  String? _errorMessage;
+  String? _inlineNotice;
 
   Future<void> _runExport(String format) async {
     if (_isExporting) return;
-    setState(() => _isExporting = true);
+    setState(() {
+      _isExporting = true;
+      _errorMessage = null;
+      _inlineNotice = null;
+    });
     try {
       final HealthExportResult res =
           await UserProfileRepository.exportPersonalHealthData(format: format);
       if (!mounted) return;
+      if (res.savedPath == null) {
+        setState(() {
+          _result = res;
+          _inlineNotice = context.tr(
+            'Report prepared (${res.recordCount} records), but direct storage write was unavailable. Use Copy below.',
+            'تم تجهيز التقرير (${res.recordCount} سجل)، لكن تعذر الحفظ المباشر على الذاكرة. استخدم زر النسخ بالأسفل.',
+          );
+        });
+        return;
+      }
       setState(() => _result = res);
     } catch (error) {
       if (!mounted) return;
-      showProfileToast(
-        context,
-        AuthRepository.friendlyErrorMessage(error),
-      );
+      setState(() {
+        _errorMessage = AuthRepository.friendlyErrorMessage(error);
+      });
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }
+  }
+
+  Future<void> _openExportedFile() async {
+    final HealthExportResult? res = _result;
+    final String? uri = res?.contentUri;
+    if (res == null || uri == null) return;
+    final bool opened = await UserProfileRepository.openExportedFile(
+      contentUri: uri,
+      format: res.format,
+    );
+    if (!mounted || opened) return;
+    setState(() {
+      _inlineNotice = context.tr(
+        'Saved in ${res.savedPath ?? 'Downloads/SEHATI'} — open it via your Files app.',
+        'تم الحفظ في ${res.savedPath ?? 'Downloads/SEHATI'} — افتحه من تطبيق الملفات.',
+      );
+    });
   }
 
   Future<void> _copyContent() async {
@@ -59,13 +90,12 @@ class _HealthExportSheetBodyState extends State<_HealthExportSheetBody> {
     if (res == null) return;
     await Clipboard.setData(ClipboardData(text: res.content));
     if (!mounted) return;
-    showProfileToast(
-      context,
-      context.tr(
-        'Health export copied to clipboard!',
-        'تم نسخ ملف التصدير إلى الحافظة!',
-      ),
-    );
+    setState(() {
+      _inlineNotice = context.tr(
+        'Copied to clipboard successfully!',
+        'تم نسخ محتوى التقرير بنجاح!',
+      );
+    });
   }
 
   @override
@@ -95,6 +125,21 @@ class _HealthExportSheetBodyState extends State<_HealthExportSheetBody> {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     _FormatTile(
+                      icon: Icons.picture_as_pdf_rounded,
+                      iconColor: AppColors.accentAI,
+                      title: context.tr(
+                        'Clinical Health Report (PDF)',
+                        'تقرير صحي متكامل (PDF)',
+                      ),
+                      subtitle: context.tr(
+                        'Formatted report ready for your doctor or sharing',
+                        'تقرير منسق جاهز للطبيب أو المشاركة والطباعة',
+                      ),
+                      disabled: _isExporting,
+                      onTap: () => _runExport('pdf'),
+                    ),
+                    const SizedBox(height: AppSpacing.space8),
+                    _FormatTile(
                       icon: Icons.table_chart_outlined,
                       iconColor: AppColors.primary,
                       title: context.tr(
@@ -108,39 +153,65 @@ class _HealthExportSheetBodyState extends State<_HealthExportSheetBody> {
                       disabled: _isExporting,
                       onTap: () => _runExport('csv'),
                     ),
-                    const SizedBox(height: AppSpacing.space8),
-                    _FormatTile(
-                      icon: Icons.description_outlined,
-                      iconColor: AppColors.accentAI,
-                      title: context.tr(
-                        'Clinical Summary Report (TXT)',
-                        'ملخص طبي منسق (TXT)',
+                    if (_errorMessage != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.space12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(AppSpacing.space12),
+                        decoration: BoxDecoration(
+                          color: AppColors.error.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          border: Border.all(
+                            color: AppColors.error.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              color: AppColors.error,
+                              size: 20,
+                            ),
+                            const SizedBox(width: AppSpacing.space8),
+                            Expanded(
+                              child: Text(
+                                context.tr(
+                                  'Export failed: $_errorMessage',
+                                  'فشل التصدير: $_errorMessage',
+                                ),
+                                style: AppTextStyles.bodySmall.copyWith(
+                                  color: AppColors.error,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      subtitle: context.tr(
-                        'Readable report for your doctor or dietitian',
-                        'تقرير واضح جاهز للطبيب أو أخصائي التغذية',
-                      ),
-                      disabled: _isExporting,
-                      onTap: () => _runExport('summary'),
-                    ),
-                    const SizedBox(height: AppSpacing.space8),
-                    _FormatTile(
-                      icon: Icons.data_object_rounded,
-                      iconColor: AppColors.secondary,
-                      title: context.tr(
-                        'Full Data Backup (JSON)',
-                        'نسخة احتياطية كاملة (JSON)',
-                      ),
-                      subtitle: context.tr(
-                        'Structured machine-readable health archive',
-                        'أرشيف كامل للبيانات بصيغة JSON',
-                      ),
-                      disabled: _isExporting,
-                      onTap: () => _runExport('json'),
-                    ),
+                    ],
                     if (_isExporting) ...<Widget>[
                       const SizedBox(height: AppSpacing.space16),
-                      const Center(child: CircularProgressIndicator()),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          const SizedBox(width: AppSpacing.space8),
+                          Text(
+                            context.tr(
+                              'Generating file & saving to Downloads...',
+                              'جاري تجهيز الملف وحفظه في التنزيلات...',
+                            ),
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ],
                 )
@@ -151,39 +222,75 @@ class _HealthExportSheetBodyState extends State<_HealthExportSheetBody> {
                     Container(
                       padding: const EdgeInsets.all(AppSpacing.space12),
                       decoration: BoxDecoration(
-                        color: AppColors.primaryContainer.withValues(alpha: 0.4),
+                        color: AppColors.primaryContainer.withValues(alpha: 0.5),
                         borderRadius: BorderRadius.circular(AppRadius.sm),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.35),
+                        ),
                       ),
-                      child: Column(
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Text(
-                            context.tr(
-                              'Export Ready (${res.recordCount} records)',
-                              'التصدير جاهز (${res.recordCount} سجل)',
-                            ),
-                            style: AppTextStyles.titleSmall.copyWith(
-                              color: AppColors.primaryDark,
-                            ),
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            color: AppColors.primary,
+                            size: 22,
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            res.savedPath != null
-                                ? context.tr(
-                                    'Saved to: ${res.savedPath}',
-                                    'تم الحفظ في: ${res.savedPath}',
-                                  )
-                                : context.tr(
-                                    'Ready to copy (${res.fileName})',
-                                    'جاهز للنسخ (${res.fileName})',
+                          const SizedBox(width: AppSpacing.space8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  context.tr(
+                                    'Export Completed (${res.recordCount} records)',
+                                    'تم التصدير بنجاح (${res.recordCount} سجل)',
                                   ),
-                            style: AppTextStyles.bodySmall.copyWith(
-                              color: colors.onSurface,
+                                  style: AppTextStyles.titleSmall.copyWith(
+                                    color: AppColors.primaryDark,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  res.savedPath != null
+                                      ? context.tr(
+                                          'Saved to: ${res.savedPath}',
+                                          'تم الحفظ في: ${res.savedPath}',
+                                        )
+                                      : context.tr(
+                                          'Ready to copy (${res.fileName})',
+                                          'جاهز للنسخ (${res.fileName})',
+                                        ),
+                                  style: AppTextStyles.bodySmall.copyWith(
+                                    color: colors.onSurface,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
+                    if (_inlineNotice != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.space8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.space12,
+                          vertical: AppSpacing.space8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(AppRadius.xs),
+                        ),
+                        child: Text(
+                          _inlineNotice!,
+                          style: AppTextStyles.bodySmall.copyWith(
+                            color: AppColors.primaryDark,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.space12),
                     Container(
                       height: 180,
@@ -215,14 +322,35 @@ class _HealthExportSheetBodyState extends State<_HealthExportSheetBody> {
                         ),
                         const SizedBox(width: AppSpacing.space8),
                         Expanded(
-                          child: CustomButton(
-                            text: context.tr('Copy Report', 'نسخ التقرير'),
-                            leadingIcon: const Icon(Icons.copy_rounded, size: 18),
-                            onPressed: _copyContent,
-                          ),
+                          child: res.contentUri != null
+                              ? CustomButton(
+                                  text: context.tr('Open File', 'فتح الملف'),
+                                  leadingIcon: const Icon(
+                                    Icons.open_in_new_rounded,
+                                    size: 18,
+                                  ),
+                                  onPressed: _openExportedFile,
+                                )
+                              : CustomButton(
+                                  text: context.tr('Copy Report', 'نسخ التقرير'),
+                                  leadingIcon: const Icon(
+                                    Icons.copy_rounded,
+                                    size: 18,
+                                  ),
+                                  onPressed: _copyContent,
+                                ),
                         ),
                       ],
                     ),
+                    if (res.contentUri != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.space8),
+                      CustomButton(
+                        text: context.tr('Copy Report Text', 'نسخ نص التقرير'),
+                        variant: CustomButtonVariant.secondary,
+                        leadingIcon: const Icon(Icons.copy_rounded, size: 18),
+                        onPressed: _copyContent,
+                      ),
+                    ],
                   ],
                 ),
         ),

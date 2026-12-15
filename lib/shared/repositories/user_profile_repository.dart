@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/supabase/supabase_service.dart';
@@ -9,6 +10,7 @@ import '../../features/dashboard/data/dashboard_mock_data.dart';
 import '../../features/profile/data/profile_mock_data.dart';
 import '../../features/user_setup/data/user_setup_mock_data.dart';
 import '../../features/user_setup/data/user_setup_models.dart';
+import '../services/health_pdf_generator.dart';
 
 /// Result returned after exporting the user's personal health data.
 class HealthExportResult {
@@ -18,6 +20,7 @@ class HealthExportResult {
     required this.content,
     required this.recordCount,
     this.savedPath,
+    this.contentUri,
   });
 
   final String fileName;
@@ -25,6 +28,7 @@ class HealthExportResult {
   final String content;
   final int recordCount;
   final String? savedPath;
+  final String? contentUri;
 }
 
 /// Repository synchronizing user onboarding setup, active goals,
@@ -493,10 +497,14 @@ abstract final class UserProfileRepository {
     return publicUrl;
   }
 
+  static const MethodChannel _fileExportChannel = MethodChannel(
+    'com.sehati/file_export',
+  );
+
   /// Exports live health records (`user_profiles`, `user_goals`,
   /// `weight_records`, `daily_nutrition_summaries`, `food_logs`,
-  /// `physical_activity_logs`) into `csv`, `json`, or `summary` format and
-  /// saves the generated file to device storage when writable.
+  /// `physical_activity_logs`) into `pdf` or `csv` format and saves the
+  /// generated file to Android `Downloads/SEHATI/` (or temp fallback).
   static Future<HealthExportResult> exportPersonalHealthData({
     required String format,
   }) async {
@@ -514,16 +522,12 @@ abstract final class UserProfileRepository {
       final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
         client
             .from('user_profiles')
-            .select(
-              'full_name, email, biological_sex, age, height_cm, baseline_weight_kg, current_weight_kg, activity_level, unit_system, streak_days',
-            )
+            .select()
             .eq('id', user.id)
             .maybeSingle(),
         client
             .from('user_goals')
-            .select(
-              'goal_focus, target_weight_kg, daily_calorie_target, protein_target_g, carbs_target_g, fats_target_g, dietary_preference',
-            )
+            .select()
             .eq('user_id', user.id)
             .eq('is_active', true)
             .order('created_at', ascending: false)
@@ -537,19 +541,17 @@ abstract final class UserProfileRepository {
             .limit(60),
         client
             .from('daily_nutrition_summaries')
-            .select(
-              'summary_date, consumed_calories, target_calories, protein_g, carbs_g, fat_g, water_ml, burned_calories, active_minutes, steps',
-            )
+            .select('summary_date, water_ml, burned_calories, active_minutes, steps')
             .eq('user_id', user.id)
             .order('summary_date', ascending: false)
             .limit(30),
         client
             .from('food_logs')
             .select(
-              'log_date, meal_type, meal_name, serving_text, calories, protein_g, carbs_g, fat_g',
+              'logged_date, meal_type, custom_name, grams, calories, protein_g, carbs_g, fat_g, food_products(name, serving_description), meals(title)',
             )
             .eq('user_id', user.id)
-            .order('log_date', ascending: false)
+            .order('logged_date', ascending: false)
             .limit(100),
         client
             .from('physical_activity_logs')
@@ -571,9 +573,85 @@ abstract final class UserProfileRepository {
           .toList();
       foodLogs = (fetched[4] as List<dynamic>)
           .whereType<Map<String, dynamic>>()
+          .map((Map<String, dynamic> row) {
+            final Map<String, dynamic>? product =
+                row['food_products'] as Map<String, dynamic>?;
+            final Map<String, dynamic>? meal =
+                row['meals'] as Map<String, dynamic>?;
+            final String resolvedName =
+                ((row['custom_name'] as String?)?.trim().isNotEmpty == true
+                    ? row['custom_name'] as String
+                    : null) ??
+                (product?['name'] as String?) ??
+                (meal?['title'] as String?) ??
+                'Logged Food';
+            final String resolvedServing =
+                (product?['serving_description'] as String?) ??
+                (row['grams'] != null ? '${row['grams']}g' : '1 serving');
+            return <String, dynamic>{
+              ...row,
+              'log_date': row['logged_date'] ?? '',
+              'meal_name': resolvedName,
+              'serving_text': resolvedServing,
+            };
+          })
           .toList();
       workouts = (fetched[5] as List<dynamic>)
           .whereType<Map<String, dynamic>>()
+          .toList();
+
+      // Merge per-day food log macros with water/activity summaries.
+      final Map<String, Map<String, dynamic>> mergedByDate =
+          <String, Map<String, dynamic>>{};
+      final int targetCalories =
+          _asInt(goalMap['daily_calorie_target']) ?? 2000;
+      for (final Map<String, dynamic> s in summaries) {
+        final String dateKey = (s['summary_date'] as String?) ?? '';
+        if (dateKey.isEmpty) continue;
+        mergedByDate[dateKey] = <String, dynamic>{
+          ...s,
+          'consumed_calories': 0,
+          'target_calories': targetCalories,
+          'protein_g': 0,
+          'carbs_g': 0,
+          'fat_g': 0,
+        };
+      }
+      for (final Map<String, dynamic> f in foodLogs) {
+        final String dateKey = (f['log_date'] as String?) ?? '';
+        if (dateKey.isEmpty) continue;
+        final Map<String, dynamic> day = mergedByDate.putIfAbsent(
+          dateKey,
+          () => <String, dynamic>{
+            'summary_date': dateKey,
+            'consumed_calories': 0,
+            'target_calories': targetCalories,
+            'protein_g': 0,
+            'carbs_g': 0,
+            'fat_g': 0,
+            'water_ml': 0,
+            'burned_calories': 0,
+            'steps': 0,
+          },
+        );
+        day['consumed_calories'] =
+            (_asInt(day['consumed_calories']) ?? 0) +
+            (_asInt(f['calories']) ?? 0);
+        day['protein_g'] =
+            (_asInt(day['protein_g']) ?? 0) +
+            (_asDouble(f['protein_g']) ?? 0).round();
+        day['carbs_g'] =
+            (_asInt(day['carbs_g']) ?? 0) +
+            (_asDouble(f['carbs_g']) ?? 0).round();
+        day['fat_g'] =
+            (_asInt(day['fat_g']) ?? 0) +
+            (_asDouble(f['fat_g']) ?? 0).round();
+      }
+      final List<String> sortedDates = mergedByDate.keys.toList()
+        ..sort((String a, String b) => b.compareTo(a));
+      summaries = sortedDates
+          .take(30)
+          .map((String d) => mergedByDate[d]!)
           .toList();
     } else {
       profileMap = <String, dynamic>{
@@ -595,23 +673,25 @@ abstract final class UserProfileRepository {
     final String stamp =
         '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
 
-    final String ext;
-    final String content;
-    if (format == 'json') {
-      ext = 'json';
-      content = const JsonEncoder.withIndent('  ').convert(<String, dynamic>{
-        'exported_at': now.toIso8601String(),
-        'app': 'SEHATI Personal Nutrition',
-        'profile': profileMap,
-        'active_goal': goalMap,
-        'daily_summaries': summaries,
-        'food_logs': foodLogs,
-        'weight_records': weights,
-        'activity_logs': workouts,
-      });
-    } else if (format == 'csv') {
-      ext = 'csv';
-      content = _buildCsvExport(
+    final String normalizedFormat = format == 'csv' ? 'csv' : 'pdf';
+    final String ext = normalizedFormat;
+    final String mimeType =
+        normalizedFormat == 'pdf' ? 'application/pdf' : 'text/csv';
+
+    final String summaryText = _buildClinicalSummaryText(
+      now: now,
+      profile: profileMap,
+      goal: goalMap,
+      summaries: summaries,
+      weights: weights,
+      workouts: workouts,
+    );
+
+    final String previewContent;
+    final Uint8List exportBytes;
+
+    if (normalizedFormat == 'csv') {
+      previewContent = _buildCsvExport(
         profile: profileMap,
         goal: goalMap,
         summaries: summaries,
@@ -619,30 +699,57 @@ abstract final class UserProfileRepository {
         weights: weights,
         workouts: workouts,
       );
+      exportBytes = Uint8List.fromList(utf8.encode(previewContent));
     } else {
-      ext = 'txt';
-      content = _buildClinicalSummaryText(
-        now: now,
+      previewContent = summaryText;
+      exportBytes = await HealthPdfGenerator.buildPdfBytes(
+        summaryText: summaryText,
         profile: profileMap,
         goal: goalMap,
         summaries: summaries,
+        foodLogs: foodLogs,
         weights: weights,
         workouts: workouts,
       );
     }
 
     final String fileName = 'sehati_health_export_$stamp.$ext';
-    final String? savedPath = await _tryWriteExportFile(fileName, content);
+    final ({String? savedPath, String? contentUri}) writeOutcome =
+        await _tryWriteExportBytes(
+          fileName: fileName,
+          mimeType: mimeType,
+          bytes: exportBytes,
+        );
     final int totalRecords =
         weights.length + summaries.length + foodLogs.length + workouts.length;
 
     return HealthExportResult(
       fileName: fileName,
-      format: format,
-      content: content,
-      savedPath: savedPath,
+      format: normalizedFormat,
+      content: previewContent,
+      savedPath: writeOutcome.savedPath,
+      contentUri: writeOutcome.contentUri,
       recordCount: totalRecords,
     );
+  }
+
+  /// Launches the device's viewer for a previously exported MediaStore URI.
+  static Future<bool> openExportedFile({
+    required String contentUri,
+    required String format,
+  }) async {
+    try {
+      final bool? opened = await _fileExportChannel.invokeMethod<bool>(
+        'openExportedUri',
+        <String, dynamic>{
+          'uri': contentUri,
+          'mimeType': format == 'pdf' ? 'application/pdf' : 'text/csv',
+        },
+      );
+      return opened == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   static String _csvCell(Object? val) {
@@ -759,12 +866,31 @@ abstract final class UserProfileRepository {
     return sb.toString();
   }
 
-  static Future<String?> _tryWriteExportFile(
-    String fileName,
-    String content,
-  ) async {
+  static Future<({String? savedPath, String? contentUri})> _tryWriteExportBytes({
+    required String fileName,
+    required String mimeType,
+    required Uint8List bytes,
+  }) async {
+    if (!kIsWeb && Platform.isAndroid) {
+      try {
+        final Map<String, dynamic>? saved =
+            await _fileExportChannel.invokeMapMethod<String, dynamic>(
+              'saveToDownloads',
+              <String, dynamic>{
+                'fileName': fileName,
+                'mimeType': mimeType,
+                'bytes': bytes,
+              },
+            );
+        final String? displayPath = saved?['displayPath'] as String?;
+        final String? uri = saved?['uri'] as String?;
+        if (displayPath != null && displayPath.isNotEmpty) {
+          return (savedPath: displayPath, contentUri: uri);
+        }
+      } catch (_) {}
+    }
+
     final List<String> candidateDirs = <String>[
-      if (Platform.isAndroid) '/storage/emulated/0/Download',
       Directory.systemTemp.path,
     ];
     for (final String dirPath in candidateDirs) {
@@ -772,11 +898,11 @@ abstract final class UserProfileRepository {
         final Directory dir = Directory(dirPath);
         if (!await dir.exists()) continue;
         final File file = File('$dirPath${Platform.pathSeparator}$fileName');
-        await file.writeAsString(content, flush: true);
-        return file.path;
+        await file.writeAsBytes(bytes, flush: true);
+        return (savedPath: file.path, contentUri: null);
       } catch (_) {}
     }
-    return null;
+    return (savedPath: null, contentUri: null);
   }
 
   static String _resolveBestName({

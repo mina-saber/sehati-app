@@ -659,18 +659,24 @@ class _RecipeMacroCol extends StatelessWidget {
       children: <Widget>[
         Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: AppTextStyles.labelSmall.copyWith(
             fontSize: 9.5,
             color: AppColors.textSecondary,
           ),
         ),
         const SizedBox(height: 2),
-        Text(
-          value,
-          style: AppTextStyles.labelButton.copyWith(
-            color: valueColor,
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: AppTextStyles.labelButton.copyWith(
+              color: valueColor,
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+            ),
           ),
         ),
       ],

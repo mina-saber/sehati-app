@@ -356,7 +356,7 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                             'Clinical summary for doctor visit',
                             'ملخص جاهز لزيارة الطبيب أو المختص',
                           ),
-                          badgeText: 'CSV & JSON',
+                          badgeText: 'PDF & CSV',
                           badgeBackground: AppColors.primary.withValues(
                             alpha: 0.1,
                           ),
@@ -527,36 +527,53 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                     Expanded(
                       child: CustomButton(
                         text: 'Save Changes',
-                        onPressed: () {
+                        onPressed: () async {
                           if (!(formKey.currentState?.validate() ?? false)) {
                             return;
                           }
+                          final String nextName = nameCtrl.text.trim();
+                          final String nextEmail = emailCtrl.text.trim();
+                          final String nextInfo = infoCtrl.text.trim();
                           setState(() {
                             _user = _user.copyWith(
-                              fullName: nameCtrl.text.trim(),
-                              email: emailCtrl.text.trim(),
-                              personalSummary: infoCtrl.text.trim(),
+                              fullName: nextName,
+                              email: nextEmail,
+                              personalSummary: nextInfo,
                             );
                           });
                           Navigator.of(sheetContext).pop();
                           if (SupabaseService.isInitialized &&
                               AuthRepository.currentUser != null) {
-                            UserProfileRepository.updateIdentity(
-                              fullName: nameCtrl.text.trim(),
-                              email: emailCtrl.text.trim(),
-                            ).catchError((Object err) {
-                              if (mounted) {
-                                showProfileToast(
-                                  context,
-                                  AuthRepository.friendlyErrorMessage(err),
-                                );
-                              }
-                            });
+                            try {
+                              await UserProfileRepository.updateIdentity(
+                                fullName: nextName,
+                                email: nextEmail,
+                              );
+                              if (!mounted) return;
+                              showProfileToast(
+                                context,
+                                context.tr(
+                                  'Personal profile saved successfully',
+                                  'تم حفظ الملف الشخصي بنجاح',
+                                ),
+                              );
+                            } catch (err) {
+                              if (!mounted) return;
+                              showProfileToast(
+                                context,
+                                AuthRepository.friendlyErrorMessage(err),
+                                isError: true,
+                              );
+                            }
+                          } else {
+                            showProfileToast(
+                              context,
+                              context.tr(
+                                'Personal profile updated',
+                                'تم تحديث الملف الشخصي',
+                              ),
+                            );
                           }
-                          showProfileToast(
-                            context,
-                            'Personal profile updated',
-                          );
                         },
                       ),
                     ),

@@ -14,6 +14,7 @@ import 'package:sehati_app/core/supabase/supabase_service.dart';
 import 'package:sehati_app/core/theme/app_colors.dart';
 import 'package:sehati_app/core/theme/app_theme.dart';
 import 'package:sehati_app/core/theme/app_theme_controller.dart';
+import 'package:sehati_app/features/ai_assistant/screens/ai_nutrition_assistant_screen.dart';
 import 'package:sehati_app/features/ai_assistant/services/ai_voice_service.dart';
 import 'package:sehati_app/features/dashboard/data/dashboard_mock_data.dart';
 import 'package:sehati_app/features/food_scanner/data/egyptian_food_catalog.dart';
@@ -491,4 +492,49 @@ void main() {
       );
     });
   });
+
+  group('Health data export (PDF & CSV)', () {
+    test('exportPersonalHealthData supports pdf and csv offline safely', () async {
+      final HealthExportResult pdfResult =
+          await UserProfileRepository.exportPersonalHealthData(format: 'pdf');
+      expect(pdfResult.format, 'pdf');
+      expect(pdfResult.fileName.endsWith('.pdf'), isTrue);
+      expect(pdfResult.savedPath, isNotNull);
+      final File pdfFile = File(pdfResult.savedPath!);
+      expect(await pdfFile.exists(), isTrue);
+      final Uint8List pdfBytes = await pdfFile.readAsBytes();
+      expect(utf8.decode(pdfBytes.take(8).toList()), startsWith('%PDF-1.4'));
+
+      final HealthExportResult csvResult =
+          await UserProfileRepository.exportPersonalHealthData(format: 'csv');
+      expect(csvResult.format, 'csv');
+      expect(csvResult.fileName.endsWith('.csv'), isTrue);
+      expect(csvResult.content, contains('SEHATI PROFILE & TARGETS'));
+      expect(csvResult.savedPath, isNotNull);
+      expect(await File(csvResult.savedPath!).exists(), isTrue);
+    });
+  });
+
+  testWidgets(
+    'AI Coach history sheet opens without overflow on compact 360x740 screens',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const AiNutritionAssistantScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open Recent Questions modal sheet and verify no overflow occurs.
+      await tester.tap(find.byIcon(Icons.chat_outlined));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

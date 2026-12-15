@@ -46,7 +46,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   int _streakDays = 0;
   List<StreakDayStatus> _streakDaysList = AiAssistantMockData.weeklyStreakDays;
   bool _isQuietHoursAuto = true;
-  String _quietHoursWindow = '10:00 PM – 7:30 AM (Silent)';
+  final String _quietHoursWindow = '10:00 PM – 7:30 AM (Silent)';
 
   @override
   void initState() {

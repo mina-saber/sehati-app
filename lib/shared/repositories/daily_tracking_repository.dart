@@ -332,7 +332,7 @@ abstract final class DailyTrackingRepository {
           'user_id': user.id,
           'logged_date': dateIso,
           'meal_type': _mealTypeToDb(entry.mealType),
-          'source_type': _sourceToDb(entry.source),
+          'source_type': _sourceToDb(entry.source, hasMealId: entry.mealId != null),
           if (entry.foodProductId != null)
             'food_product_id': entry.foodProductId,
           if (entry.mealId != null) 'meal_id': entry.mealId,
@@ -694,16 +694,20 @@ abstract final class DailyTrackingRepository {
         _ => MealType.lunch,
       };
 
-  static String _sourceToDb(FoodEntrySource source) => switch (source) {
-        FoodEntrySource.search => 'search',
+  static String _sourceToDb(
+    FoodEntrySource source, {
+    bool hasMealId = false,
+  }) =>
+      switch (source) {
+        FoodEntrySource.search => hasMealId ? 'meal_plan' : 'manual',
         FoodEntrySource.barcode => 'barcode',
-        FoodEntrySource.custom => 'custom',
+        FoodEntrySource.custom => 'manual',
         FoodEntrySource.aiScan => 'ai_scan',
       };
 
   static FoodEntrySource _sourceFromDb(String? value) => switch (value) {
         'barcode' => FoodEntrySource.barcode,
-        'custom' => FoodEntrySource.custom,
+        'manual' || 'custom' => FoodEntrySource.custom,
         'ai_scan' => FoodEntrySource.aiScan,
         _ => FoodEntrySource.search,
       };

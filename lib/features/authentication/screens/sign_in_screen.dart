@@ -52,7 +52,7 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _isSubmitting = false;
   bool _showSuccessAlert = false;
   bool _awaitingExternalOAuth = false;
-  String _welcomeName = AuthMockData.demoUser.firstName;
+  String _welcomeName = 'Friend';
   Timer? _submitTimer;
   Timer? _routeTimer;
   StreamSubscription<AuthState>? _authSub;

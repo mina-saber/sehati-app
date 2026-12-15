@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -34,6 +36,23 @@ class ProgressOverviewSnapshot {
 
   final WeightSummary summary;
   final List<double> weightPoints;
+}
+
+/// Live activity & weekly rhythm snapshot for Screen 19.
+class ActivityTrackerSnapshot {
+  const ActivityTrackerSnapshot({
+    required this.workouts,
+    required this.persistedStepsToday,
+    required this.weeklyBars,
+    required this.completedDays,
+    required this.streakDays,
+  });
+
+  final List<WorkoutEntry> workouts;
+  final int persistedStepsToday;
+  final List<WeeklyBar> weeklyBars;
+  final int completedDays;
+  final int streakDays;
 }
 
 /// Repository powering Screen 17 (Weight Tracker), Screen 19 (Activity Tracker),
@@ -305,7 +324,7 @@ abstract final class HealthProgressRepository {
   }
 
   /// Deletes a workout log from `public.physical_activity_logs` and updates today's summary.
-  static Future<void> deleteWorkout(String id) async {
+  static Future<void> deleteWorkout(String id, {int phoneSteps = 0}) async {
     final SupabaseClient? client = SupabaseService.clientOrNull;
     final User? user = client?.auth.currentUser;
     final int? dbId = int.tryParse(id);
@@ -313,8 +332,124 @@ abstract final class HealthProgressRepository {
 
     await client.from('physical_activity_logs').delete().eq('id', dbId);
     final String todayIso = DailyTrackingRepository.isoDate(DateTime.now());
-    await _recomputeTodayActivitySummary(client, user.id, todayIso);
+    await _recomputeTodayActivitySummary(
+      client,
+      user.id,
+      todayIso,
+      phoneStepsOverride: phoneSteps,
+    );
     DailySyncNotifier.instance.notifyActivityChanged();
+  }
+
+  /// Syncs live pedometer steps from the device into today's
+  /// `daily_nutrition_summaries` row without double-counting logged walks/runs.
+  static Future<void> syncPhoneStepsToSummary(int phoneSteps) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null || phoneSteps < 0) return;
+
+    final String todayIso = DailyTrackingRepository.isoDate(DateTime.now());
+    await _recomputeTodayActivitySummary(
+      client,
+      user.id,
+      todayIso,
+      phoneStepsOverride: phoneSteps,
+    );
+    DailySyncNotifier.instance.notifyActivityChanged();
+  }
+
+  /// Fetches live today workouts + real 7-day activity rhythm for Screen 19.
+  static Future<ActivityTrackerSnapshot> fetchActivityTrackerOverview() async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      return ActivityTrackerSnapshot(
+        workouts: List<WorkoutEntry>.of(mockTodayWorkouts),
+        persistedStepsToday: mockBaseSteps,
+        weeklyBars: mockWeeklyRhythm,
+        completedDays: 5,
+        streakDays: 4,
+      );
+    }
+
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    final DateTime start = today.subtract(const Duration(days: 6));
+    final String startIso = DailyTrackingRepository.isoDate(start);
+    final String todayIso = DailyTrackingRepository.isoDate(today);
+
+    try {
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        fetchTodayWorkouts(),
+        client
+            .from('daily_nutrition_summaries')
+            .select('summary_date, burned_calories, steps')
+            .eq('user_id', user.id)
+            .gte('summary_date', startIso)
+            .order('summary_date', ascending: true),
+      ]);
+
+      final List<WorkoutEntry> workouts = fetched[0] as List<WorkoutEntry>;
+      final List<dynamic> summaryRows = fetched[1] as List<dynamic>;
+
+      final Map<String, ({int burned, int steps})> byDate =
+          <String, ({int burned, int steps})>{};
+      for (final dynamic raw in summaryRows) {
+        if (raw is Map<String, dynamic>) {
+          final String? d = raw['summary_date'] as String?;
+          if (d != null) {
+            byDate[d] = (
+              burned: _asInt(raw['burned_calories']) ?? 0,
+              steps: _asInt(raw['steps']) ?? 0,
+            );
+          }
+        }
+      }
+
+      const List<String> shortDays = <String>['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+      int completedDays = 0;
+      final List<bool> dayCompleted = <bool>[];
+      final List<WeeklyBar> bars = List<WeeklyBar>.generate(7, (int i) {
+        final DateTime d = start.add(Duration(days: i));
+        final String iso = DailyTrackingRepository.isoDate(d);
+        final data = byDate[iso];
+        final int burned = data?.burned ?? 0;
+        final int steps = data?.steps ?? 0;
+        final double burnFrac = burned / mockBurnGoal;
+        final double stepFrac = steps / mockStepsGoal;
+        final double frac = math.max(burnFrac, stepFrac).clamp(0.08, 1.0);
+        final bool isDone = burned >= 200 || steps >= 4000;
+        if (isDone) completedDays++;
+        dayCompleted.add(isDone);
+        return WeeklyBar(shortDays[d.weekday - 1], burned == 0 && steps == 0 ? 0.08 : frac);
+      });
+
+      int streak = 0;
+      for (int i = dayCompleted.length - 1; i >= 0; i--) {
+        if (dayCompleted[i]) {
+          streak++;
+        } else if (i < dayCompleted.length - 1) {
+          break;
+        }
+      }
+
+      return ActivityTrackerSnapshot(
+        workouts: workouts,
+        persistedStepsToday: byDate[todayIso]?.steps ?? 0,
+        weeklyBars: bars,
+        completedDays: completedDays,
+        streakDays: streak,
+      );
+    } catch (error) {
+      debugPrint('Failed to fetch activity overview: $error');
+      return ActivityTrackerSnapshot(
+        workouts: List<WorkoutEntry>.of(mockTodayWorkouts),
+        persistedStepsToday: 0,
+        weeklyBars: mockWeeklyRhythm,
+        completedDays: 0,
+        streakDays: 0,
+      );
+    }
   }
 
   /// Loads today's live Nutrition Details summary for Screen 14.
@@ -427,27 +562,45 @@ abstract final class HealthProgressRepository {
             .limit(1)
             .maybeSingle(),
         client
-            .from('daily_nutrition_summaries')
-            .select(
-              'summary_date, consumed_calories, target_calories, protein_g, carbs_g, fat_g, water_ml',
-            )
+            .from('food_logs')
+            .select('logged_date, calories, protein_g, carbs_g, fat_g')
             .eq('user_id', user.id)
-            .gte('summary_date', startIso)
-            .order('summary_date', ascending: true),
+            .gte('logged_date', startIso),
+        client
+            .from('daily_nutrition_summaries')
+            .select('summary_date, water_ml')
+            .eq('user_id', user.id)
+            .gte('summary_date', startIso),
       ]);
 
       final Map<String, dynamic>? goalRow =
           fetched[0] as Map<String, dynamic>?;
-      final List<dynamic> rows = fetched[1] as List<dynamic>;
+      final List<dynamic> foodRows = fetched[1] as List<dynamic>;
+      final List<dynamic> summaryRows = fetched[2] as List<dynamic>;
       final int defaultTarget =
           _asInt(goalRow?['daily_calorie_target']) ?? 1850;
 
-      final Map<String, Map<String, dynamic>> byDate =
-          <String, Map<String, dynamic>>{};
-      for (final dynamic raw in rows) {
+      final Map<String, int> waterByDate = <String, int>{};
+      for (final dynamic raw in summaryRows) {
         if (raw is Map<String, dynamic>) {
           final String? d = raw['summary_date'] as String?;
-          if (d != null) byDate[d] = raw;
+          if (d != null) waterByDate[d] = _asInt(raw['water_ml']) ?? 0;
+        }
+      }
+
+      final Map<String, ({int cal, double p, double c, double f})> foodByDate =
+          <String, ({int cal, double p, double c, double f})>{};
+      for (final dynamic raw in foodRows) {
+        if (raw is Map<String, dynamic>) {
+          final String? d = raw['logged_date'] as String?;
+          if (d == null) continue;
+          final prev = foodByDate[d] ?? (cal: 0, p: 0.0, c: 0.0, f: 0.0);
+          foodByDate[d] = (
+            cal: prev.cal + (_asInt(raw['calories']) ?? 0),
+            p: prev.p + (_asDouble(raw['protein_g']) ?? 0),
+            c: prev.c + (_asDouble(raw['carbs_g']) ?? 0),
+            f: prev.f + (_asDouble(raw['fat_g']) ?? 0),
+          );
         }
       }
 
@@ -464,15 +617,15 @@ abstract final class HealthProgressRepository {
       return List<WeeklyNutritionDayPoint>.generate(7, (int i) {
         final DateTime day = start.add(Duration(days: i));
         final String iso = DailyTrackingRepository.isoDate(day);
-        final Map<String, dynamic>? row = byDate[iso];
+        final agg = foodByDate[iso];
         return WeeklyNutritionDayPoint(
           dayLabel: weekdayShort[day.weekday - 1],
-          calories: _asInt(row?['consumed_calories']) ?? 0,
-          targetCalories: _asInt(row?['target_calories']) ?? defaultTarget,
-          proteinGrams: (_asDouble(row?['protein_g']) ?? 0).round(),
-          carbsGrams: (_asDouble(row?['carbs_g']) ?? 0).round(),
-          fatGrams: (_asDouble(row?['fat_g']) ?? 0).round(),
-          waterLiters: (_asDouble(row?['water_ml']) ?? 0) / 1000.0,
+          calories: agg?.cal ?? 0,
+          targetCalories: defaultTarget,
+          proteinGrams: (agg?.p ?? 0).round(),
+          carbsGrams: (agg?.c ?? 0).round(),
+          fatGrams: (agg?.f ?? 0).round(),
+          waterLiters: (waterByDate[iso] ?? 0) / 1000.0,
         );
       });
     } catch (error) {
@@ -766,31 +919,39 @@ abstract final class HealthProgressRepository {
   static Future<void> _recomputeTodayActivitySummary(
     SupabaseClient client,
     String userId,
-    String dateIso,
-  ) async {
+    String dateIso, {
+    int? phoneStepsOverride,
+  }) async {
     final List<dynamic> rows = await client
         .from('physical_activity_logs')
         .select('calories_burned, duration_minutes, steps')
         .eq('user_id', userId)
         .eq('activity_date', dateIso);
 
-    int totalBurned = 0;
-    int totalMins = 0;
-    int totalSteps = 0;
+    int workoutBurned = 0;
+    int workoutMins = 0;
+    int workoutSteps = 0;
     for (final dynamic item in rows) {
       if (item is Map<String, dynamic>) {
-        totalBurned += _asInt(item['calories_burned']) ?? 0;
-        totalMins += _asInt(item['duration_minutes']) ?? 0;
-        totalSteps += _asInt(item['steps']) ?? 0;
+        workoutBurned += _asInt(item['calories_burned']) ?? 0;
+        workoutMins += _asInt(item['duration_minutes']) ?? 0;
+        workoutSteps += _asInt(item['steps']) ?? 0;
       }
     }
 
     final Map<String, dynamic>? existing = await client
         .from('daily_nutrition_summaries')
-        .select('id')
+        .select('id, steps')
         .eq('user_id', userId)
         .eq('summary_date', dateIso)
         .maybeSingle();
+
+    final int persistedSteps = _asInt(existing?['steps']) ?? 0;
+    final int phoneSteps = phoneStepsOverride ?? persistedSteps;
+    final int extraPhoneSteps = math.max(0, phoneSteps - workoutSteps);
+    final int totalSteps = math.max(phoneSteps, workoutSteps);
+    final int totalBurned = workoutBurned + (extraPhoneSteps * 0.04).round();
+    final int totalMins = workoutMins + (extraPhoneSteps ~/ 100);
 
     if (existing != null) {
       await client.from('daily_nutrition_summaries').update(<String, dynamic>{

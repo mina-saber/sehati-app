@@ -13,10 +13,14 @@ class WeeklyRhythmCard extends StatelessWidget {
     super.key,
     this.completedDays = 5,
     this.streakDays = 4,
+    this.bars = mockWeeklyRhythm,
+    this.todayIndex = mockTodayIndex,
   });
 
   final int completedDays;
   final int streakDays;
+  final List<WeeklyBar> bars;
+  final int todayIndex;
 
   static const double _maxBar = 81;
 
@@ -90,7 +94,7 @@ class WeeklyRhythmCard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: <Widget>[
-                for (int i = 0; i < mockWeeklyRhythm.length; i++) ...<Widget>[
+                for (int i = 0; i < bars.length; i++) ...<Widget>[
                   if (i > 0) const SizedBox(width: AppSpacing.space4),
                   Expanded(child: _bar(context, i)),
                 ],
@@ -104,9 +108,9 @@ class WeeklyRhythmCard extends StatelessWidget {
 
   Widget _bar(BuildContext context, int i) {
     final ColorScheme colors = Theme.of(context).colorScheme;
-    final WeeklyBar bar = mockWeeklyRhythm[i];
-    final bool isToday = i == mockTodayIndex;
-    final bool isFuture = i > mockTodayIndex;
+    final WeeklyBar bar = bars[i];
+    final bool isToday = i == todayIndex;
+    final bool isFuture = i > todayIndex;
     final Color color = isToday
         ? AppColors.primary
         : (isFuture ? colors.tertiaryContainer : colors.primaryContainer);

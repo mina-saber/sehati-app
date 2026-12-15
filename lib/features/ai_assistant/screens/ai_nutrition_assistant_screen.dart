@@ -390,108 +390,127 @@ class _AiNutritionAssistantScreenState
 
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       builder: (BuildContext sheetContext) {
+        final double maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.72;
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.screenMargin,
-              0,
-              AppSpacing.screenMargin,
-              AppSpacing.space24,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: <Widget>[
-                    Text(
-                      sheetContext.tr('Recent Questions', 'المحادثات الأخيرة'),
-                      style: AppTextStyles.headlineMedium.copyWith(
-                        color: Theme.of(sheetContext).colorScheme.onSurface,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenMargin,
+                0,
+                AppSpacing.screenMargin,
+                AppSpacing.space24,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          sheetContext.tr(
+                            'Recent Questions',
+                            'المحادثات الأخيرة',
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.headlineMedium.copyWith(
+                            color: Theme.of(sheetContext).colorScheme.onSurface,
+                          ),
+                        ),
                       ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () async {
-                        Navigator.of(sheetContext).pop();
-                        if (SupabaseService.isInitialized &&
-                            AuthRepository.currentUser != null) {
-                          await PlannerAndAssistantRepository.clearCoachHistory();
-                        }
-                        if (!mounted) return;
-                        setState(() {
-                          _messages = <AiChatMessage>[
-                            AiChatMessage(
-                              id: 'welcome_fresh',
-                              sender: ChatSender.coach,
-                              coachModeBadge: 'SEHATI Gemini Coach',
-                              text: context.tr(
-                                'New conversation started! You have ${_balance.remainingCalories} kcal and ${_balance.remainingProteinGrams}g protein remaining today.',
-                                'بدأت محادثة جديدة! متبقي لك اليوم ${_balance.remainingCalories} سعرة و${_balance.remainingProteinGrams} جم بروتين.',
+                      const SizedBox(width: AppSpacing.space8),
+                      TextButton.icon(
+                        onPressed: () async {
+                          Navigator.of(sheetContext).pop();
+                          if (SupabaseService.isInitialized &&
+                              AuthRepository.currentUser != null) {
+                            await PlannerAndAssistantRepository.clearCoachHistory();
+                          }
+                          if (!mounted) return;
+                          setState(() {
+                            _messages = <AiChatMessage>[
+                              AiChatMessage(
+                                id: 'welcome_fresh',
+                                sender: ChatSender.coach,
+                                coachModeBadge: 'SEHATI Gemini Coach',
+                                text: context.tr(
+                                  'New conversation started! You have ${_balance.remainingCalories} kcal and ${_balance.remainingProteinGrams}g protein remaining today.',
+                                  'بدأت محادثة جديدة! متبقي لك اليوم ${_balance.remainingCalories} سعرة و${_balance.remainingProteinGrams} جم بروتين.',
+                                ),
+                                timestampLabel: context.tr('Now', 'الآن'),
                               ),
-                              timestampLabel: context.tr('Now', 'الآن'),
-                            ),
-                          ];
-                        });
-                      },
-                      icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                      label: Text(
-                        sheetContext.tr('Clear Chat', 'مسح المحادثة'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.space12),
-                if (recentUserQuestions.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text(
-                      sheetContext.tr(
-                        'No questions asked yet in this conversation.',
-                        'لم تسأل أي سؤال بعد في هذه المحادثة.',
-                      ),
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: Theme.of(sheetContext)
-                            .colorScheme
-                            .onSurfaceVariant,
-                      ),
-                    ),
-                  )
-                else
-                  ...recentUserQuestions.map(
-                    (AiChatMessage item) => ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.accentAIContainer,
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                        ),
-                        child: const Icon(
-                          Icons.forum_outlined,
-                          color: AppColors.accentAI,
-                          size: 20,
+                            ];
+                          });
+                        },
+                        icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                        label: Text(
+                          sheetContext.tr('Clear Chat', 'مسح المحادثة'),
                         ),
                       ),
-                      title: Text(
-                        item.text,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.titleSmall,
-                      ),
-                      subtitle: Text(
-                        item.timestampLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.bodySmall,
-                      ),
-                      onTap: () => Navigator.of(sheetContext).pop(),
-                    ),
+                    ],
                   ),
-              ],
+                  const SizedBox(height: AppSpacing.space12),
+                  if (recentUserQuestions.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        sheetContext.tr(
+                          'No questions asked yet in this conversation.',
+                          'لم تسأل أي سؤال بعد في هذه المحادثة.',
+                        ),
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: Theme.of(sheetContext)
+                              .colorScheme
+                              .onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  else
+                    ...recentUserQuestions.map(
+                      (AiChatMessage item) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.accentAIContainer,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                          ),
+                          child: const Icon(
+                            Icons.forum_outlined,
+                            color: AppColors.accentAI,
+                            size: 20,
+                          ),
+                        ),
+                        title: Text(
+                          item.text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.titleSmall,
+                        ),
+                        subtitle: Text(
+                          item.timestampLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodySmall,
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          _inputController
+                            ..text = item.text
+                            ..selection = TextSelection.fromPosition(
+                              TextPosition(offset: item.text.length),
+                            );
+                        },
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         );

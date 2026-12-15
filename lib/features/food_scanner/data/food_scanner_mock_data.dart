@@ -50,21 +50,6 @@ class ScannerPresetMeal {
   final FoodAnalysisResult analysisResult;
 }
 
-/// Barcode lookup item for the Barcode quick-scan dialog on Screen 10.
-class BarcodeFoodPreset {
-  const BarcodeFoodPreset({
-    required this.barcode,
-    required this.name,
-    required this.subtitle,
-    required this.analysisResult,
-  });
-
-  final String barcode;
-  final String name;
-  final String subtitle;
-  final FoodAnalysisResult analysisResult;
-}
-
 /// Local mock data for Screen 10 (`food_scanner`).
 abstract final class FoodScannerMockData {
   static const String salmonSaladImagePath =
@@ -122,21 +107,6 @@ abstract final class FoodScannerMockData {
         ),
       ],
       analysisResult: FoodAnalysisMockData.salmonSaladAnalysisResult,
-    ),
-  ];
-
-  static const List<BarcodeFoodPreset> barcodePresets = <BarcodeFoodPreset>[
-    BarcodeFoodPreset(
-      barcode: '6221039004128',
-      name: 'Greek Yogurt High Protein Bowl',
-      subtitle: '170g · 145 kcal · 18g Protein',
-      analysisResult: FoodAnalysisMockData.greekYogurtBarcodeResult,
-    ),
-    BarcodeFoodPreset(
-      barcode: '8901491101837',
-      name: 'Roasted Almond & Oat Protein Bar',
-      subtitle: '60g · 220 kcal · 20g Protein',
-      analysisResult: FoodAnalysisMockData.proteinBarBarcodeResult,
     ),
   ];
 }

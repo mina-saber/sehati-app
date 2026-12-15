@@ -1133,23 +1133,23 @@ abstract final class PlannerAndAssistantRepository {
       final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
         client
             .from('user_profiles')
-            .select('streak_days')
+            .select()
             .eq('id', user.id)
             .maybeSingle(),
         client
-            .from('daily_nutrition_summaries')
-            .select('summary_date, consumed_calories')
+            .from('food_logs')
+            .select('logged_date, calories')
             .eq('user_id', user.id)
-            .gte('summary_date', startIso),
+            .gte('logged_date', startIso),
       ]);
 
       final Map<String, dynamic>? prof = fetched[0] as Map<String, dynamic>?;
-      final List<dynamic> summaryRows = fetched[1] as List<dynamic>;
+      final List<dynamic> logRows = fetched[1] as List<dynamic>;
       final Set<String> loggedDates = <String>{};
-      for (final dynamic raw in summaryRows) {
+      for (final dynamic raw in logRows) {
         if (raw is Map<String, dynamic>) {
-          final String? date = raw['summary_date'] as String?;
-          final int cal = _asInt(raw['consumed_calories']) ?? 0;
+          final String? date = raw['logged_date'] as String?;
+          final int cal = _asInt(raw['calories']) ?? 0;
           if (date != null && cal > 0) {
             loggedDates.add(date);
           }

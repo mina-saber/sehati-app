@@ -43,7 +43,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   void initState() {
     super.initState();
-    _emailController = TextEditingController(text: AuthMockData.demoUser.email);
+    _emailController = TextEditingController();
   }
 
   @override

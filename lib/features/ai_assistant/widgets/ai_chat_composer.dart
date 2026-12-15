@@ -59,7 +59,7 @@ class AiChatComposer extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           SizedBox(
-            height: 36,
+            height: 42,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: AppSpacing.screenHorizontalPadding,
@@ -70,6 +70,7 @@ class AiChatComposer extends StatelessWidget {
                 final QuickPromptChip chip = promptChips[index];
                 return ActionChip(
                   onPressed: () => onPromptChipTap(chip),
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   backgroundColor:
                       colors.tertiaryContainer.withValues(alpha: 0.72),
                   side: BorderSide(
