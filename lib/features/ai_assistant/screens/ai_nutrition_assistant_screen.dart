@@ -381,6 +381,13 @@ class _AiNutritionAssistantScreenState
   }
 
   void _showConversationHistorySheet() {
+    final List<AiChatMessage> recentUserQuestions = _messages
+        .where((AiChatMessage m) => m.sender == ChatSender.user)
+        .toList()
+        .reversed
+        .take(6)
+        .toList(growable: false);
+
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -401,71 +408,89 @@ class _AiNutritionAssistantScreenState
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
                     Text(
-                      sheetContext.tr('Conversation History', 'سجل المحادثات'),
+                      sheetContext.tr('Recent Questions', 'المحادثات الأخيرة'),
                       style: AppTextStyles.headlineMedium.copyWith(
                         color: Theme.of(sheetContext).colorScheme.onSurface,
                       ),
                     ),
                     TextButton.icon(
-                      onPressed: () {
+                      onPressed: () async {
                         Navigator.of(sheetContext).pop();
+                        if (SupabaseService.isInitialized &&
+                            AuthRepository.currentUser != null) {
+                          await PlannerAndAssistantRepository.clearCoachHistory();
+                        }
+                        if (!mounted) return;
                         setState(() {
-                          _balance = AiAssistantMockData.initialDailyBalance;
-                          _messages = AiAssistantMockData.initialMessages();
+                          _messages = <AiChatMessage>[
+                            AiChatMessage(
+                              id: 'welcome_fresh',
+                              sender: ChatSender.coach,
+                              coachModeBadge: 'SEHATI Gemini Coach',
+                              text: context.tr(
+                                'New conversation started! You have ${_balance.remainingCalories} kcal and ${_balance.remainingProteinGrams}g protein remaining today.',
+                                'بدأت محادثة جديدة! متبقي لك اليوم ${_balance.remainingCalories} سعرة و${_balance.remainingProteinGrams} جم بروتين.',
+                              ),
+                              timestampLabel: context.tr('Now', 'الآن'),
+                            ),
+                          ];
                         });
                       },
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: Text(sheetContext.tr('Reset Demo', 'إعادة ضبط')),
+                      icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                      label: Text(
+                        sheetContext.tr('Clear Chat', 'مسح المحادثة'),
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.space12),
-                ...AiAssistantMockData.conversationHistory.map(
-                  (ConversationHistoryItem item) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: AppColors.accentAIContainer,
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                if (recentUserQuestions.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      sheetContext.tr(
+                        'No questions asked yet in this conversation.',
+                        'لم تسأل أي سؤال بعد في هذه المحادثة.',
                       ),
-                      child: const Icon(
-                        Icons.forum_outlined,
-                        color: AppColors.accentAI,
-                        size: 20,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: Theme.of(sheetContext)
+                            .colorScheme
+                            .onSurfaceVariant,
                       ),
                     ),
-                    title: Text(
-                      item.title,
-                      style: AppTextStyles.titleSmall,
-                    ),
-                    subtitle: Text(
-                      '${item.dateLabel} • ${item.preview}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.bodySmall,
-                    ),
-                    trailing: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceVariant,
-                        borderRadius: AppRadius.pillBorderRadius,
-                      ),
-                      child: Text(
-                        item.modeBadge,
-                        style: AppTextStyles.labelSmall.copyWith(
+                  )
+                else
+                  ...recentUserQuestions.map(
+                    (AiChatMessage item) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.accentAIContainer,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child: const Icon(
+                          Icons.forum_outlined,
                           color: AppColors.accentAI,
-                          fontWeight: FontWeight.w600,
+                          size: 20,
                         ),
                       ),
+                      title: Text(
+                        item.text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.titleSmall,
+                      ),
+                      subtitle: Text(
+                        item.timestampLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.bodySmall,
+                      ),
+                      onTap: () => Navigator.of(sheetContext).pop(),
                     ),
-                    onTap: () => Navigator.of(sheetContext).pop(),
                   ),
-                ),
               ],
             ),
           ),

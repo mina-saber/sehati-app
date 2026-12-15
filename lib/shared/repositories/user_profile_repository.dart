@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -6,6 +9,23 @@ import '../../features/dashboard/data/dashboard_mock_data.dart';
 import '../../features/profile/data/profile_mock_data.dart';
 import '../../features/user_setup/data/user_setup_mock_data.dart';
 import '../../features/user_setup/data/user_setup_models.dart';
+
+/// Result returned after exporting the user's personal health data.
+class HealthExportResult {
+  const HealthExportResult({
+    required this.fileName,
+    required this.format,
+    required this.content,
+    required this.recordCount,
+    this.savedPath,
+  });
+
+  final String fileName;
+  final String format;
+  final String content;
+  final int recordCount;
+  final String? savedPath;
+}
 
 /// Repository synchronizing user onboarding setup, active goals,
 /// biological profile, and settings with Supabase (`user_profiles`,
@@ -438,6 +458,325 @@ abstract final class UserProfileRepository {
       'full_name': fullName.trim(),
       if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
     }).eq('id', user.id);
+  }
+
+  /// Uploads profile avatar bytes to the `avatars` Storage bucket and updates
+  /// `user_profiles.avatar_url`. Returns the new public URL.
+  static Future<String> uploadAndSaveProfileAvatar(
+    Uint8List imageBytes,
+  ) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      throw StateError('Please sign in to upload a profile photo.');
+    }
+
+    final String objectPath =
+        '${user.id}/avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    await client.storage.from('avatars').uploadBinary(
+          objectPath,
+          imageBytes,
+          fileOptions: const FileOptions(
+            contentType: 'image/jpeg',
+            upsert: true,
+          ),
+        );
+
+    final String publicUrl =
+        client.storage.from('avatars').getPublicUrl(objectPath);
+
+    await client
+        .from('user_profiles')
+        .update(<String, dynamic>{'avatar_url': publicUrl})
+        .eq('id', user.id);
+
+    return publicUrl;
+  }
+
+  /// Exports live health records (`user_profiles`, `user_goals`,
+  /// `weight_records`, `daily_nutrition_summaries`, `food_logs`,
+  /// `physical_activity_logs`) into `csv`, `json`, or `summary` format and
+  /// saves the generated file to device storage when writable.
+  static Future<HealthExportResult> exportPersonalHealthData({
+    required String format,
+  }) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+
+    Map<String, dynamic> profileMap = <String, dynamic>{};
+    Map<String, dynamic> goalMap = <String, dynamic>{};
+    List<Map<String, dynamic>> weights = <Map<String, dynamic>>[];
+    List<Map<String, dynamic>> summaries = <Map<String, dynamic>>[];
+    List<Map<String, dynamic>> foodLogs = <Map<String, dynamic>>[];
+    List<Map<String, dynamic>> workouts = <Map<String, dynamic>>[];
+
+    if (client != null && user != null) {
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        client
+            .from('user_profiles')
+            .select(
+              'full_name, email, biological_sex, age, height_cm, baseline_weight_kg, current_weight_kg, activity_level, unit_system, streak_days',
+            )
+            .eq('id', user.id)
+            .maybeSingle(),
+        client
+            .from('user_goals')
+            .select(
+              'goal_focus, target_weight_kg, daily_calorie_target, protein_target_g, carbs_target_g, fats_target_g, dietary_preference',
+            )
+            .eq('user_id', user.id)
+            .eq('is_active', true)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle(),
+        client
+            .from('weight_records')
+            .select('recorded_date, weight_kg, context_tags, note')
+            .eq('user_id', user.id)
+            .order('recorded_date', ascending: false)
+            .limit(60),
+        client
+            .from('daily_nutrition_summaries')
+            .select(
+              'summary_date, consumed_calories, target_calories, protein_g, carbs_g, fat_g, water_ml, burned_calories, active_minutes, steps',
+            )
+            .eq('user_id', user.id)
+            .order('summary_date', ascending: false)
+            .limit(30),
+        client
+            .from('food_logs')
+            .select(
+              'log_date, meal_type, meal_name, serving_text, calories, protein_g, carbs_g, fat_g',
+            )
+            .eq('user_id', user.id)
+            .order('log_date', ascending: false)
+            .limit(100),
+        client
+            .from('physical_activity_logs')
+            .select(
+              'activity_date, title, duration_minutes, calories_burned, steps',
+            )
+            .eq('user_id', user.id)
+            .order('activity_date', ascending: false)
+            .limit(50),
+      ]);
+
+      profileMap = (fetched[0] as Map<String, dynamic>?) ?? <String, dynamic>{};
+      goalMap = (fetched[1] as Map<String, dynamic>?) ?? <String, dynamic>{};
+      weights = (fetched[2] as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      summaries = (fetched[3] as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      foodLogs = (fetched[4] as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      workouts = (fetched[5] as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .toList();
+    } else {
+      profileMap = <String, dynamic>{
+        'full_name': ProfileMockData.initialProfileOverview.fullName,
+        'email': ProfileMockData.initialProfileOverview.email,
+        'current_weight_kg':
+            ProfileMockData.initialProfileOverview.currentWeightKg,
+        'height_cm': ProfileMockData.initialProfileOverview.heightCm,
+      };
+      goalMap = <String, dynamic>{
+        'target_weight_kg':
+            ProfileMockData.initialProfileOverview.targetWeightKg,
+        'daily_calorie_target':
+            ProfileMockData.initialProfileOverview.dailyCalories,
+      };
+    }
+
+    final DateTime now = DateTime.now();
+    final String stamp =
+        '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
+
+    final String ext;
+    final String content;
+    if (format == 'json') {
+      ext = 'json';
+      content = const JsonEncoder.withIndent('  ').convert(<String, dynamic>{
+        'exported_at': now.toIso8601String(),
+        'app': 'SEHATI Personal Nutrition',
+        'profile': profileMap,
+        'active_goal': goalMap,
+        'daily_summaries': summaries,
+        'food_logs': foodLogs,
+        'weight_records': weights,
+        'activity_logs': workouts,
+      });
+    } else if (format == 'csv') {
+      ext = 'csv';
+      content = _buildCsvExport(
+        profile: profileMap,
+        goal: goalMap,
+        summaries: summaries,
+        foodLogs: foodLogs,
+        weights: weights,
+        workouts: workouts,
+      );
+    } else {
+      ext = 'txt';
+      content = _buildClinicalSummaryText(
+        now: now,
+        profile: profileMap,
+        goal: goalMap,
+        summaries: summaries,
+        weights: weights,
+        workouts: workouts,
+      );
+    }
+
+    final String fileName = 'sehati_health_export_$stamp.$ext';
+    final String? savedPath = await _tryWriteExportFile(fileName, content);
+    final int totalRecords =
+        weights.length + summaries.length + foodLogs.length + workouts.length;
+
+    return HealthExportResult(
+      fileName: fileName,
+      format: format,
+      content: content,
+      savedPath: savedPath,
+      recordCount: totalRecords,
+    );
+  }
+
+  static String _csvCell(Object? val) {
+    final String s = (val ?? '').toString().replaceAll('"', '""');
+    return '"$s"';
+  }
+
+  static String _buildCsvExport({
+    required Map<String, dynamic> profile,
+    required Map<String, dynamic> goal,
+    required List<Map<String, dynamic>> summaries,
+    required List<Map<String, dynamic>> foodLogs,
+    required List<Map<String, dynamic>> weights,
+    required List<Map<String, dynamic>> workouts,
+  }) {
+    final StringBuffer sb = StringBuffer('\uFEFF');
+    sb.writeln('SEHATI PROFILE & TARGETS');
+    sb.writeln('Name,Email,Current Weight (kg),Target Weight (kg),Daily Calorie Target');
+    sb.writeln(
+      '${_csvCell(profile['full_name'])},${_csvCell(profile['email'])},${_csvCell(profile['current_weight_kg'])},${_csvCell(goal['target_weight_kg'])},${_csvCell(goal['daily_calorie_target'])}',
+    );
+    sb.writeln();
+    sb.writeln('DAILY NUTRITION SUMMARIES');
+    sb.writeln('Date,Consumed kcal,Target kcal,Protein (g),Carbs (g),Fat (g),Water (ml),Burned kcal,Steps');
+    for (final Map<String, dynamic> s in summaries) {
+      sb.writeln(
+        '${_csvCell(s['summary_date'])},${_csvCell(s['consumed_calories'])},${_csvCell(s['target_calories'])},${_csvCell(s['protein_g'])},${_csvCell(s['carbs_g'])},${_csvCell(s['fat_g'])},${_csvCell(s['water_ml'])},${_csvCell(s['burned_calories'])},${_csvCell(s['steps'])}',
+      );
+    }
+    sb.writeln();
+    sb.writeln('FOOD LOGS');
+    sb.writeln('Date,Meal Slot,Item Name,Serving,Calories,Protein (g),Carbs (g),Fat (g)');
+    for (final Map<String, dynamic> f in foodLogs) {
+      sb.writeln(
+        '${_csvCell(f['log_date'])},${_csvCell(f['meal_type'])},${_csvCell(f['meal_name'])},${_csvCell(f['serving_text'])},${_csvCell(f['calories'])},${_csvCell(f['protein_g'])},${_csvCell(f['carbs_g'])},${_csvCell(f['fat_g'])}',
+      );
+    }
+    sb.writeln();
+    sb.writeln('WEIGHT RECORDS');
+    sb.writeln('Date,Weight (kg),Note');
+    for (final Map<String, dynamic> w in weights) {
+      sb.writeln(
+        '${_csvCell(w['recorded_date'])},${_csvCell(w['weight_kg'])},${_csvCell(w['note'])}',
+      );
+    }
+    sb.writeln();
+    sb.writeln('PHYSICAL ACTIVITY LOGS');
+    sb.writeln('Date,Workout,Duration (min),Calories Burned,Steps');
+    for (final Map<String, dynamic> a in workouts) {
+      sb.writeln(
+        '${_csvCell(a['activity_date'])},${_csvCell(a['title'])},${_csvCell(a['duration_minutes'])},${_csvCell(a['calories_burned'])},${_csvCell(a['steps'])}',
+      );
+    }
+    return sb.toString();
+  }
+
+  static String _buildClinicalSummaryText({
+    required DateTime now,
+    required Map<String, dynamic> profile,
+    required Map<String, dynamic> goal,
+    required List<Map<String, dynamic>> summaries,
+    required List<Map<String, dynamic>> weights,
+    required List<Map<String, dynamic>> workouts,
+  }) {
+    final StringBuffer sb = StringBuffer();
+    sb.writeln('=================================================');
+    sb.writeln('SEHATI PERSONAL HEALTH & CLINICAL SUMMARY');
+    sb.writeln('Generated: ${now.toIso8601String()}');
+    sb.writeln('=================================================');
+    sb.writeln('Patient / Member: ${profile['full_name'] ?? 'Member'}');
+    sb.writeln('Email: ${profile['email'] ?? '-'}');
+    sb.writeln(
+      'Biometrics: Age ${profile['age'] ?? '-'} | Sex ${profile['biological_sex'] ?? '-'} | Height ${profile['height_cm'] ?? '-'} cm',
+    );
+    sb.writeln(
+      'Weight: Current ${profile['current_weight_kg'] ?? '-'} kg -> Goal ${goal['target_weight_kg'] ?? '-'} kg',
+    );
+    sb.writeln(
+      'Daily Targets: ${goal['daily_calorie_target'] ?? '-'} kcal | P ${goal['protein_target_g'] ?? '-'}g | C ${goal['carbs_target_g'] ?? '-'}g | F ${goal['fats_target_g'] ?? '-'}g',
+    );
+    sb.writeln();
+    sb.writeln('--- RECENT DAILY NUTRITION (Up to 7 Days) ---');
+    if (summaries.isEmpty) {
+      sb.writeln('No daily nutrition summaries recorded yet.');
+    } else {
+      for (final Map<String, dynamic> s in summaries.take(7)) {
+        sb.writeln(
+          '${s['summary_date']}: ${s['consumed_calories'] ?? 0} / ${s['target_calories'] ?? 0} kcal | P ${s['protein_g'] ?? 0}g | C ${s['carbs_g'] ?? 0}g | F ${s['fat_g'] ?? 0}g | Water ${s['water_ml'] ?? 0}ml',
+        );
+      }
+    }
+    sb.writeln();
+    sb.writeln('--- RECENT WEIGH-INS (Up to 10) ---');
+    if (weights.isEmpty) {
+      sb.writeln('No weight logs recorded yet.');
+    } else {
+      for (final Map<String, dynamic> w in weights.take(10)) {
+        sb.writeln(
+          '${w['recorded_date']}: ${w['weight_kg']} kg${(w['note'] as String?)?.isNotEmpty == true ? ' (${w['note']})' : ''}',
+        );
+      }
+    }
+    sb.writeln();
+    sb.writeln('--- RECENT WORKOUTS (Up to 10) ---');
+    if (workouts.isEmpty) {
+      sb.writeln('No activity logs recorded yet.');
+    } else {
+      for (final Map<String, dynamic> a in workouts.take(10)) {
+        sb.writeln(
+          '${a['activity_date']}: ${a['title']} (${a['duration_minutes']} min, ${a['calories_burned']} kcal burned)',
+        );
+      }
+    }
+    return sb.toString();
+  }
+
+  static Future<String?> _tryWriteExportFile(
+    String fileName,
+    String content,
+  ) async {
+    final List<String> candidateDirs = <String>[
+      if (Platform.isAndroid) '/storage/emulated/0/Download',
+      Directory.systemTemp.path,
+    ];
+    for (final String dirPath in candidateDirs) {
+      try {
+        final Directory dir = Directory(dirPath);
+        if (!await dir.exists()) continue;
+        final File file = File('$dirPath${Platform.pathSeparator}$fileName');
+        await file.writeAsString(content, flush: true);
+        return file.path;
+      } catch (_) {}
+    }
+    return null;
   }
 
   static String _resolveBestName({

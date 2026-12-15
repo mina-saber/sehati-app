@@ -43,6 +43,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   late List<NotificationItem> _notifications;
   late List<NotificationPreference> _preferences;
   late bool _isInitialLoading;
+  int _streakDays = 0;
+  List<StreakDayStatus> _streakDaysList = AiAssistantMockData.weeklyStreakDays;
   bool _isQuietHoursAuto = true;
   String _quietHoursWindow = '10:00 PM – 7:30 AM (Silent)';
 
@@ -64,11 +66,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       return;
     }
     try {
-      final List<NotificationItem> live =
-          await PlannerAndAssistantRepository.fetchNotifications();
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        PlannerAndAssistantRepository.fetchNotifications(),
+        PlannerAndAssistantRepository.fetchWeeklyStreakProgress(),
+      ]);
+      final List<NotificationItem> live = fetched[0] as List<NotificationItem>;
+      final ({int streakDays, List<StreakDayStatus> days}) streak =
+          fetched[1] as ({int streakDays, List<StreakDayStatus> days});
       if (!mounted) return;
       setState(() {
         _notifications = live;
+        _streakDays = streak.streakDays;
+        _streakDaysList = streak.days;
         _isInitialLoading = false;
       });
     } catch (_) {
@@ -92,15 +101,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
       await PlannerAndAssistantRepository.markAllNotificationsRead();
     }
-  }
-
-  void _resetDemoReminders() {
-    setState(() {
-      _notifications = AiAssistantMockData.initialNotifications();
-      _preferences = AiAssistantMockData.initialPreferences();
-      _isQuietHoursAuto = true;
-      _quietHoursWindow = '10:00 PM – 7:30 AM (Silent)';
-    });
   }
 
   void _handleLogDinner(String id) {
@@ -453,18 +453,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             onSelected: (String value) {
               if (value == 'mark_read') {
                 _markAllRead();
-              } else if (value == 'reset') {
-                _resetDemoReminders();
               }
             },
             itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
               PopupMenuItem<String>(
                 value: 'mark_read',
                 child: Text(context.tr('Mark all as read', 'تحديد الكل كمقروء')),
-              ),
-              PopupMenuItem<String>(
-                value: 'reset',
-                child: Text(context.tr('Reset demo reminders', 'إعادة ضبط التنبيهات')),
               ),
             ],
           ),
@@ -566,9 +560,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ],
           ),
           const SizedBox(height: AppSpacing.space12),
-          const StreakMomentumCard(
-            streakDays: 12,
-            days: AiAssistantMockData.weeklyStreakDays,
+          StreakMomentumCard(
+            streakDays: _streakDays,
+            days: _streakDaysList,
           ),
           const SizedBox(height: AppSpacing.space24),
           Row(

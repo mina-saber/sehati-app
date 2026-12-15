@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/localization/app_localizations.dart';
@@ -12,6 +15,7 @@ import '../../../shared/repositories/auth_repository.dart';
 import '../../../shared/repositories/user_profile_repository.dart';
 import '../data/profile_mock_data.dart';
 import '../widgets/biological_blueprint_card.dart';
+import '../widgets/health_export_sheet.dart';
 import '../widgets/profile_bottom_nav.dart';
 import '../widgets/profile_hero_card.dart';
 import '../widgets/profile_preferences_and_actions.dart';
@@ -53,8 +57,10 @@ class Screen22ProfileAndSettings extends StatefulWidget {
 
 class _Screen22ProfileAndSettingsState
     extends State<Screen22ProfileAndSettings> {
+  final ImagePicker _imagePicker = ImagePicker();
   ProfileOverviewData _profile = ProfileMockData.initialProfileOverview;
   late bool _isInitialLoading;
+  bool _isUploadingAvatar = false;
 
   @override
   void initState() {
@@ -214,19 +220,97 @@ class _Screen22ProfileAndSettingsState
     );
   }
 
+  Future<void> _pickAndUploadAvatar(
+    ImageSource source,
+    BuildContext sheetContext,
+  ) async {
+    if (_isUploadingAvatar) return;
+    try {
+      final XFile? file = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 800,
+        imageQuality: 85,
+      );
+      if (file == null) return;
+      final Uint8List bytes = await file.readAsBytes();
+      if (bytes.isEmpty) return;
+
+      if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+      if (mounted) setState(() => _isUploadingAvatar = true);
+
+      if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+        final String newUrl =
+            await UserProfileRepository.uploadAndSaveProfileAvatar(bytes);
+        if (!mounted) return;
+        setState(() {
+          _profile = _profile.copyWith(avatarUrl: newUrl);
+        });
+      }
+      if (!mounted) return;
+      showProfileToast(
+        context,
+        context.tr(
+          'Profile photo updated successfully!',
+          'تم تحديث صورة البروفايل بنجاح!',
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showProfileToast(
+        context,
+        AuthRepository.friendlyErrorMessage(error),
+      );
+    } finally {
+      if (mounted) setState(() => _isUploadingAvatar = false);
+    }
+  }
+
   Future<void> _openAvatarPickerSheet() async {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (BuildContext sheetContext) {
         return SettingsSheetContainer(
-          title: 'Update Profile Photo',
-          subtitle: 'Choose a local avatar preset for your SEHATI profile',
+          title: sheetContext.tr('Update Profile Photo', 'تغيير صورة البروفايل'),
+          subtitle: sheetContext.tr(
+            'Upload a photo from your device or choose a preset avatar',
+            'اختر صورة من جهازك أو التقط صورة جديدة أو اختر صورة جاهزة',
+          ),
           leadingIcon: Icons.photo_camera_rounded,
           leadingBackground: AppColors.primaryContainer,
           leadingColor: AppColors.primaryDark,
           child: Column(
             children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pickAndUploadAvatar(
+                        ImageSource.gallery,
+                        sheetContext,
+                      ),
+                      icon: const Icon(Icons.photo_library_outlined, size: 18),
+                      label: Text(
+                        sheetContext.tr('Gallery', 'من المعرض'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.space12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pickAndUploadAvatar(
+                        ImageSource.camera,
+                        sheetContext,
+                      ),
+                      icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                      label: Text(
+                        sheetContext.tr('Camera', 'التقاط صورة'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.space12),
               Row(
                 children: <Widget>[
                   Expanded(
@@ -244,7 +328,10 @@ class _Screen22ProfileAndSettingsState
                         Navigator.of(sheetContext).pop();
                         showProfileToast(
                           context,
-                          'Profile photo updated successfully',
+                          context.tr(
+                            'Profile photo updated successfully',
+                            'تم تحديث صورة البروفايل بنجاح',
+                          ),
                         );
                       },
                     ),
@@ -265,7 +352,10 @@ class _Screen22ProfileAndSettingsState
                         Navigator.of(sheetContext).pop();
                         showProfileToast(
                           context,
-                          'Profile photo updated successfully',
+                          context.tr(
+                            'Profile photo updated successfully',
+                            'تم تحديث صورة البروفايل بنجاح',
+                          ),
                         );
                       },
                     ),
@@ -274,7 +364,7 @@ class _Screen22ProfileAndSettingsState
               ),
               const SizedBox(height: AppSpacing.space16),
               CustomButton(
-                text: 'Close',
+                text: sheetContext.tr('Close', 'إغلاق'),
                 variant: CustomButtonVariant.secondary,
                 onPressed: () => Navigator.of(sheetContext).pop(),
               ),
@@ -642,75 +732,7 @@ class _Screen22ProfileAndSettingsState
     );
   }
 
-  Future<void> _openExportDataSheet() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      builder: (BuildContext sheetContext) {
-        return SettingsSheetContainer(
-          title: 'Export Personal Health Data',
-          subtitle: 'Choose your clinical summary format',
-          leadingIcon: Icons.download_for_offline_outlined,
-          leadingBackground: AppColors.primaryContainer,
-          leadingColor: AppColors.primaryDark,
-          child: Column(
-            children: <Widget>[
-              ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                tileColor: AppColors.surfaceVariant,
-                leading: const Icon(
-                  Icons.picture_as_pdf_rounded,
-                  color: AppColors.error,
-                ),
-                title: Text(
-                  'Clinical Summary (PDF)',
-                  style: AppTextStyles.titleSmall,
-                ),
-                subtitle: Text(
-                  'Formatted report for physician or dietitian review',
-                  style: AppTextStyles.bodySmall,
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  showProfileToast(
-                    context,
-                    'Exporting clinical health summary (PDF)...',
-                  );
-                },
-              ),
-              const SizedBox(height: AppSpacing.space8),
-              ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                tileColor: AppColors.surfaceVariant,
-                leading: const Icon(
-                  Icons.table_chart_outlined,
-                  color: AppColors.primary,
-                ),
-                title: Text(
-                  'Raw Nutrition Logs (CSV)',
-                  style: AppTextStyles.titleSmall,
-                ),
-                subtitle: Text(
-                  'Spreadsheet-ready daily macros & weight history',
-                  style: AppTextStyles.bodySmall,
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  showProfileToast(
-                    context,
-                    'Exporting nutrition logs (CSV)...',
-                  );
-                },
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Future<void> _openExportDataSheet() => HealthExportSheet.show(context);
 
   Future<void> _openSignOutConfirmDialog() async {
     await showModalBottomSheet<void>(

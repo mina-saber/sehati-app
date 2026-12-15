@@ -46,6 +46,8 @@ class Screen14NutritionDetails extends StatefulWidget {
 
 class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
   late List<NutritionDaySummary> _summaries;
+  List<WeeklyNutritionDayPoint> _weeklyPoints =
+      NutritionPlannerMockData.weeklyTrendPoints;
   int _selectedDayIndex = 2; // Default to Today in mock mode
   bool _isWeeklyMode = false;
   bool _hasLoadedLive = false;
@@ -81,8 +83,14 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
       return;
     }
     try {
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        HealthProgressRepository.fetchNutritionSummaries(),
+        HealthProgressRepository.fetchWeeklyNutritionTrend(),
+      ]);
       final List<NutritionDaySummary> live =
-          await HealthProgressRepository.fetchNutritionSummaries();
+          fetched[0] as List<NutritionDaySummary>;
+      final List<WeeklyNutritionDayPoint> weekly =
+          fetched[1] as List<WeeklyNutritionDayPoint>;
       if (!mounted) return;
       setState(() {
         if (live.isNotEmpty) {
@@ -93,6 +101,9 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
           } else if (_selectedDayIndex >= _summaries.length) {
             _selectedDayIndex = _summaries.length - 1;
           }
+        }
+        if (weekly.isNotEmpty) {
+          _weeklyPoints = weekly;
         }
         _isInitialLoading = false;
       });
@@ -276,7 +287,7 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
                     CaloricBudgetHeroCard(
                       summary: summary,
                       isWeeklyMode: _isWeeklyMode,
-                      weeklyPoints: NutritionPlannerMockData.weeklyTrendPoints,
+                      weeklyPoints: _weeklyPoints,
                     ),
                     const SizedBox(height: AppSpacing.space20),
                     Row(

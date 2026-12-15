@@ -401,6 +401,86 @@ abstract final class HealthProgressRepository {
     }
   }
 
+  /// Fetches the last 7 days of nutrition & hydration summaries for Screen 14's
+  /// Weekly Trend chart from `daily_nutrition_summaries` + `user_goals`.
+  static Future<List<WeeklyNutritionDayPoint>>
+      fetchWeeklyNutritionTrend() async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      return NutritionPlannerMockData.weeklyTrendPoints;
+    }
+
+    try {
+      final DateTime now = DateTime.now();
+      final DateTime start = DateTime(now.year, now.month, now.day)
+          .subtract(const Duration(days: 6));
+      final String startIso = DailyTrackingRepository.isoDate(start);
+
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        client
+            .from('user_goals')
+            .select('daily_calorie_target')
+            .eq('user_id', user.id)
+            .eq('is_active', true)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle(),
+        client
+            .from('daily_nutrition_summaries')
+            .select(
+              'summary_date, consumed_calories, target_calories, protein_g, carbs_g, fat_g, water_ml',
+            )
+            .eq('user_id', user.id)
+            .gte('summary_date', startIso)
+            .order('summary_date', ascending: true),
+      ]);
+
+      final Map<String, dynamic>? goalRow =
+          fetched[0] as Map<String, dynamic>?;
+      final List<dynamic> rows = fetched[1] as List<dynamic>;
+      final int defaultTarget =
+          _asInt(goalRow?['daily_calorie_target']) ?? 1850;
+
+      final Map<String, Map<String, dynamic>> byDate =
+          <String, Map<String, dynamic>>{};
+      for (final dynamic raw in rows) {
+        if (raw is Map<String, dynamic>) {
+          final String? d = raw['summary_date'] as String?;
+          if (d != null) byDate[d] = raw;
+        }
+      }
+
+      const List<String> weekdayShort = <String>[
+        'Mon',
+        'Tue',
+        'Wed',
+        'Thu',
+        'Fri',
+        'Sat',
+        'Sun',
+      ];
+
+      return List<WeeklyNutritionDayPoint>.generate(7, (int i) {
+        final DateTime day = start.add(Duration(days: i));
+        final String iso = DailyTrackingRepository.isoDate(day);
+        final Map<String, dynamic>? row = byDate[iso];
+        return WeeklyNutritionDayPoint(
+          dayLabel: weekdayShort[day.weekday - 1],
+          calories: _asInt(row?['consumed_calories']) ?? 0,
+          targetCalories: _asInt(row?['target_calories']) ?? defaultTarget,
+          proteinGrams: (_asDouble(row?['protein_g']) ?? 0).round(),
+          carbsGrams: (_asDouble(row?['carbs_g']) ?? 0).round(),
+          fatGrams: (_asDouble(row?['fat_g']) ?? 0).round(),
+          waterLiters: (_asDouble(row?['water_ml']) ?? 0) / 1000.0,
+        );
+      });
+    } catch (error) {
+      debugPrint('Failed to load weekly nutrition trend: $error');
+      return NutritionPlannerMockData.weeklyTrendPoints;
+    }
+  }
+
   /// Loads weight summary & adherence for Screen 18 (Progress & Prediction).
   static Future<ProgressOverviewSnapshot> fetchProgressOverview() async {
     final SupabaseClient? client = SupabaseService.clientOrNull;

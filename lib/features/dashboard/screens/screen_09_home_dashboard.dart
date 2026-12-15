@@ -15,6 +15,10 @@ import '../../../shared/repositories/auth_repository.dart';
 import '../../../shared/repositories/daily_sync_notifier.dart';
 import '../../../shared/repositories/daily_tracking_repository.dart';
 import '../../../shared/repositories/health_progress_repository.dart';
+import '../../../shared/repositories/planner_and_assistant_repository.dart';
+import '../../ai_assistant/data/ai_assistant_models.dart';
+import '../../food_diary/data/food_diary_models.dart';
+import '../../nutrition_planner/data/nutrition_planner_models.dart';
 import '../data/dashboard_mock_data.dart';
 import '../widgets/ai_insight_card.dart';
 import '../widgets/caloric_budget_card.dart';
@@ -285,10 +289,36 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
   }
 
   void _handleLogDinner() {
+  Future<void> _openQuickLogDinnerSheet() async {
     if (widget.onScanFoodTap != null) {
       widget.onScanFoodTap!();
       return;
     }
+    List<DashboardMealEntry> suggestions = DashboardMockData.dinnerSuggestions;
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      final Map<MealSlotType, List<PlannedMeal>> bySlot =
+          await PlannerAndAssistantRepository.fetchPublicMealsBySlot();
+      final List<PlannedMeal>? dinners = bySlot[MealSlotType.dinner];
+      if (dinners != null && dinners.isNotEmpty) {
+        suggestions = dinners
+            .take(4)
+            .map(
+              (PlannedMeal m) => DashboardMealEntry(
+                id: m.id,
+                mealType: 'Dinner',
+                timeLabel: '8:00 PM',
+                title: m.title,
+                calories: m.calories,
+                proteinGrams: m.proteinGrams,
+                carbsGrams: m.carbsGrams,
+                fatsGrams: m.fatGrams,
+                iconKey: 'dinner',
+              ),
+            )
+            .toList(growable: false);
+      }
+    }
+    if (!mounted) return;
     showModalBottomSheet<void>(
       context: context,
       builder: (BuildContext sheetContext) {
@@ -320,7 +350,7 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                 ),
               ),
               const SizedBox(height: AppSpacing.space16),
-              ...DashboardMockData.dinnerSuggestions.map(
+              ...suggestions.map(
                 (DashboardMealEntry suggestion) => Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.space8),
                   child: ListTile(
@@ -344,7 +374,8 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                         ),
                       ),
                     ),
-                    onTap: () {
+                    onTap: () async {
+                      Navigator.of(sheetContext).pop();
                       setState(() {
                         _state = _state.copyWith(
                           meals: <DashboardMealEntry>[
@@ -353,7 +384,23 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                           ],
                         );
                       });
-                      Navigator.of(sheetContext).pop();
+                      if (SupabaseService.isInitialized &&
+                          AuthRepository.currentUser != null) {
+                        await DailyTrackingRepository.addFoodLog(
+                          LoggedFoodEntry(
+                            id: suggestion.id,
+                            name: suggestion.title,
+                            servingText: '1 serving',
+                            servingGrams: 250,
+                            baseCalories: suggestion.calories,
+                            baseProteinGrams: suggestion.proteinGrams.toDouble(),
+                            baseCarbsGrams: suggestion.carbsGrams.toDouble(),
+                            baseFatGrams: suggestion.fatsGrams.toDouble(),
+                            mealType: MealType.dinner,
+                            source: FoodEntrySource.search,
+                          ),
+                        );
+                      }
                     },
                   ),
                 ),
@@ -416,11 +463,30 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
     );
   }
 
-  void _handleNotificationsTap() {
+  Future<void> _handleNotificationsTap() async {
     if (widget.onNotificationsTap != null) {
       widget.onNotificationsTap!();
       return;
     }
+    List<({String title, String body, String time})> items =
+        DashboardMockData.notifications;
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      final List<NotificationItem> live =
+          await PlannerAndAssistantRepository.fetchNotifications();
+      if (live.isNotEmpty) {
+        items = live
+            .take(4)
+            .map(
+              (NotificationItem n) => (
+                title: n.title,
+                body: n.insightSummary ?? n.badgeLabel ?? 'SEHATI reminder',
+                time: n.timestampLabel,
+              ),
+            )
+            .toList(growable: false);
+      }
+    }
+    if (!mounted) return;
     showModalBottomSheet<void>(
       context: context,
       builder: (BuildContext sheetContext) {
@@ -442,7 +508,7 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
                 ),
               ),
               const SizedBox(height: AppSpacing.space12),
-              ...DashboardMockData.notifications.map(
+              ...items.map(
                 (({String title, String body, String time}) item) => ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const CircleAvatar(

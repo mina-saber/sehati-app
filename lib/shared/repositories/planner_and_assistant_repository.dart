@@ -1103,6 +1103,84 @@ abstract final class PlannerAndAssistantRepository {
     }
   }
 
+  /// Deletes the user's conversation history in `public.chat_messages`.
+  static Future<void> clearCoachHistory() async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) return;
+    await client.from('chat_messages').delete().eq('user_id', user.id);
+  }
+
+  /// Computes the user's real 7-day logging streak from `user_profiles` and
+  /// `daily_nutrition_summaries` for Screen 21.
+  static Future<({int streakDays, List<StreakDayStatus> days})>
+      fetchWeeklyStreakProgress() async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      return (
+        streakDays: 12,
+        days: AiAssistantMockData.weeklyStreakDays,
+      );
+    }
+
+    try {
+      final DateTime now = DateTime.now();
+      final DateTime start = DateTime(now.year, now.month, now.day)
+          .subtract(const Duration(days: 6));
+      final String startIso = DailyTrackingRepository.isoDate(start);
+
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        client
+            .from('user_profiles')
+            .select('streak_days')
+            .eq('id', user.id)
+            .maybeSingle(),
+        client
+            .from('daily_nutrition_summaries')
+            .select('summary_date, consumed_calories')
+            .eq('user_id', user.id)
+            .gte('summary_date', startIso),
+      ]);
+
+      final Map<String, dynamic>? prof = fetched[0] as Map<String, dynamic>?;
+      final List<dynamic> summaryRows = fetched[1] as List<dynamic>;
+      final Set<String> loggedDates = <String>{};
+      for (final dynamic raw in summaryRows) {
+        if (raw is Map<String, dynamic>) {
+          final String? date = raw['summary_date'] as String?;
+          final int cal = _asInt(raw['consumed_calories']) ?? 0;
+          if (date != null && cal > 0) {
+            loggedDates.add(date);
+          }
+        }
+      }
+
+      const List<String> initials = <String>['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+      final List<StreakDayStatus> days = List<StreakDayStatus>.generate(7, (int i) {
+        final DateTime d = start.add(Duration(days: i));
+        final String iso = DailyTrackingRepository.isoDate(d);
+        return StreakDayStatus(
+          dayLabel: initials[d.weekday - 1],
+          isCompleted: loggedDates.contains(iso),
+          isToday: i == 6,
+        );
+      });
+
+      final int storedStreak = _asInt(prof?['streak_days']) ?? 0;
+      final int streakDays =
+          storedStreak > 0 ? storedStreak : loggedDates.length;
+
+      return (streakDays: streakDays, days: days);
+    } catch (error) {
+      debugPrint('Failed to load streak momentum: $error');
+      return (
+        streakDays: 0,
+        days: AiAssistantMockData.weeklyStreakDays,
+      );
+    }
+  }
+
   /// Marks all user notifications as read in `public.notifications`.
   static Future<void> markAllNotificationsRead() async {
     final SupabaseClient? client = SupabaseService.clientOrNull;

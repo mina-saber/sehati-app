@@ -13,6 +13,7 @@ import '../../../core/widgets/sehati_card.dart';
 import '../../../shared/repositories/auth_repository.dart';
 import '../../../shared/repositories/user_profile_repository.dart';
 import '../data/profile_mock_data.dart';
+import '../widgets/health_export_sheet.dart';
 import '../widgets/profile_bottom_nav.dart';
 import '../widgets/profile_toast.dart';
 import '../widgets/profile_top_bar.dart';
@@ -355,18 +356,12 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                             'Clinical summary for doctor visit',
                             'ملخص جاهز لزيارة الطبيب أو المختص',
                           ),
-                          badgeText: 'PDF & JSON',
+                          badgeText: 'CSV & JSON',
                           badgeBackground: AppColors.primary.withValues(
                             alpha: 0.1,
                           ),
                           badgeTextColor: AppColors.primary,
-                          onTap: () => showProfileToast(
-                            context,
-                            context.tr(
-                              'Preparing Export Package (PDF + JSON)',
-                              'جاري تجهيز ملف التصدير (PDF + JSON)',
-                            ),
-                          ),
+                          onTap: () => HealthExportSheet.show(context),
                         ),
                       ],
                     ),
