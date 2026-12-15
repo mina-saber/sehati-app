@@ -14,6 +14,7 @@ import 'package:sehati_app/core/supabase/supabase_service.dart';
 import 'package:sehati_app/core/theme/app_colors.dart';
 import 'package:sehati_app/core/theme/app_theme.dart';
 import 'package:sehati_app/core/theme/app_theme_controller.dart';
+import 'package:sehati_app/features/ai_assistant/services/ai_voice_service.dart';
 import 'package:sehati_app/features/dashboard/data/dashboard_mock_data.dart';
 import 'package:sehati_app/features/food_scanner/data/egyptian_food_catalog.dart';
 import 'package:sehati_app/features/food_scanner/data/food_analysis_mock_data.dart';
@@ -469,5 +470,25 @@ void main() {
         expect(forecast.trajectoryPoints.last.weightKg, 78.2);
       },
     );
+  });
+
+  group('AI Coach voice & LLM helpers', () {
+    test('containsArabic detects Arabic script cleanly', () {
+      expect(AiVoiceService.containsArabic('مرحباً بك في صحتي'), isTrue);
+      expect(AiVoiceService.containsArabic('Remaining 450 kcal'), isFalse);
+    });
+
+    test('voice STT/TTS methods degrade safely when offline', () async {
+      expect(
+        await PlannerAndAssistantRepository.transcribeVoiceAudio(
+          Uint8List.fromList(<int>[1, 2, 3]),
+        ),
+        isNull,
+      );
+      expect(
+        await PlannerAndAssistantRepository.synthesizeCoachSpeech('Hello'),
+        isNull,
+      );
+    });
   });
 }

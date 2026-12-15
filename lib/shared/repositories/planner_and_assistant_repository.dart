@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -476,11 +478,14 @@ abstract final class PlannerAndAssistantRepository {
   }
 
   /// Sends a user message, persists it to `public.chat_messages`, invokes
-  /// `ai-coach` Edge Function (with calibrated fallback), and saves the reply.
+  /// `ai-coach` Edge Function (Gemini LLM with calibrated fallback), and saves
+  /// the reply.
   static Future<AiChatMessage> sendCoachMessage({
     required String messageText,
     required DailyBalanceContext balance,
     bool isVoice = false,
+    List<AiChatMessage> history = const <AiChatMessage>[],
+    String language = 'en',
   }) async {
     final SupabaseClient? client = SupabaseService.clientOrNull;
     final User? user = client?.auth.currentUser;
@@ -511,18 +516,36 @@ abstract final class PlannerAndAssistantRepository {
       'context_snapshot': snapshot,
     });
 
+    final List<Map<String, String>> formattedHistory = history
+        .where((AiChatMessage m) => m.text.trim().isNotEmpty)
+        .take(8)
+        .map(
+          (AiChatMessage m) => <String, String>{
+            'role': m.sender == ChatSender.user ? 'user' : 'model',
+            'text': m.text.trim(),
+          },
+        )
+        .toList(growable: false);
+
     String replyText = '';
+    String modeBadge = 'SEHATI AI Coach';
     try {
       final FunctionResponse fnResp = await client.functions.invoke(
         'ai-coach',
         body: <String, dynamic>{
+          'action': 'chat',
           'message': messageText.trim(),
+          'language': language,
+          'history': formattedHistory,
           'context_snapshot': snapshot,
         },
       );
       final dynamic data = fnResp.data;
       if (data is Map<String, dynamic> && data['reply'] != null) {
         replyText = data['reply'].toString();
+        if (data['mode'] == 'gemini') {
+          modeBadge = 'SEHATI Gemini Coach';
+        }
       }
     } catch (error) {
       debugPrint('Edge ai-coach fallback used: $error');
@@ -552,12 +575,68 @@ abstract final class PlannerAndAssistantRepository {
     return AiChatMessage(
       id: insertedReply['id'].toString(),
       sender: ChatSender.coach,
-      coachModeBadge: 'SEHATI AI Coach',
+      coachModeBadge: modeBadge,
       text: replyText,
       timestampLabel: 'Just now',
       metabolicBreakdown: localTemplate?.metabolicBreakdown,
       recipeRecommendation: localTemplate?.recipeRecommendation,
     );
+  }
+
+  /// Sends recorded WAV/audio bytes to `ai-coach` (`action: 'stt'`) backed by
+  /// Deepgram Speech-to-Text. Returns the recognized transcript, or `null`.
+  static Future<String?> transcribeVoiceAudio(
+    Uint8List audioBytes, {
+    String mimeType = 'audio/wav',
+    String language = 'en',
+  }) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null || audioBytes.isEmpty) return null;
+
+    try {
+      final FunctionResponse fnResp = await client.functions.invoke(
+        'ai-coach',
+        body: <String, dynamic>{
+          'action': 'stt',
+          'audio_base64': base64Encode(audioBytes),
+          'mime_type': mimeType,
+          'language': language,
+        },
+      );
+      final dynamic data = fnResp.data;
+      if (data is Map<String, dynamic> && data['transcript'] != null) {
+        final String text = data['transcript'].toString().trim();
+        return text.isEmpty ? null : text;
+      }
+    } catch (error) {
+      debugPrint('Voice STT skipped: $error');
+    }
+    return null;
+  }
+
+  /// Requests Deepgram Aura TTS MP3 audio from `ai-coach` (`action: 'tts'`).
+  static Future<Uint8List?> synthesizeCoachSpeech(String text) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null || text.trim().isEmpty) return null;
+
+    try {
+      final FunctionResponse fnResp = await client.functions.invoke(
+        'ai-coach',
+        body: <String, dynamic>{
+          'action': 'tts',
+          'text': text.trim(),
+        },
+      );
+      final dynamic data = fnResp.data;
+      if (data is Map<String, dynamic> && data['audio_base64'] is String) {
+        return base64Decode(data['audio_base64'] as String);
+      }
+    } catch (error) {
+      debugPrint('Voice TTS skipped: $error');
+    }
+    return null;
   }
 
   /// Logs a coach-recommended recipe to `public.food_logs`.

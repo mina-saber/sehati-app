@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -11,6 +12,7 @@ import '../../../shared/repositories/auth_repository.dart';
 import '../../../shared/repositories/planner_and_assistant_repository.dart';
 import '../data/ai_assistant_mock_data.dart';
 import '../data/ai_assistant_models.dart';
+import '../services/ai_voice_service.dart';
 import '../widgets/ai_assistant_top_bar.dart';
 import '../widgets/ai_bottom_nav_bar.dart';
 import '../widgets/ai_chat_bubble.dart';
@@ -47,12 +49,14 @@ class _AiNutritionAssistantScreenState
   final TextEditingController _inputController = TextEditingController();
   final FocusNode _inputFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
+  final AiVoiceService _voiceService = AiVoiceService();
 
   late DailyBalanceContext _balance;
   late List<AiChatMessage> _messages;
   late bool _isInitialLoading;
   bool _isVoiceListening = false;
   bool _isCoachTyping = false;
+  String? _speakingMessageId;
   Timer? _replyTimer;
 
   @override
@@ -89,6 +93,7 @@ class _AiNutritionAssistantScreenState
   @override
   void dispose() {
     _replyTimer?.cancel();
+    _voiceService.dispose();
     _inputController.dispose();
     _inputFocusNode.dispose();
     _scrollController.dispose();
@@ -106,7 +111,7 @@ class _AiNutritionAssistantScreenState
     });
   }
 
-  Future<void> _handleSendMessage() async {
+  Future<void> _handleSendMessage({bool fromVoice = false}) async {
     if (!(_composerFormKey.currentState?.validate() ?? false)) {
       return;
     }
@@ -114,7 +119,9 @@ class _AiNutritionAssistantScreenState
     final String text = _inputController.text.trim();
     final String userMessageId =
         'user_${DateTime.now().microsecondsSinceEpoch}';
-    final bool wasVoice = _isVoiceListening;
+    final bool wasVoice = fromVoice || _isVoiceListening;
+    final List<AiChatMessage> priorHistory = List<AiChatMessage>.of(_messages);
+    final String lang = AppLocaleController.isArabic ? 'ar' : 'en';
 
     setState(() {
       _isVoiceListening = false;
@@ -124,11 +131,11 @@ class _AiNutritionAssistantScreenState
           id: userMessageId,
           sender: ChatSender.user,
           text: text,
-          timestampLabel: 'Just now',
+          timestampLabel: context.tr('Just now', 'الآن'),
           isRead: false,
         ),
       );
-      if (text.toLowerCase().contains('water')) {
+      if (text.toLowerCase().contains('water') || text.contains('ماء')) {
         _balance = _balance.copyWith(
           waterLiters: (_balance.waterLiters + 0.25).clamp(0.0, 4.0),
         );
@@ -146,6 +153,8 @@ class _AiNutritionAssistantScreenState
           messageText: text,
           balance: _balance,
           isVoice: wasVoice,
+          history: priorHistory,
+          language: lang,
         );
         if (!mounted) return;
         setState(() {
@@ -158,6 +167,9 @@ class _AiNutritionAssistantScreenState
           _isCoachTyping = false;
         });
         _scrollToBottom();
+        if (wasVoice) {
+          unawaited(_speakCoachMessage(reply));
+        }
       } catch (error) {
         if (!mounted) return;
         setState(() => _isCoachTyping = false);
@@ -199,10 +211,103 @@ class _AiNutritionAssistantScreenState
     _inputFocusNode.requestFocus();
   }
 
-  void _handleVoiceToggle() {
-    setState(() {
-      _isVoiceListening = !_isVoiceListening;
-    });
+  Future<void> _handleVoiceToggle() async {
+    if (_isCoachTyping) return;
+
+    if (!_isVoiceListening) {
+      await _voiceService.stopSpeaking();
+      final bool started = await _voiceService.startRecording();
+      if (!mounted) return;
+      if (!started) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                context.tr(
+                  'Microphone permission is required for voice input.',
+                  'يرجى السماح بإذن الميكروفون للتحدث صوتياً.',
+                ),
+              ),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        return;
+      }
+      setState(() {
+        _speakingMessageId = null;
+        _isVoiceListening = true;
+      });
+      return;
+    }
+
+    setState(() => _isVoiceListening = false);
+    final Uint8List? audioBytes =
+        await _voiceService.stopRecordingAndReadBytes();
+    if (!mounted) return;
+    if (audioBytes == null || audioBytes.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr(
+                'No voice audio captured. Please try again.',
+                'لم يتم التقاط صوت. حاول مرة أخرى.',
+              ),
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      return;
+    }
+
+    final String lang = AppLocaleController.isArabic ? 'ar' : 'en';
+    final String? transcript =
+        await PlannerAndAssistantRepository.transcribeVoiceAudio(
+      audioBytes,
+      mimeType: 'audio/wav',
+      language: lang,
+    );
+    if (!mounted) return;
+
+    if (transcript == null || transcript.trim().isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr(
+                'Could not transcribe voice clearly. Check internet or sign in and try again.',
+                'تعذّر تحويل الصوت إلى نص. تأكد من الاتصال وحاول مجدداً.',
+              ),
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      return;
+    }
+
+    _inputController
+      ..text = transcript
+      ..selection = TextSelection.fromPosition(
+        TextPosition(offset: transcript.length),
+      );
+    await _handleSendMessage(fromVoice: true);
+  }
+
+  Future<void> _speakCoachMessage(AiChatMessage message) async {
+    if (_speakingMessageId == message.id) {
+      await _voiceService.stopSpeaking();
+      if (mounted) setState(() => _speakingMessageId = null);
+      return;
+    }
+
+    if (mounted) setState(() => _speakingMessageId = message.id);
+    await _voiceService.speak(
+      text: message.text,
+      fetchDeepgramTts: PlannerAndAssistantRepository.synthesizeCoachSpeech,
+    );
   }
 
   Future<void> _handleAddRecipeToDiary(RecipeRecommendation recipe) async {
@@ -376,8 +481,13 @@ class _AiNutritionAssistantScreenState
                   if (_isCoachTyping && index == _messages.length) {
                     return const _CoachTypingIndicator();
                   }
+                  final AiChatMessage msg = _messages[index];
                   return AiChatBubble(
-                    message: _messages[index],
+                    message: msg,
+                    isSpeaking: _speakingMessageId == msg.id,
+                    onSpeakPressed: msg.sender == ChatSender.coach
+                        ? () => _speakCoachMessage(msg)
+                        : null,
                     onAddRecipeToDiary: _handleAddRecipeToDiary,
                   );
                 },

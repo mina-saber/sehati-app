@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -13,10 +14,14 @@ class AiChatBubble extends StatelessWidget {
     required this.message,
     super.key,
     this.onAddRecipeToDiary,
+    this.onSpeakPressed,
+    this.isSpeaking = false,
   });
 
   final AiChatMessage message;
   final ValueChanged<RecipeRecommendation>? onAddRecipeToDiary;
+  final VoidCallback? onSpeakPressed;
+  final bool isSpeaking;
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +31,8 @@ class AiChatBubble extends StatelessWidget {
     return _CoachBubble(
       message: message,
       onAddRecipeToDiary: onAddRecipeToDiary,
+      onSpeakPressed: onSpeakPressed,
+      isSpeaking: isSpeaking,
     );
   }
 }
@@ -103,13 +110,19 @@ class _CoachBubble extends StatelessWidget {
   const _CoachBubble({
     required this.message,
     this.onAddRecipeToDiary,
+    this.onSpeakPressed,
+    this.isSpeaking = false,
   });
 
   final AiChatMessage message;
   final ValueChanged<RecipeRecommendation>? onAddRecipeToDiary;
+  final VoidCallback? onSpeakPressed;
+  final bool isSpeaking;
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final bool isDark = colors.brightness == Brightness.dark;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -148,9 +161,9 @@ class _CoachBubble extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     Text(
-                      'SEHATI Coach',
+                      context.tr('SEHATI Coach', 'مدرب SEHATI'),
                       style: AppTextStyles.labelChip.copyWith(
-                        color: AppColors.textPrimary,
+                        color: colors.onSurface,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -173,6 +186,40 @@ class _CoachBubble extends StatelessWidget {
                           ),
                         ),
                       ),
+                    if (onSpeakPressed != null)
+                      InkWell(
+                        onTap: onSpeakPressed,
+                        borderRadius: AppRadius.pillBorderRadius,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Icon(
+                                isSpeaking
+                                    ? Icons.stop_circle_outlined
+                                    : Icons.volume_up_outlined,
+                                size: 15,
+                                color: AppColors.accentAI,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                isSpeaking
+                                    ? context.tr('Stop', 'إيقاف')
+                                    : context.tr('Listen', 'استماع'),
+                                style: AppTextStyles.labelSmall.copyWith(
+                                  color: AppColors.accentAI,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -180,15 +227,18 @@ class _CoachBubble extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(AppSpacing.space16),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: colors.surface,
                   borderRadius: const BorderRadius.only(
                     topLeft: Radius.circular(4),
                     topRight: Radius.circular(18),
                     bottomLeft: Radius.circular(18),
                     bottomRight: Radius.circular(18),
                   ),
-                  border: Border.all(color: AppColors.border, width: 0.8),
-                  boxShadow: AppShadows.level1,
+                  border: Border.all(
+                    color: isDark ? colors.outline : AppColors.border,
+                    width: 0.8,
+                  ),
+                  boxShadow: isDark ? null : AppShadows.level1,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -196,7 +246,7 @@ class _CoachBubble extends StatelessWidget {
                     Text(
                       message.text,
                       style: AppTextStyles.bodyMedium.copyWith(
-                        color: AppColors.textPrimary,
+                        color: colors.onSurface,
                         height: 1.45,
                       ),
                     ),
