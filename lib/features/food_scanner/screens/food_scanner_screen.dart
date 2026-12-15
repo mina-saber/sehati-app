@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -12,15 +13,20 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../shared/repositories/ai_scanner_repository.dart';
 import '../../../shared/repositories/auth_repository.dart';
+import '../../../shared/repositories/daily_tracking_repository.dart';
+import '../../food_diary/data/food_diary_models.dart';
+import '../../food_diary/widgets/missing_product_submission_sheet.dart';
 import '../data/food_analysis_mock_data.dart';
 import '../data/food_scanner_mock_data.dart';
 import '../services/on_device_food_classifier.dart';
+import '../widgets/barcode_live_scanner_sheet.dart';
 import '../widgets/food_analysis_header.dart';
 import '../widgets/scanner_capture_controls.dart';
 import '../widgets/scanner_preset_selector.dart';
 import '../widgets/scanner_viewfinder.dart';
 
-/// Screen 10: AI Food Scanner with live reticle HUD, preset meals, and capture controls.
+/// Screen 10: AI Food Scanner with live camera feed, direct gallery import,
+/// barcode scanner, and optional quick presets.
 class FoodScannerScreen extends StatefulWidget {
   const FoodScannerScreen({
     super.key,
@@ -37,11 +43,20 @@ class FoodScannerScreen extends StatefulWidget {
   State<FoodScannerScreen> createState() => _FoodScannerScreenState();
 }
 
-class _FoodScannerScreenState extends State<FoodScannerScreen> {
+class _FoodScannerScreenState extends State<FoodScannerScreen>
+    with WidgetsBindingObserver {
   final ImagePicker _imagePicker = ImagePicker();
   ScannerPresetMeal _activeMeal = FoodScannerMockData.presetMeals.first;
   Uint8List? _capturedImageBytes;
-  bool _isFlashOn = true;
+
+  CameraController? _cameraController;
+  bool _isCameraMode = true;
+  bool _isInitializingCamera = false;
+  bool _isBarcodeSheetOpen = false;
+  bool _isDisposed = false;
+  String? _cameraError;
+
+  bool _isFlashOn = false;
   bool _showShutterFlash = false;
   bool _isScanning = false;
   Timer? _flashTimer;
@@ -50,42 +65,148 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     OnDeviceFoodClassifier.warmUp();
+    _initLiveCamera();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      unawaited(_disposeCamera());
+    } else if (state == AppLifecycleState.resumed &&
+        _isCameraMode &&
+        _capturedImageBytes == null &&
+        !_isBarcodeSheetOpen) {
+      unawaited(_initLiveCamera());
+    }
   }
 
   @override
   void dispose() {
+    _isDisposed = true;
+    WidgetsBinding.instance.removeObserver(this);
     _flashTimer?.cancel();
     _scanTimer?.cancel();
+    unawaited(_disposeCamera());
     super.dispose();
   }
 
-  void _toggleFlash() {
+  Future<void> _initLiveCamera() async {
+    if (_isDisposed || _isInitializingCamera || !_isCameraMode) return;
+    _isInitializingCamera = true;
+    try {
+      final List<CameraDescription> cameras = await availableCameras();
+      if (_isDisposed || !mounted) return;
+      if (cameras.isEmpty) {
+        setState(() {
+          _cameraError = context.tr(
+            'No camera detected on this device. Use Gallery or Demo presets below.',
+            'لم يتم العثور على كاميرا. يمكنك استخدام المعرض أو الوجبات التجريبية بالأسفل.',
+          );
+        });
+        return;
+      }
+
+      final CameraDescription backCamera = cameras.firstWhere(
+        (CameraDescription c) => c.lensDirection == CameraLensDirection.back,
+        orElse: () => cameras.first,
+      );
+
+      final CameraController controller = CameraController(
+        backCamera,
+        ResolutionPreset.high,
+        enableAudio: false,
+      );
+
+      await controller.initialize();
+      if (_isDisposed || !mounted || !_isCameraMode || _isBarcodeSheetOpen) {
+        await controller.dispose();
+        return;
+      }
+
+      try {
+        await controller.setFlashMode(
+          _isFlashOn ? FlashMode.torch : FlashMode.off,
+        );
+      } catch (_) {}
+
+      final CameraController? previous = _cameraController;
+      setState(() {
+        _cameraController = controller;
+        _cameraError = null;
+      });
+      await previous?.dispose();
+    } catch (error) {
+      if (_isDisposed || !mounted) return;
+      setState(() {
+        _cameraError = context.tr(
+          'Live camera unavailable here. Tap Gallery or the Camera button to pick/capture a photo.',
+          'الكاميرا المباشرة غير متاحة هنا. اضغط المعرض أو زر الكاميرا لاختيار صورة.',
+        );
+      });
+    } finally {
+      _isInitializingCamera = false;
+    }
+  }
+
+  Future<void> _disposeCamera() async {
+    final CameraController? ctrl = _cameraController;
+    _cameraController = null;
+    if (ctrl != null) {
+      try {
+        await ctrl.dispose();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _toggleFlash() async {
+    final bool next = !_isFlashOn;
     setState(() {
-      _isFlashOn = !_isFlashOn;
+      _isFlashOn = next;
     });
+    try {
+      await _cameraController?.setFlashMode(
+        next ? FlashMode.torch : FlashMode.off,
+      );
+    } catch (_) {}
   }
 
   void _selectPreset(ScannerPresetMeal meal) {
     if (_isScanning) return;
     setState(() {
+      _isCameraMode = false;
       _capturedImageBytes = null;
       _activeMeal = meal;
     });
   }
 
-  Future<void> _pickRealPhoto(ImageSource source) async {
+  void _returnToLiveCamera() {
+    if (_isScanning) return;
+    setState(() {
+      _capturedImageBytes = null;
+      _isCameraMode = true;
+      _cameraError = null;
+    });
+    unawaited(_initLiveCamera());
+  }
+
+  Future<void> _pickFromGalleryDirect() async {
     if (_isScanning) return;
     try {
       final XFile? file = await _imagePicker.pickImage(
-        source: source,
+        source: ImageSource.gallery,
         maxWidth: 1280,
         imageQuality: 85,
       );
       if (file == null) return;
       final Uint8List bytes = await file.readAsBytes();
+      if (!mounted || bytes.isEmpty) return;
+      await _disposeCamera();
       if (!mounted) return;
       setState(() {
+        _isCameraMode = false;
         _capturedImageBytes = bytes;
       });
     } catch (error) {
@@ -94,24 +215,105 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text('Camera/gallery unavailable here: $error'),
+            content: Text(
+              context.tr(
+                'Could not open gallery: $error',
+                'تعذر فتح المعرض: $error',
+              ),
+            ),
             behavior: SnackBarBehavior.floating,
           ),
         );
     }
   }
 
-  Future<void> _triggerScanSimulation([FoodAnalysisResult? overrideResult]) async {
+  Future<void> _handleGreenShutterTap() async {
     if (_isScanning) return;
 
-    final FoodAnalysisResult targetResult =
-        overrideResult ?? _activeMeal.analysisResult;
+    // If user already loaded a gallery photo, predict on that photo directly.
+    if (_capturedImageBytes != null) {
+      await _runAnalysis(capturedBytes: _capturedImageBytes);
+      return;
+    }
 
+    // If live camera is initialized, capture a real frame then run prediction.
+    final CameraController? cam = _cameraController;
+    if (_isCameraMode && cam != null && cam.value.isInitialized) {
+      _triggerFlashOverlay();
+      try {
+        final XFile shot = await cam.takePicture();
+        final Uint8List bytes = await shot.readAsBytes();
+        if (!mounted) return;
+        if (bytes.isNotEmpty) {
+          setState(() {
+            _capturedImageBytes = bytes;
+            _isCameraMode = false;
+          });
+          await _disposeCamera();
+          await _runAnalysis(capturedBytes: bytes);
+          return;
+        }
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                context.tr(
+                  'Failed to capture photo: $error',
+                  'تعذر التقاط الصورة: $error',
+                ),
+              ),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
+    }
+
+    // Fallback on devices/emulators without live CameraX preview:
+    // if in camera mode, open system camera; if in preset mode, analyze preset.
+    if (_isCameraMode) {
+      try {
+        final XFile? file = await _imagePicker.pickImage(
+          source: ImageSource.camera,
+          maxWidth: 1280,
+          imageQuality: 85,
+        );
+        if (file == null) return;
+        final Uint8List bytes = await file.readAsBytes();
+        if (!mounted || bytes.isEmpty) return;
+        setState(() {
+          _capturedImageBytes = bytes;
+          _isCameraMode = false;
+        });
+        await _runAnalysis(capturedBytes: bytes);
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                context.tr(
+                  'Camera unavailable here. Please pick a photo from Gallery.',
+                  'الكاميرا غير متاحة هنا. اختر صورة من المعرض.',
+                ),
+              ),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
+      return;
+    }
+
+    await _runAnalysis();
+  }
+
+  void _triggerFlashOverlay() {
     setState(() {
-      _isScanning = true;
       _showShutterFlash = true;
     });
-
     _flashTimer?.cancel();
     _flashTimer = Timer(const Duration(milliseconds: 180), () {
       if (!mounted) return;
@@ -119,28 +321,39 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
         _showShutterFlash = false;
       });
     });
+  }
 
-    final bool hasRealCapturedPhoto =
-        overrideResult == null && _capturedImageBytes != null;
-    if (hasRealCapturedPhoto ||
+  Future<void> _runAnalysis({
+    Uint8List? capturedBytes,
+    FoodAnalysisResult? overrideResult,
+  }) async {
+    if (_isScanning) return;
+
+    final Uint8List? effectiveBytes = capturedBytes ?? _capturedImageBytes;
+    final FoodAnalysisResult targetResult =
+        overrideResult ?? _activeMeal.analysisResult;
+
+    setState(() {
+      _isScanning = true;
+    });
+    _triggerFlashOverlay();
+
+    final bool hasRealPhoto = overrideResult == null && effectiveBytes != null;
+    if (hasRealPhoto ||
         (SupabaseService.isInitialized && AuthRepository.currentUser != null)) {
       try {
         final FoodAnalysisResult analyzed =
             await AiScannerRepository.analyzeAndRecordScan(
           presetResult: targetResult,
-          capturedImageBytes: hasRealCapturedPhoto ? _capturedImageBytes : null,
-          presetHint: hasRealCapturedPhoto ? null : targetResult.mealTitle,
+          capturedImageBytes: hasRealPhoto ? effectiveBytes : null,
+          presetHint: hasRealPhoto ? null : targetResult.mealTitle,
         );
         if (!mounted) return;
-        setState(() {
-          _isScanning = false;
-        });
+        setState(() => _isScanning = false);
         widget.onAnalyzeComplete?.call(analyzed);
       } catch (error) {
         if (!mounted) return;
-        setState(() {
-          _isScanning = false;
-        });
+        setState(() => _isScanning = false);
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
@@ -157,142 +370,117 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
     _scanTimer?.cancel();
     _scanTimer = Timer(const Duration(milliseconds: 900), () {
       if (!mounted) return;
-      setState(() {
-        _isScanning = false;
-      });
+      setState(() => _isScanning = false);
       widget.onAnalyzeComplete?.call(
-        targetResult.copyWith(capturedImageBytes: _capturedImageBytes),
+        targetResult.copyWith(capturedImageBytes: effectiveBytes),
       );
     });
   }
 
-  Future<void> _openGalleryPickerSheet() async {
-    if (_isScanning) return;
-    final ScannerPresetMeal? pickedMeal =
-        await showModalBottomSheet<ScannerPresetMeal>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.bottomSheetBorderRadius,
-      ),
-      builder: (BuildContext sheetContext) {
-        final ColorScheme colors = Theme.of(sheetContext).colorScheme;
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.space20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(
-                  sheetContext.tr(
-                    'Choose or Capture Meal Photo',
-                    'اختر أو التقط صورة الوجبة',
-                  ),
-                  style: AppTextStyles.headlineMedium.copyWith(
-                    color: colors.onSurface,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.space4),
-                Text(
-                  sheetContext.tr(
-                    'Capture a live photo, pick from gallery, or choose a quick test preset.',
-                    'التقط صورة مباشرة بالكاميرا، اختر من المعرض، أو جرب وجبة جاهزة.',
-                  ),
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.space12),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          _pickRealPhoto(ImageSource.camera);
-                        },
-                        icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                        label: Text(sheetContext.tr('Camera', 'الكاميرا')),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.space8),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          _pickRealPhoto(ImageSource.gallery);
-                        },
-                        icon: const Icon(Icons.photo_library_outlined, size: 18),
-                        label: Text(sheetContext.tr('Gallery', 'المعرض')),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.space16),
-                for (final ScannerPresetMeal meal
-                    in FoodScannerMockData.presetMeals) ...<Widget>[
-                  ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.space12,
-                      vertical: AppSpacing.space4,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: AppRadius.cardBorderRadius,
-                      side: const BorderSide(color: AppColors.border),
-                    ),
-                    leading: ClipRRect(
-                      borderRadius: AppRadius.thumbnailBorderRadius,
-                      child: Image.asset(
-                        meal.imageAssetPath,
-                        width: 52.0,
-                        height: 52.0,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    title: Text(
-                      meal.analysisResult.mealTitle,
-                      style: AppTextStyles.labelButton,
-                    ),
-                    subtitle: Text(
-                      meal.subtitle,
-                      style: AppTextStyles.bodySmall,
-                    ),
-                    trailing: const Icon(
-                      Icons.chevron_right_rounded,
-                      color: AppColors.primary,
-                    ),
-                    onTap: () => Navigator.of(sheetContext).pop(meal),
-                  ),
-                  const SizedBox(height: AppSpacing.space8),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-
-    if (pickedMeal != null && mounted) {
-      setState(() {
-        _capturedImageBytes = null;
-        _activeMeal = pickedMeal;
-      });
-    }
-  }
-
   Future<void> _openBarcodeLookupDialog() async {
     if (_isScanning) return;
-    final FoodAnalysisResult? result = await showDialog<FoodAnalysisResult>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return const _BarcodeLookupDialog();
+    _isBarcodeSheetOpen = true;
+    await _disposeCamera();
+    if (!mounted) return;
+
+    final String? code = await BarcodeLiveScannerSheet.show(context);
+    _isBarcodeSheetOpen = false;
+    if (!mounted) return;
+    if (code == null || code.trim().isEmpty) {
+      if (_isCameraMode && _capturedImageBytes == null) {
+        unawaited(_initLiveCamera());
+      }
+      return;
+    }
+
+    setState(() => _isScanning = true);
+    BarcodeProductItem? found;
+    try {
+      found = await DailyTrackingRepository.lookupBarcode(code);
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
+    }
+    if (!mounted) return;
+
+    if (found != null) {
+      final FoodCatalogItem item = found.item;
+      final FoodAnalysisResult result = FoodAnalysisResult(
+        mealTitle: item.name,
+        mealCategory: found.subtitle.toUpperCase(),
+        mealTimeLabel: 'Snack',
+        confidencePercent: item.isVerified ? 99 : 92,
+        visionModelVersion: 'Barcode Lookup (${found.upc})',
+        isUsdaLinked: item.isVerified,
+        imageAssetPath: FoodAnalysisMockData.wellnessBowlImagePath,
+        baseGrams: item.servingGrams.round(),
+        baseCalories: item.calories,
+        baseProteinGrams: item.proteinGrams.round(),
+        baseCarbsGrams: item.carbsGrams.round(),
+        baseFatGrams: item.fatGrams.round(),
+        dailyCalorieGoal:
+            FoodAnalysisMockData.defaultAnalysisResult.dailyCalorieGoal,
+        ingredients: <DetectedIngredient>[
+          DetectedIngredient(
+            id: item.id,
+            name: '${item.name} (${item.servingDescription})',
+            grams: item.servingGrams.round(),
+            calories: item.calories,
+            proteinGrams: item.proteinGrams.round(),
+            carbsGrams: item.carbsGrams.round(),
+            fatGrams: item.fatGrams.round(),
+            icon: Icons.qr_code_2_rounded,
+            iconColor: AppColors.primary,
+            iconBackgroundColor: AppColors.primaryContainer,
+          ),
+        ],
+      );
+      widget.onAnalyzeComplete?.call(result);
+      return;
+    }
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr(
+              'Barcode "$code" not found in database. Enter product facts for admin review.',
+              'الباركود "$code" غير موجود في قاعدة البيانات. أدخل بياناته لإرسالها لمراجعة الإدارة.',
+            ),
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+
+    await MissingProductSubmissionSheet.show(
+      context,
+      initialBarcode: code,
+      onSubmitted: ({required bool loggedToDiary, required String productName}) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                loggedToDiary
+                    ? context.tr(
+                        '"$productName" logged to diary & sent for admin review!',
+                        'تم تسجيل "$productName" في يومياتك وإرساله لمراجعة الإدارة!',
+                      )
+                    : context.tr(
+                        '"$productName" submitted for admin review!',
+                        'تم إرسال "$productName" لمراجعة الإدارة!',
+                      ),
+              ),
+              backgroundColor: AppColors.primaryDark,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
       },
     );
 
-    if (result != null && mounted) {
-      _triggerScanSimulation(result);
+    if (mounted && _isCameraMode && _capturedImageBytes == null) {
+      unawaited(_initLiveCamera());
     }
   }
 
@@ -316,9 +504,13 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
               ScannerViewfinder(
                 activeMeal: _activeMeal,
                 capturedImageBytes: _capturedImageBytes,
+                cameraController: _cameraController,
+                isCameraMode: _isCameraMode,
+                cameraError: _cameraError,
                 isFlashOn: _isFlashOn,
                 showShutterFlash: _showShutterFlash,
                 onToggleFlash: _toggleFlash,
+                onReturnToCamera: _returnToLiveCamera,
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -332,25 +524,34 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
                   children: <Widget>[
                     ScannerPresetSelector(
                       presets: FoodScannerMockData.presetMeals,
-                      selectedMealId: _activeMeal.id,
+                      selectedMealId:
+                          (!_isCameraMode && _capturedImageBytes == null)
+                              ? _activeMeal.id
+                              : '',
                       onSelectPreset: _selectPreset,
                     ),
                     const SizedBox(height: AppSpacing.space16),
                     ScannerCaptureControls(
-                      onGalleryTap: _openGalleryPickerSheet,
-                      onShutterTap: () => _triggerScanSimulation(),
+                      onGalleryTap: _pickFromGalleryDirect,
+                      onShutterTap: _handleGreenShutterTap,
                       onBarcodeTap: _openBarcodeLookupDialog,
                     ),
                     const SizedBox(height: AppSpacing.space16),
                     CustomButton(
                       text: _isScanning
-                          ? context.tr('Scanning Nutritional Profile...', 'جارٍ تحليل القيم الغذائية...')
-                          : context.tr('Analyze Meal & Calculate Macros', 'تحليل الوجبة وحساب الماكروز'),
+                          ? context.tr(
+                              'Scanning Nutritional Profile...',
+                              'جارٍ تحليل القيم الغذائية...',
+                            )
+                          : context.tr(
+                              'Analyze Meal & Calculate Macros',
+                              'تحليل الوجبة وحساب الماكروز',
+                            ),
                       height: 56.0,
                       leadingIcon: const Icon(Icons.auto_awesome_rounded),
                       trailingIcon: const Icon(Icons.arrow_forward_rounded),
                       isLoading: _isScanning,
-                      onPressed: () => _triggerScanSimulation(),
+                      onPressed: _handleGreenShutterTap,
                     ),
                     const SizedBox(height: AppSpacing.space16),
                     const _ScannerGuidanceCard(),
@@ -393,8 +594,8 @@ class _ScannerGuidanceCard extends StatelessWidget {
           Expanded(
             child: Text(
               context.tr(
-                'Keep plate well-lit and centered. SEHATI AI extracts estimated portion weights; all nutrient values can be adjusted in the next confirmation step before logging.',
-                'احرص على إضاءة الطبق وتوسيطه في الإطار. يستخرج الذكاء الاصطناعي الأوزان التقديرية، ويمكنك تعديل كل القيم في الخطوة التالية قبل الحفظ.',
+                'Point the live camera at your meal and tap the green camera button to capture & predict, or tap Gallery to load a photo directly.',
+                'وجّه الكاميرا المباشرة نحو وجبتك واضغط زر الكاميرا الأخضر للتصوير والتحليل، أو اضغط المعرض لتحميل صورة مباشرة.',
               ),
               style: AppTextStyles.bodySmall.copyWith(
                 color: colors.onSurfaceVariant,
@@ -404,122 +605,6 @@ class _ScannerGuidanceCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _BarcodeLookupDialog extends StatefulWidget {
-  const _BarcodeLookupDialog();
-
-  @override
-  State<_BarcodeLookupDialog> createState() => _BarcodeLookupDialogState();
-}
-
-class _BarcodeLookupDialogState extends State<_BarcodeLookupDialog> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _barcodeController = TextEditingController();
-
-  @override
-  void dispose() {
-    _barcodeController.dispose();
-    super.dispose();
-  }
-
-  void _lookupCode() {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    final String code = _barcodeController.text.trim();
-    final BarcodeFoodPreset matched =
-        FoodScannerMockData.barcodePresets.firstWhere(
-      (BarcodeFoodPreset item) => item.barcode == code,
-      orElse: () => FoodScannerMockData.barcodePresets.first,
-    );
-    Navigator.of(context).pop(matched.analysisResult);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colors = Theme.of(context).colorScheme;
-    return AlertDialog(
-      title: Text(context.tr('Scan or Enter Barcode', 'امسح أو أدخل الباركود')),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Form(
-              key: _formKey,
-              child: TextFormField(
-                controller: _barcodeController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: context.tr('EAN / UPC Barcode', 'رقم الباركود EAN / UPC'),
-                  hintText: 'e.g., 6221039004128',
-                  prefixIcon: const Icon(Icons.qr_code_rounded),
-                ),
-                validator: (String? value) {
-                  final String trimmed = value?.trim() ?? '';
-                  if (trimmed.isEmpty) {
-                    return context.tr(
-                      'Please enter a barcode number',
-                      'أدخل رقم الباركود',
-                    );
-                  }
-                  if (!RegExp(r'^\d{8,14}$').hasMatch(trimmed)) {
-                    return context.tr(
-                      'Enter 8 to 14 digits',
-                      'أدخل من ٨ إلى ١٤ رقماً',
-                    );
-                  }
-                  return null;
-                },
-              ),
-            ),
-            const SizedBox(height: AppSpacing.space16),
-            Text(
-              context.tr('DEMO BARCODES', 'أكواد باركود للتجربة'),
-              style: AppTextStyles.labelChip.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.space8),
-            for (final BarcodeFoodPreset preset
-                in FoodScannerMockData.barcodePresets) ...<Widget>[
-              ListTile(
-                dense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.space8,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppRadius.thumbnailBorderRadius,
-                  side: BorderSide(color: colors.outline),
-                ),
-                title: Text(
-                  preset.name,
-                  style: AppTextStyles.labelButton.copyWith(color: colors.onSurface),
-                ),
-                subtitle: Text(
-                  '${preset.barcode} · ${preset.subtitle}',
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                onTap: () => Navigator.of(context).pop(preset.analysisResult),
-              ),
-              const SizedBox(height: AppSpacing.space8),
-            ],
-          ],
-        ),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(context.tr('Cancel', 'إلغاء')),
-        ),
-        ElevatedButton(
-          onPressed: _lookupCode,
-          child: Text(context.tr('Lookup', 'بحث')),
-        ),
-      ],
     );
   }
 }

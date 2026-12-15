@@ -1,29 +1,40 @@
 import 'dart:typed_data';
 
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../data/food_scanner_mock_data.dart';
 
-/// Interactive AR-style camera viewfinder with live reticle, scan laser, and tags.
+/// Interactive camera viewfinder displaying a live camera feed, a picked
+/// gallery/captured photo, or an optional demo preset preview.
 class ScannerViewfinder extends StatefulWidget {
   const ScannerViewfinder({
     required this.activeMeal,
-    this.capturedImageBytes,
     required this.isFlashOn,
     required this.showShutterFlash,
     required this.onToggleFlash,
+    this.capturedImageBytes,
+    this.cameraController,
+    this.isCameraMode = true,
+    this.cameraError,
+    this.onReturnToCamera,
     super.key,
   });
 
   final ScannerPresetMeal activeMeal;
   final Uint8List? capturedImageBytes;
+  final CameraController? cameraController;
+  final bool isCameraMode;
+  final String? cameraError;
   final bool isFlashOn;
   final bool showShutterFlash;
   final VoidCallback onToggleFlash;
+  final VoidCallback? onReturnToCamera;
 
   @override
   State<ScannerViewfinder> createState() => _ScannerViewfinderState();
@@ -51,6 +62,14 @@ class _ScannerViewfinderState extends State<ScannerViewfinder>
 
   @override
   Widget build(BuildContext context) {
+    final bool hasCapturedPhoto = widget.capturedImageBytes != null;
+    final CameraController? camCtrl = widget.cameraController;
+    final bool isLivePreviewReady = !hasCapturedPhoto &&
+        widget.isCameraMode &&
+        camCtrl != null &&
+        camCtrl.value.isInitialized;
+    final bool showPresetTags = !hasCapturedPhoto && !widget.isCameraMode;
+
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(
         bottom: Radius.circular(AppRadius.lg),
@@ -65,85 +84,67 @@ class _ScannerViewfinderState extends State<ScannerViewfinder>
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            // Meal background preview with smooth cross-fade
+            // Background: captured/gallery image -> live camera -> demo preset
             AnimatedSwitcher(
               duration: AppConstants.mediumAnimation,
-              child: widget.capturedImageBytes != null
-                  ? Image.memory(
-                      widget.capturedImageBytes!,
-                      key: ValueKey<int>(widget.capturedImageBytes.hashCode),
-                      fit: BoxFit.cover,
-                      width: double.infinity,
-                      height: double.infinity,
-                    )
-                  : Image.asset(
-                widget.activeMeal.imageAssetPath,
-                key: ValueKey<String>(widget.activeMeal.imageAssetPath),
-                fit: BoxFit.cover,
-                width: double.infinity,
-                height: double.infinity,
-                errorBuilder: (
-                  BuildContext context,
-                  Object error,
-                  StackTrace? stackTrace,
-                ) {
-                  return Container(
-                    color: const Color(0xFF1E293B),
-                    child: const Center(
-                      child: Icon(
-                        Icons.restaurant_rounded,
-                        size: 56.0,
-                        color: _reticleMint,
-                      ),
-                    ),
-                  );
-                },
+              child: _buildBackgroundSurface(
+                context,
+                hasCapturedPhoto: hasCapturedPhoto,
+                isLivePreviewReady: isLivePreviewReady,
+                camCtrl: camCtrl,
               ),
             ),
 
             // Top and bottom legibility scrim
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: <Color>[
-                    Color(0x990F172A),
-                    Colors.transparent,
-                    Colors.transparent,
-                    Color(0xCC0F172A),
-                  ],
-                  stops: <double>[0.0, 0.25, 0.65, 1.0],
+            const IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      Color(0x990F172A),
+                      Colors.transparent,
+                      Colors.transparent,
+                      Color(0xCC0F172A),
+                    ],
+                    stops: <double>[0.0, 0.25, 0.65, 1.0],
+                  ),
                 ),
               ),
             ),
 
             // Active scanning laser line
-            AnimatedBuilder(
-              animation: _scanController,
-              builder: (BuildContext context, Widget? child) {
-                return Align(
-                  alignment: Alignment(0.0, -0.78 + (_scanController.value * 1.56)),
-                  child: child,
-                );
-              },
-              child: Container(
-                height: 3.0,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: <Color>[
-                      Colors.transparent,
-                      _reticleMint.withValues(alpha: 0.9),
-                      Colors.transparent,
+            IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _scanController,
+                builder: (BuildContext context, Widget? child) {
+                  return Align(
+                    alignment: Alignment(
+                      0.0,
+                      -0.78 + (_scanController.value * 1.56),
+                    ),
+                    child: child,
+                  );
+                },
+                child: Container(
+                  height: 3.0,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: <Color>[
+                        Colors.transparent,
+                        _reticleMint.withValues(alpha: 0.9),
+                        Colors.transparent,
+                      ],
+                    ),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: _reticleMint.withValues(alpha: 0.55),
+                        blurRadius: 10.0,
+                        spreadRadius: 1.0,
+                      ),
                     ],
                   ),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: _reticleMint.withValues(alpha: 0.55),
-                      blurRadius: 10.0,
-                      spreadRadius: 1.0,
-                    ),
-                  ],
                 ),
               ),
             ),
@@ -162,34 +163,100 @@ class _ScannerViewfinderState extends State<ScannerViewfinder>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.space12,
-                          vertical: 6.0,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xD91E293B),
-                          borderRadius: AppRadius.pillBorderRadius,
-                          boxShadow: AppShadows.level1,
-                        ),
+                      Flexible(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
-                            const _PulsingDot(color: _reticleMint, size: 8.0),
-                            const SizedBox(width: 6.0),
-                            Text(
-                              'AI Vision v2.4 Active',
-                              style: AppTextStyles.labelChip.copyWith(
-                                color: AppColors.onPrimary,
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.space12,
+                                  vertical: 6.0,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xD91E293B),
+                                  borderRadius: AppRadius.pillBorderRadius,
+                                  boxShadow: AppShadows.level1,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    const _PulsingDot(
+                                      color: _reticleMint,
+                                      size: 8.0,
+                                    ),
+                                    const SizedBox(width: 6.0),
+                                    Flexible(
+                                      child: Text(
+                                        hasCapturedPhoto
+                                            ? context.tr(
+                                                'Photo Ready for AI',
+                                                'الصورة جاهزة للتحليل',
+                                              )
+                                            : widget.isCameraMode
+                                                ? context.tr(
+                                                    'Live Camera Active',
+                                                    'الكاميرا المباشرة نشطة',
+                                                  )
+                                                : context.tr(
+                                                    'Demo Preset Preview',
+                                                    'معاينة وجبة تجريبية',
+                                                  ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTextStyles.labelChip.copyWith(
+                                          color: AppColors.onPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
+                            if (!widget.isCameraMode || hasCapturedPhoto) ...<Widget>[
+                              const SizedBox(width: AppSpacing.space8),
+                              Material(
+                                color: AppColors.primary,
+                                borderRadius: AppRadius.pillBorderRadius,
+                                child: InkWell(
+                                  onTap: widget.onReturnToCamera,
+                                  borderRadius: AppRadius.pillBorderRadius,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10.0,
+                                      vertical: 6.0,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        const Icon(
+                                          Icons.videocam_rounded,
+                                          size: 14.0,
+                                          color: AppColors.onPrimary,
+                                        ),
+                                        const SizedBox(width: 4.0),
+                                        Text(
+                                          context.tr('Camera', 'الكاميرا'),
+                                          style:
+                                              AppTextStyles.labelSmall.copyWith(
+                                            color: AppColors.onPrimary,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
+                      const SizedBox(width: AppSpacing.space8),
                       Material(
                         color: widget.isFlashOn
-                            ? const Color(0xD91E293B)
-                            : AppColors.primaryContainer,
+                            ? AppColors.primaryContainer
+                            : const Color(0xD91E293B),
                         shape: const CircleBorder(),
                         elevation: 2.0,
                         child: InkWell(
@@ -204,8 +271,8 @@ class _ScannerViewfinderState extends State<ScannerViewfinder>
                                   : Icons.flash_off_rounded,
                               size: 20.0,
                               color: widget.isFlashOn
-                                  ? AppColors.onPrimary
-                                  : AppColors.primaryDark,
+                                  ? AppColors.primaryDark
+                                  : AppColors.onPrimary,
                             ),
                           ),
                         ),
@@ -213,7 +280,7 @@ class _ScannerViewfinderState extends State<ScannerViewfinder>
                     ],
                   ),
 
-                  // Central AR Reticle & Floating Food Tags
+                  // Central AR Reticle & Optional Preset Tags
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -222,7 +289,6 @@ class _ScannerViewfinderState extends State<ScannerViewfinder>
                       ),
                       child: Stack(
                         children: <Widget>[
-                          // 4 Glowing Corner Brackets
                           const Positioned.fill(
                             child: CustomPaint(
                               painter: _ReticleBracketsPainter(
@@ -230,87 +296,107 @@ class _ScannerViewfinderState extends State<ScannerViewfinder>
                               ),
                             ),
                           ),
-
-                          // Dynamic Floating Tags
-                          Positioned.fill(
-                            child: AnimatedSwitcher(
-                              duration: AppConstants.mediumAnimation,
-                              child: Stack(
-                                key: ValueKey<String>(widget.activeMeal.id),
-                                children: widget.activeMeal.detectionTags
-                                    .map(_buildPositionedTag)
-                                    .toList(),
+                          if (showPresetTags)
+                            Positioned.fill(
+                              child: AnimatedSwitcher(
+                                duration: AppConstants.mediumAnimation,
+                                child: Stack(
+                                  key: ValueKey<String>(widget.activeMeal.id),
+                                  children: widget.activeMeal.detectionTags
+                                      .map(_buildPositionedTag)
+                                      .toList(),
+                                ),
                               ),
                             ),
-                          ),
                         ],
                       ),
                     ),
                   ),
 
-                  // Bottom Live Calorie Realtime Tally HUD
+                  // Bottom HUD guidance or preset tally
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.space12,
-                          vertical: 6.0,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xB30F172A),
-                          borderRadius: AppRadius.pillBorderRadius,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            const Icon(
-                              Icons.check_circle_outline_rounded,
-                              size: 16.0,
-                              color: _reticleMint,
-                            ),
-                            const SizedBox(width: 6.0),
-                            Text(
-                              '${widget.activeMeal.detectionTags.length} components locked',
-                              style: AppTextStyles.labelChip.copyWith(
-                                color: AppColors.onPrimary,
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.space12,
+                            vertical: 6.0,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xB30F172A),
+                            borderRadius: AppRadius.pillBorderRadius,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Icon(
+                                showPresetTags
+                                    ? Icons.check_circle_outline_rounded
+                                    : Icons.center_focus_strong_rounded,
+                                size: 16.0,
+                                color: _reticleMint,
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.space12,
-                          vertical: 6.0,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xB30F172A),
-                          borderRadius: AppRadius.pillBorderRadius,
-                        ),
-                        child: RichText(
-                          text: TextSpan(
-                            children: <InlineSpan>[
-                              TextSpan(
-                                text: '~${widget.activeMeal.totalCalories}',
-                                style: AppTextStyles.tabular(
-                                  AppTextStyles.titleSmall,
-                                ).copyWith(
-                                  color: _reticleMint,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              TextSpan(
-                                text: ' kcal total',
-                                style: AppTextStyles.bodySmall.copyWith(
-                                  color: AppColors.onPrimary
-                                      .withValues(alpha: 0.85),
+                              const SizedBox(width: 6.0),
+                              Flexible(
+                                child: Text(
+                                  hasCapturedPhoto
+                                      ? context.tr(
+                                          'Tap Analyze or Camera to predict',
+                                          'اضغط تحليل أو زر الكاميرا للتعرف',
+                                        )
+                                      : widget.isCameraMode
+                                          ? context.tr(
+                                              'Point at meal & tap camera button',
+                                              'وجّه الكاميرا واضغط زر التصوير',
+                                            )
+                                          : '${widget.activeMeal.detectionTags.length} components locked',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.labelChip.copyWith(
+                                    color: AppColors.onPrimary,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ),
+                      if (showPresetTags) ...<Widget>[
+                        const SizedBox(width: AppSpacing.space8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.space12,
+                            vertical: 6.0,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xB30F172A),
+                            borderRadius: AppRadius.pillBorderRadius,
+                          ),
+                          child: RichText(
+                            text: TextSpan(
+                              children: <InlineSpan>[
+                                TextSpan(
+                                  text: '~${widget.activeMeal.totalCalories}',
+                                  style: AppTextStyles.tabular(
+                                    AppTextStyles.titleSmall,
+                                  ).copyWith(
+                                    color: _reticleMint,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: ' kcal total',
+                                  style: AppTextStyles.bodySmall.copyWith(
+                                    color: AppColors.onPrimary
+                                        .withValues(alpha: 0.85),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ],
@@ -328,6 +414,98 @@ class _ScannerViewfinderState extends State<ScannerViewfinder>
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildBackgroundSurface(
+    BuildContext context, {
+    required bool hasCapturedPhoto,
+    required bool isLivePreviewReady,
+    required CameraController? camCtrl,
+  }) {
+    if (hasCapturedPhoto) {
+      return Image.memory(
+        widget.capturedImageBytes!,
+        key: ValueKey<int>(widget.capturedImageBytes.hashCode),
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+      );
+    }
+
+    if (isLivePreviewReady && camCtrl != null) {
+      final Size? previewSize = camCtrl.value.previewSize;
+      final double width = previewSize?.height ?? 720.0;
+      final double height = previewSize?.width ?? 1280.0;
+      return SizedBox.expand(
+        key: const ValueKey<String>('live_camera_preview'),
+        child: FittedBox(
+          fit: BoxFit.cover,
+          clipBehavior: Clip.hardEdge,
+          child: SizedBox(
+            width: width,
+            height: height,
+            child: CameraPreview(camCtrl),
+          ),
+        ),
+      );
+    }
+
+    if (widget.isCameraMode) {
+      return Container(
+        key: const ValueKey<String>('camera_initializing'),
+        color: const Color(0xFF0F172A),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.space24),
+        alignment: Alignment.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              widget.cameraError != null
+                  ? Icons.no_photography_outlined
+                  : Icons.photo_camera_outlined,
+              size: 46.0,
+              color: _reticleMint,
+            ),
+            const SizedBox(height: AppSpacing.space12),
+            Text(
+              widget.cameraError ??
+                  context.tr(
+                    'Starting live camera...',
+                    'جاري تشغيل الكاميرا المباشرة...',
+                  ),
+              textAlign: TextAlign.center,
+              style: AppTextStyles.bodySmall.copyWith(
+                color: Colors.white70,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Image.asset(
+      widget.activeMeal.imageAssetPath,
+      key: ValueKey<String>(widget.activeMeal.imageAssetPath),
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      errorBuilder: (
+        BuildContext context,
+        Object error,
+        StackTrace? stackTrace,
+      ) {
+        return Container(
+          color: const Color(0xFF1E293B),
+          child: const Center(
+            child: Icon(
+              Icons.restaurant_rounded,
+              size: 56.0,
+              color: _reticleMint,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -492,22 +670,18 @@ class _ReticleBracketsPainter extends CustomPainter {
     final double bottom = size.height - inset;
 
     final Path path = Path()
-      // Top-left
       ..moveTo(left, top + arm)
       ..lineTo(left, top + radius)
       ..quadraticBezierTo(left, top, left + radius, top)
       ..lineTo(left + arm, top)
-      // Top-right
       ..moveTo(right - arm, top)
       ..lineTo(right - radius, top)
       ..quadraticBezierTo(right, top, right, top + radius)
       ..lineTo(right, top + arm)
-      // Bottom-right
       ..moveTo(right, bottom - arm)
       ..lineTo(right, bottom - radius)
       ..quadraticBezierTo(right, bottom, right - radius, bottom)
       ..lineTo(right - arm, bottom)
-      // Bottom-left
       ..moveTo(left + arm, bottom)
       ..lineTo(left + radius, bottom)
       ..quadraticBezierTo(left, bottom, left, bottom - radius)

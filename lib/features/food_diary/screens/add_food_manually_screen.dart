@@ -6,7 +6,6 @@ import '../../../core/supabase/supabase_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
-import '../../../core/widgets/disposables_scope.dart';
 import '../../../shared/repositories/auth_repository.dart';
 import '../../../shared/repositories/daily_tracking_repository.dart';
 import '../data/food_diary_mock_data.dart';
@@ -16,6 +15,7 @@ import '../widgets/add_food_custom_tab.dart';
 import '../widgets/add_food_preview_tray.dart';
 import '../widgets/add_food_search_tab.dart';
 import '../widgets/food_diary_formatters.dart';
+import '../widgets/missing_product_submission_sheet.dart';
 
 /// Screen 12 (`screen_12_add_food_manually`): Add Food Manually / Search / Barcode.
 class AddFoodManuallyScreen extends StatefulWidget {
@@ -59,11 +59,12 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
   List<FoodCatalogItem> _supabaseCatalog = const <FoodCatalogItem>[];
 
   // Barcode tab state
-  int _barcodeIndex = 0;
   bool _flashlightOn = false;
   bool _isLookingUpBarcode = false;
   BarcodeProductItem? _lookedUpBarcodeProduct;
   String? _notFoundBarcode;
+  List<UserProductSubmissionSummary> _mySubmissions =
+      const <UserProductSubmissionSummary>[];
 
   // Custom tab form state
   final GlobalKey<FormState> _customFormKey = GlobalKey<FormState>();
@@ -84,6 +85,17 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
     );
     _selectedFood = FoodDiaryMockData.catalogItems.first;
     _loadSupabaseCatalog();
+    _loadMySubmissions();
+  }
+
+  Future<void> _loadMySubmissions() async {
+    if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
+      return;
+    }
+    final List<UserProductSubmissionSummary> rows =
+        await DailyTrackingRepository.fetchMyProductSubmissions();
+    if (!mounted) return;
+    setState(() => _mySubmissions = rows);
   }
 
   Future<void> _loadSupabaseCatalog() async {
@@ -334,139 +346,32 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
   }
 
   Future<void> _openMissingProductSheet() async {
-    final GlobalKey<FormState> formKey = GlobalKey<FormState>();
-    final TextEditingController nameCtrl = TextEditingController();
-    final TextEditingController brandCtrl = TextEditingController();
-    final TextEditingController barcodeCtrl = TextEditingController(
-      text: _notFoundBarcode ?? '',
-    );
-    final TextEditingController calCtrl = TextEditingController();
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (BuildContext sheetContext) {
-        return DisposablesScope(
-          disposables: <ChangeNotifier>[
-            nameCtrl,
-            brandCtrl,
-            barcodeCtrl,
-            calCtrl,
-          ],
-          child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.screenMargin,
-            AppSpacing.space20,
-            AppSpacing.screenMargin,
-            MediaQuery.of(sheetContext).viewInsets.bottom + AppSpacing.space24,
-          ),
-          child: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Text(
-                    sheetContext.tr('Request Missing Product', 'طلب إضافة منتج غير موجود'),
-                    style: AppTextStyles.headlineMedium.copyWith(
-                      color: Theme.of(sheetContext).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    sheetContext.tr(
-                      'Submitted products are reviewed by SEHATI admins before joining the verified catalog.',
-                      'تتم مراجعة المنتجات المرسلة من قِبل إدارة SEHATI قبل اعتمادها في القاعدة الرسمية.',
-                    ),
-                    style: AppTextStyles.bodySmall.copyWith(
-                      color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.space12),
-                  TextFormField(
-                    controller: nameCtrl,
-                    decoration: InputDecoration(
-                      labelText: sheetContext.tr('Product Name *', 'اسم المنتج *'),
-                      hintText: sheetContext.tr(
-                        'e.g. Almarai Greek Yogurt',
-                        'مثال: زبادي يوناني المراعي',
+    await MissingProductSubmissionSheet.show(
+      context,
+      initialBarcode: _notFoundBarcode,
+      defaultMealType: _targetMeal,
+      onSubmitted: ({required bool loggedToDiary, required String productName}) {
+        _loadMySubmissions();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                loggedToDiary
+                    ? context.tr(
+                        '"$productName" logged to diary & sent for admin review!',
+                        'تم تسجيل "$productName" في يومياتك وإرساله لمراجعة الإدارة!',
+                      )
+                    : context.tr(
+                        'Product request submitted for admin review!',
+                        'تم إرسال طلب إضافة المنتج للمراجعة!',
                       ),
-                    ),
-                    validator: (String? v) => (v == null || v.trim().length < 2)
-                        ? sheetContext.tr('Enter product name', 'أدخل اسم المنتج')
-                        : null,
-                  ),
-                  const SizedBox(height: AppSpacing.space8),
-                  TextFormField(
-                    controller: brandCtrl,
-                    decoration: InputDecoration(
-                      labelText: sheetContext.tr('Brand (optional)', 'العلامة التجارية (اختياري)'),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.space8),
-                  TextFormField(
-                    controller: barcodeCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: sheetContext.tr('Barcode (optional)', 'الباركود (اختياري)'),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.space8),
-                  TextFormField(
-                    controller: calCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: sheetContext.tr(
-                        'Calories per serving (optional)',
-                        'السعرات لكل حصة (اختياري)',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.space16),
-                  FilledButton(
-                    onPressed: () async {
-                      if (!(formKey.currentState?.validate() ?? false)) return;
-                      try {
-                        await DailyTrackingRepository.submitProductRequest(
-                          productName: nameCtrl.text.trim(),
-                          brand: brandCtrl.text.trim(),
-                          barcode: barcodeCtrl.text.trim(),
-                          calories: int.tryParse(calCtrl.text.trim()),
-                        );
-                        if (!sheetContext.mounted) return;
-                        Navigator.of(sheetContext).pop();
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              context.tr(
-                                'Product request submitted for admin review!',
-                                'تم إرسال طلب إضافة المنتج للمراجعة!',
-                              ),
-                            ),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      } catch (error) {
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content:
-                                Text(AuthRepository.friendlyErrorMessage(error)),
-                            backgroundColor: AppColors.error,
-                          ),
-                        );
-                      }
-                    },
-                    child: const Text('Submit Request'),
-                  ),
-                ],
               ),
+              backgroundColor: AppColors.primaryDark,
+              behavior: SnackBarBehavior.floating,
             ),
-          ),
-          ),
-        );
+          );
       },
     );
   }
@@ -531,8 +436,7 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final BarcodeProductItem scannedProduct = _lookedUpBarcodeProduct ??
-        FoodDiaryMockData.barcodeProducts[_barcodeIndex];
+    final BarcodeProductItem? scannedProduct = _lookedUpBarcodeProduct;
 
     final ColorScheme colors = Theme.of(context).colorScheme;
     return Scaffold(
@@ -651,27 +555,24 @@ class _AddFoodManuallyScreenState extends State<AddFoodManuallyScreen> {
                           flashlightOn: _flashlightOn,
                           isLookingUp: _isLookingUpBarcode,
                           notFoundBarcode: _notFoundBarcode,
+                          mySubmissions: _mySubmissions,
                           onToggleFlashlight: () {
                             setState(() {
                               _flashlightOn = !_flashlightOn;
                             });
                           },
-                          onSimulateNextScan: () {
-                            setState(() {
-                              _lookedUpBarcodeProduct = null;
-                              _notFoundBarcode = null;
-                              _barcodeIndex = (_barcodeIndex + 1) %
-                                  FoodDiaryMockData.barcodeProducts.length;
-                            });
-                          },
                           onLookupBarcode: _lookupBarcode,
                           onRequestMissingProduct: _openMissingProductSheet,
                           onUseScannedProduct: () {
+                            if (scannedProduct == null) return;
                             _selectFoodItem(scannedProduct.item);
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  'Selected ${scannedProduct.item.name}',
+                                  context.tr(
+                                    'Selected ${scannedProduct.item.name}',
+                                    'تم اختيار ${scannedProduct.item.name}',
+                                  ),
                                 ),
                                 behavior: SnackBarBehavior.floating,
                                 duration: const Duration(seconds: 2),

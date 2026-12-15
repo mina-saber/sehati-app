@@ -528,37 +528,76 @@ export async function approveProductSubmission(
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { data: createdProduct, error: prodErr } = await supabase
-    .from('food_products')
-    .insert({
-      name: sub.productName,
-      brand: sub.brand || null,
-      barcode: sub.barcode || null,
-      serving_description: sub.servingDescription || '1 serving',
-      serving_grams: sub.servingGrams || 100,
-      calories: sub.calories,
-      protein_g: sub.proteinG,
-      carbs_g: sub.carbsG,
-      fat_g: sub.fatG,
-      image_url: sub.imageUrl,
-      is_verified: true,
-      is_active: true,
-      source: 'user_submission_approved',
-      created_by: user?.id ?? null,
-    })
-    .select('id')
-    .single();
+  const cleanBarcode = sub.barcode?.trim() || null;
+  const productPayload = {
+    name: sub.productName.trim(),
+    brand: sub.brand?.trim() || null,
+    barcode: cleanBarcode,
+    serving_description: sub.servingDescription?.trim() || '1 serving',
+    serving_grams: Number.isFinite(sub.servingGrams) && sub.servingGrams > 0 ? sub.servingGrams : 100,
+    calories: Math.max(0, Math.round(sub.calories)),
+    protein_g: Math.max(0, Number(sub.proteinG) || 0),
+    carbs_g: Math.max(0, Number(sub.carbsG) || 0),
+    fat_g: Math.max(0, Number(sub.fatG) || 0),
+    image_url: sub.imageUrl,
+    is_verified: true,
+    is_active: true,
+    source: 'user_submission_approved',
+  };
 
-  if (prodErr) throw new Error(prodErr.message);
+  let targetProductId: number;
+  let existingProduct: { id: number } | null = null;
+  if (cleanBarcode) {
+    const { data: found } = await supabase
+      .from('food_products')
+      .select('id')
+      .eq('barcode', cleanBarcode)
+      .limit(1)
+      .maybeSingle();
+    if (found && typeof found.id === 'number') {
+      existingProduct = found;
+    }
+  }
+
+  if (existingProduct) {
+    const { data: updatedProduct, error: updErr } = await supabase
+      .from('food_products')
+      .update(productPayload)
+      .eq('id', existingProduct.id)
+      .select('id')
+      .single();
+    if (updErr) throw new Error(updErr.message);
+    targetProductId = updatedProduct.id;
+  } else {
+    const { data: createdProduct, error: prodErr } = await supabase
+      .from('food_products')
+      .insert({
+        ...productPayload,
+        created_by: user?.id ?? null,
+      })
+      .select('id')
+      .single();
+    if (prodErr) throw new Error(prodErr.message);
+    targetProductId = createdProduct.id;
+  }
 
   const { error: subErr } = await supabase
     .from('product_submissions')
     .update({
+      product_name: productPayload.name,
+      brand: productPayload.brand,
+      barcode: productPayload.barcode,
+      serving_description: productPayload.serving_description,
+      serving_grams: productPayload.serving_grams,
+      calories: productPayload.calories,
+      protein_g: productPayload.protein_g,
+      carbs_g: productPayload.carbs_g,
+      fat_g: productPayload.fat_g,
       status: 'approved',
       reviewed_by: user?.id ?? null,
-      review_notes: notes || 'Approved and published to verified catalog.',
+      review_notes: notes?.trim() || 'Approved and published to verified catalog.',
       reviewed_at: new Date().toISOString(),
-      approved_product_id: createdProduct.id,
+      approved_product_id: targetProductId,
     })
     .eq('id', sub.id);
 
@@ -569,9 +608,9 @@ export async function approveProductSubmission(
     targetEntity: 'product_submissions',
     targetId: sub.id,
     metadata: {
-      product_name: sub.productName,
-      barcode: sub.barcode,
-      approved_product_id: createdProduct.id,
+      product_name: productPayload.name,
+      barcode: productPayload.barcode,
+      approved_product_id: targetProductId,
     },
   });
 }

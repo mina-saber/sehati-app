@@ -421,6 +421,7 @@ abstract final class DailyTrackingRepository {
   }
 
   /// Looks up a packaged product by exact barcode in `public.food_products`.
+  /// When online, returns `null` if not found so the user can submit it.
   static Future<BarcodeProductItem?> lookupBarcode(String barcode) async {
     final String cleanCode = barcode.trim();
     if (cleanCode.isEmpty) return null;
@@ -446,8 +447,10 @@ abstract final class DailyTrackingRepository {
             item: _catalogFromProduct(row),
           );
         }
+        return null;
       } catch (error) {
         debugPrint('Barcode lookup error: $error');
+        return null;
       }
     }
 
@@ -455,6 +458,33 @@ abstract final class DailyTrackingRepository {
       if (item.upc == cleanCode) return item;
     }
     return null;
+  }
+
+  /// Uploads an optional product/nutrition label photo to the public
+  /// `product-images` bucket and returns its public URL, or `null`.
+  static Future<String?> uploadProductSubmissionImage(
+    Uint8List imageBytes,
+  ) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null || imageBytes.isEmpty) return null;
+
+    try {
+      final String path =
+          'submissions/${user.id}/${DateTime.now().millisecondsSinceEpoch}.jpg';
+      await client.storage.from('product-images').uploadBinary(
+            path,
+            imageBytes,
+            fileOptions: const FileOptions(
+              contentType: 'image/jpeg',
+              upsert: true,
+            ),
+          );
+      return client.storage.from('product-images').getPublicUrl(path);
+    } catch (error) {
+      debugPrint('Product image upload skipped: $error');
+      return null;
+    }
   }
 
   /// Submits a missing product request to `public.product_submissions` for admin review.
@@ -467,6 +497,8 @@ abstract final class DailyTrackingRepository {
     double? carbsG,
     double? fatG,
     String? servingDescription,
+    double? servingGrams,
+    String? imageUrl,
   }) async {
     final SupabaseClient? client = SupabaseService.clientOrNull;
     final User? user = client?.auth.currentUser;
@@ -482,12 +514,56 @@ abstract final class DailyTrackingRepository {
       if (brand != null && brand.trim().isNotEmpty) 'brand': brand.trim(),
       if (servingDescription != null && servingDescription.trim().isNotEmpty)
         'serving_description': servingDescription.trim(),
+      'serving_grams': ?servingGrams,
       'calories': ?calories,
       'protein_g': ?proteinG,
       'carbs_g': ?carbsG,
       'fat_g': ?fatG,
+      if (imageUrl != null && imageUrl.trim().isNotEmpty)
+        'image_url': imageUrl.trim(),
       'status': 'pending',
     });
+  }
+
+  /// Fetches the signed-in user's submitted products and review statuses.
+  static Future<List<UserProductSubmissionSummary>>
+      fetchMyProductSubmissions() async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      return const <UserProductSubmissionSummary>[];
+    }
+
+    try {
+      final List<dynamic> rows = await client
+          .from('product_submissions')
+          .select(
+            'id, product_name, barcode, brand, calories, status, review_notes, created_at',
+          )
+          .eq('submitted_by', user.id)
+          .order('created_at', ascending: false)
+          .limit(20);
+      return rows
+          .whereType<Map<String, dynamic>>()
+          .map(
+            (Map<String, dynamic> row) => UserProductSubmissionSummary(
+              id: row['id'].toString(),
+              productName: (row['product_name'] as String?) ?? 'Product',
+              status: (row['status'] as String?) ?? 'pending',
+              calories: _asInt(row['calories']) ?? 0,
+              createdAt:
+                  DateTime.tryParse((row['created_at'] as String?) ?? '') ??
+                      DateTime.now(),
+              barcode: row['barcode'] as String?,
+              brand: row['brand'] as String?,
+              reviewNotes: row['review_notes'] as String?,
+            ),
+          )
+          .toList(growable: false);
+    } catch (error) {
+      debugPrint('Failed to fetch user submissions: $error');
+      return const <UserProductSubmissionSummary>[];
+    }
   }
 
   static FoodCatalogItem _catalogFromProduct(Map<String, dynamic> row) {

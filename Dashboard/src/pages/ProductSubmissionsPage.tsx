@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { SmartImage } from '../components/SmartImage';
+import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import {
   approveProductSubmission,
@@ -9,240 +10,231 @@ import {
   type LiveSubmissionRow,
 } from '../services/adminApi';
 
-interface SubmissionItem {
-  id: string;
-  title: string;
-  submittedBy: string;
-  upc: string;
-  matchPct: number;
-  type: 'Barcode Scan Upload' | 'Manual Nutrition Label' | 'Custom Recipe';
-  status: 'Pending Review' | 'Approved' | 'Rejected' | 'Needs Clarification';
-  img: string;
-  labelImg: string;
-  category: string;
-  serving: string;
-  kcal: number;
-  protein: string;
-  carbs: string;
-  fat: string;
-  badgeNote?: string;
+interface EditableFields {
+  productName: string;
+  brand: string;
+  barcode: string;
+  servingDescription: string;
+  servingGrams: string;
+  calories: string;
+  proteinG: string;
+  carbsG: string;
+  fatG: string;
 }
 
-const INITIAL_SUBMISSIONS: SubmissionItem[] = [
-  {
-    id: '#SUB-2024-8842',
-    title: 'NutriCrunch Almond Protein Bar',
-    submittedBy: 'Sarah Jenkins • 14 mins ago',
-    upc: '08910472',
-    matchPct: 94,
-    type: 'Barcode Scan Upload',
-    status: 'Pending Review',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuC0Qr5W9qzni1i0zxXiG7PaAbIJBkjwWpnaEmF_DC-UnJDPyW6j24B6-CMJCzaDc4Vjc9_hQ1eR5eRjpmk4zWqTCN2IdfvmKGRlNXb_SegSCPZ60e9qVrWTJk68JASbkJ8XqUU6hJgmH2CUqk6gSGBdXshctYhB6pLcdTHaMJ00DEVpaN5ZRJ4ZHDwyOpD4s6Up1f7vKAgZAvbJvzOreuBAGJ5nIuTxhrsctexyBACU',
-    labelImg:
-      'https://lh3.googleusercontent.com/aida-public/AB6AXuAAlkRR72S2kG5JM4M16iMb1iRyB0ScxwQlnNMRWxj2mQbAo8b_3aKvLHaJIw1tQLBZcp9llh9my5DuMdYXoITEDL7JHxfW3XndpiFxiuAGjETMMprVodiRQmUAJSlkU9HiRBAV4v_e6JRNhFvgB0LjCnlvUwV5OBF75eLJ-8NLjd9zjso_0FnZBJ01v8vm2w9dqsB3qzz2yL6YKYzklHkQ5WDjqZcG2aVFCcRsU2nn',
-    category: 'Snack Bars & Healthy Bites',
-    serving: '1 bar (50g)',
-    kcal: 210,
-    protein: '15.0g',
-    carbs: '18.0g (Fiber 6g, Sugar 4g)',
-    fat: '9.0g',
-  },
-  {
-    id: '#SUB-2024-8839',
-    title: 'Silk Unsweetened Oat Milk',
-    submittedBy: 'User #US-4402 • 1 hr ago',
-    upc: '40012948',
-    matchPct: 97,
-    type: 'Barcode Scan Upload',
-    status: 'Pending Review',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAiIszOACPKzP_Oy5-7g-GTDioweaF5Ss0l3iklY30Wqxmd_V8brP8egxtQpZM8ZCkaaheBK7_VAzZ4EwZvMlIv7zgD-0UcSsLGWy_Fx3ZuVXsUqCvYQjPPLbDrcBDWX20FUoaLsZD6NG6uuOE3lfNNh53Tor4ZGamaMv2Cu9umU5IAG7BrtIbSkaZ4XJpRERv7P0MqNB9dRA6UNwMExlOBRAlp8vPRB-6TrkS2cnWo',
-    labelImg:
-      'https://lh3.googleusercontent.com/aida-public/AB6AXuAAlkRR72S2kG5JM4M16iMb1iRyB0ScxwQlnNMRWxj2mQbAo8b_3aKvLHaJIw1tQLBZcp9llh9my5DuMdYXoITEDL7JHxfW3XndpiFxiuAGjETMMprVodiRQmUAJSlkU9HiRBAV4v_e6JRNhFvgB0LjCnlvUwV5OBF75eLJ-8NLjd9zjso_0FnZBJ01v8vm2w9dqsB3qzz2yL6YKYzklHkQ5WDjqZcG2aVFCcRsU2nn',
-    category: 'Dairy Alternatives',
-    serving: '240ml (1 cup)',
-    kcal: 60,
-    protein: '2.0g',
-    carbs: '9.0g (Fiber 1g, Sugar 0g)',
-    fat: '1.5g',
-  },
-  {
-    id: '#SUB-2024-8835',
-    title: 'Matcha Green Tea Latte Mix',
-    submittedBy: 'Elena R. • 3 hrs ago',
-    upc: '61900241',
-    matchPct: 78,
-    type: 'Manual Nutrition Label',
-    status: 'Pending Review',
-    badgeNote: 'Low OCR Contrast',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCooC3s7_ecHN496RStSyLC1b34GEcuKJ-ZLKX-nQJb3AZJMfRgiLAqfeYrPNnhRqwA-53UC2VTf83N3MT5CsUecgMY_6DYw-Hxw-P7CpxCL7tXWtk4MnEiaoiAb2Hvu8pV5f757-gEm4_A6gb7Wokvfd4cfKI_-9f3pI4gdrS7owErUTsMS9DlqE4xCCByb7vFYso-THbmGxNCFx4tXdrcKWPXfcZt2BOy2hwG04rF',
-    labelImg:
-      'https://lh3.googleusercontent.com/aida-public/AB6AXuAAlkRR72S2kG5JM4M16iMb1iRyB0ScxwQlnNMRWxj2mQbAo8b_3aKvLHaJIw1tQLBZcp9llh9my5DuMdYXoITEDL7JHxfW3XndpiFxiuAGjETMMprVodiRQmUAJSlkU9HiRBAV4v_e6JRNhFvgB0LjCnlvUwV5OBF75eLJ-8NLjd9zjso_0FnZBJ01v8vm2w9dqsB3qzz2yL6YKYzklHkQ5WDjqZcG2aVFCcRsU2nn',
-    category: 'Beverages & Teas',
-    serving: '12g (1 scoop)',
-    kcal: 45,
-    protein: '1.5g',
-    carbs: '9.0g (Sugar 6g)',
-    fat: '0.5g',
-  },
-  {
-    id: '#SUB-2024-8831',
-    title: 'Whole Grain Sourdough Loaf',
-    submittedBy: 'Marcus V. • 5 hrs ago',
-    upc: '77291033',
-    matchPct: 91,
-    type: 'Custom Recipe',
-    status: 'Pending Review',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDYb_-X2pyM06ydslkRJ06qm7oo69zDikFiG3dRmjVeO72ONR0dk-GSBP1mPhkKHWxFJY860rzzPvc_I0eP85uh0ZN-zbgNUN7FyRNpyJKUM8tjzvrFhTAAgh28m-bzeWR5DLfre-UlYEMRIA1scRBIv4LvSrYi-Il8PXcDCGNedM42W29O_4UpSsciRgjErPh8Zu1D7pjJXE0JzsfnkjvFiaPqzRjnGtc5h3YfQpTz',
-    labelImg:
-      'https://lh3.googleusercontent.com/aida-public/AB6AXuAAlkRR72S2kG5JM4M16iMb1iRyB0ScxwQlnNMRWxj2mQbAo8b_3aKvLHaJIw1tQLBZcp9llh9my5DuMdYXoITEDL7JHxfW3XndpiFxiuAGjETMMprVodiRQmUAJSlkU9HiRBAV4v_e6JRNhFvgB0LjCnlvUwV5OBF75eLJ-8NLjd9zjso_0FnZBJ01v8vm2w9dqsB3qzz2yL6YKYzklHkQ5WDjqZcG2aVFCcRsU2nn',
-    category: 'Artisan Bakery',
-    serving: '55g (1 slice)',
-    kcal: 135,
-    protein: '5.5g',
-    carbs: '26.0g (Fiber 3.2g)',
-    fat: '0.8g',
-  },
-];
+type StatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
 
 export function ProductSubmissionsPage() {
   const { showToast } = useToast();
-  const [items, setItems] = useState<SubmissionItem[]>([]);
-  const [rawMap, setRawMap] = useState<Record<string, LiveSubmissionRow>>({});
-  const [typeTab, setTypeTab] = useState('All');
+  const { t } = useLanguage();
+  const [rows, setRows] = useState<LiveSubmissionRow[]>([]);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [draft, setDraft] = useState<EditableFields | null>(null);
 
   const loadSubmissions = useCallback(async () => {
     try {
-      const rows = await fetchProductSubmissions();
-      const map: Record<string, LiveSubmissionRow> = {};
-      const mapped: SubmissionItem[] = rows.map((row) => {
-        map[row.id] = row;
-        const statusLabel: SubmissionItem['status'] =
-          row.status === 'approved'
-            ? 'Approved'
-            : row.status === 'rejected'
-            ? 'Rejected'
-            : 'Pending Review';
-        return {
-          id: row.id,
-          title: row.productName,
-          submittedBy: `${row.submittedBy.slice(0, 8)} • ${formatRelativeTime(row.createdAt)}`,
-          upc: row.barcode || 'N/A',
-          matchPct: Math.round((row.ocrConfidence || 0.9) * 100),
-          type: row.barcode ? 'Barcode Scan Upload' : 'Manual Nutrition Label',
-          status: statusLabel,
-          img: row.imageUrl || INITIAL_SUBMISSIONS[0].img,
-          labelImg: row.imageUrl || INITIAL_SUBMISSIONS[0].labelImg,
-          category: row.brand || 'Packaged Food',
-          serving: `${row.servingDescription} (${row.servingGrams}g)`,
-          kcal: row.calories,
-          protein: `${row.proteinG}g`,
-          carbs: `${row.carbsG}g`,
-          fat: `${row.fatG}g`,
-        };
-      });
-      setRawMap(map);
-      setItems(mapped);
-      if (mapped.length > 0) {
-        setSelectedId((prev) => prev || mapped[0].id);
+      const fetched = await fetchProductSubmissions();
+      setRows(fetched);
+      if (fetched.length > 0) {
+        setSelectedId((prev) =>
+          prev && fetched.some((r) => r.id === prev) ? prev : fetched[0].id
+        );
+      } else {
+        setSelectedId('');
       }
     } catch (err) {
-      showToast(`Failed to load submissions: ${String(err)}`, 'error');
+      showToast(
+        t(
+          `Failed to load submissions: ${String(err)}`,
+          `فشل تحميل طلبات المنتجات: ${String(err)}`
+        ),
+        'error'
+      );
     }
-  }, [showToast]);
+  }, [showToast, t]);
 
   useEffect(() => {
     void loadSubmissions();
   }, [loadSubmissions]);
 
+  const counts = useMemo(() => {
+    let pending = 0;
+    let approved = 0;
+    let rejected = 0;
+    for (const r of rows) {
+      if (r.status === 'approved') approved++;
+      else if (r.status === 'rejected') rejected++;
+      else pending++;
+    }
+    return { pending, approved, rejected, total: rows.length };
+  }, [rows]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter((item) => {
-      if (typeTab !== 'All' && item.type !== typeTab) return false;
-      if (q && !item.title.toLowerCase().includes(q) && !item.upc.includes(q)) return false;
+    return rows.filter((row) => {
+      if (statusFilter !== 'all' && row.status !== statusFilter) return false;
+      if (
+        q &&
+        !row.productName.toLowerCase().includes(q) &&
+        !(row.brand || '').toLowerCase().includes(q) &&
+        !(row.barcode || '').toLowerCase().includes(q)
+      ) {
+        return false;
+      }
       return true;
     });
-  }, [items, typeTab, search]);
+  }, [rows, statusFilter, search]);
 
-  const active = items.find((i) => i.id === selectedId) ?? filtered[0] ?? items[0];
+  const active = useMemo(
+    () =>
+      filtered.find((r) => r.id === selectedId) ??
+      rows.find((r) => r.id === selectedId) ??
+      filtered[0] ??
+      null,
+    [filtered, rows, selectedId]
+  );
 
-  const handleDecision = async (status: SubmissionItem['status']) => {
-    if (!active) return;
-    try {
-      if (status === 'Approved') {
-        const raw = rawMap[active.id];
-        if (raw) await approveProductSubmission(raw, notes);
-      } else if (status === 'Rejected') {
-        await rejectProductSubmission(active.id, notes || 'Rejected by moderator.');
-      }
-      setItems((prev) => prev.map((i) => (i.id === active.id ? { ...i, status } : i)));
+  useEffect(() => {
+    if (!active) {
+      setDraft(null);
+      return;
+    }
+    setDraft({
+      productName: active.productName,
+      brand: active.brand || '',
+      barcode: active.barcode || '',
+      servingDescription: active.servingDescription || '1 serving',
+      servingGrams: String(active.servingGrams || 100),
+      calories: String(active.calories ?? 0),
+      proteinG: String(active.proteinG ?? 0),
+      carbsG: String(active.carbsG ?? 0),
+      fatG: String(active.fatG ?? 0),
+    });
+    setNotes(active.reviewNotes || '');
+  }, [active]);
+
+  const updateDraftField = (key: keyof EditableFields, value: string) => {
+    setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
+  };
+
+  const handleApprove = async () => {
+    if (!active || !draft || submitting) return;
+    if (draft.productName.trim().length < 2) {
       showToast(
-        `Submission ${active.title} marked as ${status}.`,
-        status === 'Rejected' ? 'warning' : 'success'
+        t('Product name must be at least 2 characters.', 'يجب أن يكون اسم المنتج حرفين على الأقل.'),
+        'warning'
       );
-      setNotes('');
+      return;
+    }
+
+    const calories = Number(draft.calories);
+    if (!Number.isFinite(calories) || calories < 0) {
+      showToast(t('Enter valid calories.', 'أدخل سعرات صحيحة.'), 'warning');
+      return;
+    }
+
+    const editedSubmission: LiveSubmissionRow = {
+      ...active,
+      productName: draft.productName.trim(),
+      brand: draft.brand.trim(),
+      barcode: draft.barcode.trim(),
+      servingDescription: draft.servingDescription.trim() || '1 serving',
+      servingGrams: Number(draft.servingGrams) || 100,
+      calories: Math.round(calories),
+      proteinG: Number(draft.proteinG) || 0,
+      carbsG: Number(draft.carbsG) || 0,
+      fatG: Number(draft.fatG) || 0,
+    };
+
+    setSubmitting(true);
+    try {
+      await approveProductSubmission(editedSubmission, notes);
+      showToast(
+        t(
+          `"${editedSubmission.productName}" approved and published to catalog.`,
+          `تم قبول "${editedSubmission.productName}" ونشره في قاعدة المنتجات.`
+        ),
+        'success'
+      );
+      await loadSubmissions();
     } catch (err) {
-      showToast(`Action failed: ${String(err)}`, 'error');
+      showToast(t(`Approval failed: ${String(err)}`, `فشل القبول: ${String(err)}`), 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReject = async () => {
+    if (!active || submitting) return;
+    setSubmitting(true);
+    try {
+      await rejectProductSubmission(
+        active.id,
+        notes.trim() || 'Rejected after nutrition review.'
+      );
+      showToast(
+        t(
+          `"${active.productName}" rejected.`,
+          `تم رفض "${active.productName}".`
+        ),
+        'warning'
+      );
+      await loadSubmissions();
+    } catch (err) {
+      showToast(t(`Rejection failed: ${String(err)}`, `فشل الرفض: ${String(err)}`), 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
     <div className="px-4 lg:px-space-lg py-space-lg flex flex-col w-full gap-space-lg max-w-[1600px] mx-auto">
-      {/* Hero Header */}
+      {/* Header */}
       <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-space-md pb-space-xs">
         <div className="flex flex-col gap-space-xs">
-          <div className="flex items-center gap-space-xs">
+          <div className="flex items-center gap-space-xs flex-wrap">
             <span className="px-space-xs py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm">
-              12 Awaiting Review
+              {counts.pending} {t('Awaiting Review', 'بانتظار المراجعة')}
             </span>
-            <span className="px-space-xs py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm">
-              Illustrative Sample Data
+            <span className="px-space-xs py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm">
+              {t('Live Moderation Queue', 'مراجعة حية من Supabase')}
             </span>
           </div>
           <h1 className="font-headline-md text-headline-md text-on-surface tracking-tight">
-            Product Submissions Moderation
+            {t('Product Submissions Moderation', 'مراجعة طلبات المنتجات والباركود')}
           </h1>
           <p className="font-body-md text-body-md text-on-surface-variant max-w-2xl">
-            Review, moderate, and approve new food items, barcode photos, and packaging nutrition
-            labels submitted by SEHATI mobile users.
+            {t(
+              'Review missing barcode products submitted by mobile users, edit any nutrition values if needed, and approve or reject adding them to the verified catalog.',
+              'راجع المنتجات المفقودة المرسلة من مستخدمي التطبيق عبر الباركود، عدّل البيانات الغذائية إذا لزم الأمر، واقبل نشرها في القاعدة الرسمية أو ارفضها.'
+            )}
           </p>
         </div>
 
-        <div className="flex items-center gap-space-sm flex-wrap">
-          <div className="flex items-center gap-2 px-space-md py-2 rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary" />
-            </span>
-            <span className="font-label-sm text-on-surface">Queue SLA: &lt; 24h</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => showToast('Batch actions: select queue items to moderate together.', 'info')}
-            className="h-10 px-space-md rounded-xl bg-primary-container text-on-primary-container hover:bg-primary font-label-md flex items-center gap-2 cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[18px]">checklist</span>
-            <span>Batch Actions</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void loadSubmissions().then(() => showToast('Refreshed product submission queue.', 'info'))}
-            className="h-10 px-space-md rounded-xl bg-surface-container text-on-surface hover:bg-surface-container-high font-label-md flex items-center gap-2 cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[18px]">sync</span>
-            <span>Refresh Feed</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() =>
+            void loadSubmissions().then(() =>
+              showToast(t('Refreshed product submission queue.', 'تم تحديث قائمة الطلبات.'), 'info')
+            )
+          }
+          className="h-10 px-space-md rounded-xl bg-surface-container text-on-surface hover:bg-surface-container-high font-label-md flex items-center gap-2 cursor-pointer self-start xl:self-auto"
+        >
+          <span className="material-symbols-outlined text-[18px]">sync</span>
+          <span>{t('Refresh Queue', 'تحديث القائمة')}</span>
+        </button>
       </div>
 
-      {/* Queue KPI Cards */}
+      {/* Live Queue KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md">
         <div className="p-space-lg rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="font-label-sm uppercase tracking-wider text-outline">
-              Pending Review
+              {t('Pending Review', 'قيد المراجعة')}
             </span>
             <span className="material-symbols-outlined text-primary-container text-[24px]">
               pending_actions
@@ -250,87 +242,96 @@ export function ProductSubmissionsPage() {
           </div>
           <div className="mt-space-md flex items-baseline gap-space-xs">
             <span className="font-metric-display text-metric-display text-on-surface">
-              {items.filter((i) => i.status === 'Pending Review').length}
+              {counts.pending}
             </span>
-            <span className="font-label-sm text-primary font-semibold">Submissions</span>
+            <span className="font-label-sm text-primary font-semibold">
+              {t('Requests', 'طلب')}
+            </span>
           </div>
-          <span className="mt-space-sm font-body-sm text-on-surface-variant">
-            Average turnaround: 3.4 hrs
-          </span>
         </div>
 
         <div className="p-space-lg rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="font-label-sm uppercase tracking-wider text-outline">
-              Approved This Week
+              {t('Approved & Published', 'مقبول ومنشور')}
             </span>
             <span className="material-symbols-outlined text-primary text-[24px]">verified</span>
           </div>
           <div className="mt-space-md flex items-baseline gap-space-xs">
-            <span className="font-metric-display text-metric-display text-on-surface">184</span>
-            <span className="font-label-sm text-primary font-semibold">+18.2%</span>
+            <span className="font-metric-display text-metric-display text-on-surface">
+              {counts.approved}
+            </span>
+            <span className="font-label-sm text-primary font-semibold">
+              {t('In Catalog', 'في القاعدة')}
+            </span>
           </div>
-          <span className="mt-space-sm font-body-sm text-on-surface-variant">
-            Added to global nutritional index
-          </span>
         </div>
 
         <div className="p-space-lg rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="font-label-sm uppercase tracking-wider text-outline">
-              Rejection Rate
+              {t('Rejected', 'مرفوض')}
             </span>
             <span className="material-symbols-outlined text-error text-[24px]">
-              published_with_changes
+              cancel
             </span>
           </div>
           <div className="mt-space-md flex items-baseline gap-space-xs">
-            <span className="font-metric-display text-metric-display text-on-surface">6.2%</span>
-            <span className="font-label-sm text-error font-semibold">-1.1% vs avg</span>
+            <span className="font-metric-display text-metric-display text-on-surface">
+              {counts.rejected}
+            </span>
+            <span className="font-label-sm text-error font-semibold">
+              {t('Declined', 'مرفوضة')}
+            </span>
           </div>
-          <span className="mt-space-sm font-body-sm text-on-surface-variant">
-            Mostly blurry photos &amp; duplicates
-          </span>
         </div>
 
         <div className="p-space-lg rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="font-label-sm uppercase tracking-wider text-outline">
-              Active Reviewers
+              {t('Total Submissions', 'إجمالي الطلبات')}
             </span>
             <span className="material-symbols-outlined text-tertiary text-[24px]">
-              support_agent
+              inventory_2
             </span>
           </div>
           <div className="mt-space-md flex items-baseline gap-space-xs">
-            <span className="font-metric-display text-metric-display text-on-surface">3</span>
-            <span className="font-label-sm text-tertiary font-semibold">Admins On-Duty</span>
+            <span className="font-metric-display text-metric-display text-on-surface">
+              {counts.total}
+            </span>
+            <span className="font-label-sm text-tertiary font-semibold">
+              {t('Records', 'سجل')}
+            </span>
           </div>
-          <span className="mt-space-sm font-body-sm text-on-surface-variant">
-            Queue load balanced
-          </span>
         </div>
       </div>
 
       {/* Filter Bar */}
       <div className="p-space-md rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-space-md">
         <div className="flex items-center gap-space-xs overflow-x-auto">
-          {['All', 'Barcode Scan Upload', 'Manual Nutrition Label', 'Custom Recipe'].map((t) => (
+          {(
+            [
+              { id: 'all', label: `${t('All', 'الكل')} (${counts.total})` },
+              { id: 'pending', label: `${t('Pending', 'قيد المراجعة')} (${counts.pending})` },
+              { id: 'approved', label: `${t('Approved', 'مقبول')} (${counts.approved})` },
+              { id: 'rejected', label: `${t('Rejected', 'مرفوض')} (${counts.rejected})` },
+            ] as const
+          ).map((tab) => (
             <button
-              key={t}
+              key={tab.id}
               type="button"
-              onClick={() => setTypeTab(t)}
+              onClick={() => setStatusFilter(tab.id)}
               className={`px-space-md py-2 rounded-full font-label-sm whitespace-nowrap cursor-pointer transition-colors ${
-                typeTab === t
+                statusFilter === tab.id
                   ? 'bg-primary-container text-on-primary-container shadow-sm'
                   : 'bg-surface-container text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              {t === 'All' ? `All Submissions (${items.length})` : t}
+              {tab.label}
             </button>
           ))}
         </div>
-        <div className="relative flex items-center w-full md:w-64">
+        <div className="relative flex items-center w-full md:w-72">
           <span className="material-symbols-outlined absolute left-3 text-outline text-[18px]">
             search
           </span>
@@ -338,7 +339,7 @@ export function ProductSubmissionsPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full h-10 pl-9 pr-3 bg-surface-container rounded-xl font-body-sm text-on-surface placeholder:text-outline focus:outline-none"
-            placeholder="Search item, barcode..."
+            placeholder={t('Search product, brand, barcode...', 'ابحث بالاسم أو البراند أو الباركود...')}
             type="text"
           />
         </div>
@@ -350,7 +351,7 @@ export function ProductSubmissionsPage() {
         <div className="lg:col-span-5 flex flex-col gap-space-md">
           {filtered.length === 0 && (
             <div className="p-space-lg rounded-xl bg-surface-container-lowest border border-[#E2E8F0]/60 text-center font-body-sm text-outline">
-              No product submissions in queue.
+              {t('No product submissions match this filter.', 'لا توجد طلبات منتجات مطابقة للبحث.')}
             </div>
           )}
           {filtered.map((item) => {
@@ -368,32 +369,45 @@ export function ProductSubmissionsPage() {
                 {isSel && <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-primary" />}
                 <div className="flex items-start justify-between gap-space-sm pl-2">
                   <div className="flex gap-space-sm min-w-0">
-                    <SmartImage
-                      src={item.img}
-                      alt={item.title}
-                      className="w-12 h-12 rounded-xl object-cover shrink-0"
-                    />
+                    {item.imageUrl ? (
+                      <SmartImage
+                        src={item.imageUrl}
+                        alt={item.productName}
+                        className="w-12 h-12 rounded-xl object-cover shrink-0"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center shrink-0 text-outline">
+                        <span className="material-symbols-outlined text-[22px]">
+                          qr_code_2
+                        </span>
+                      </div>
+                    )}
                     <div className="flex flex-col min-w-0">
-                      <span className="font-title-sm text-on-surface truncate">{item.title}</span>
+                      <span className="font-title-sm text-on-surface truncate">
+                        {item.productName}
+                      </span>
                       <span className="font-body-sm text-on-surface-variant truncate">
-                        Submitted by {item.submittedBy}
+                        {item.brand || t('No brand', 'بدون علامة تجارية')} •{' '}
+                        {formatRelativeTime(item.createdAt)}
                       </span>
                       <div className="flex items-center gap-space-xs mt-1.5 flex-wrap">
                         <span className="px-2 py-0.5 rounded-md bg-surface-container font-label-sm text-outline">
-                          UPC: {item.upc}
+                          {item.barcode ? `UPC: ${item.barcode}` : t('No Barcode', 'بدون باركود')}
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-md font-label-sm ${
-                            item.status === 'Approved'
+                            item.status === 'approved'
                               ? 'bg-primary-fixed text-on-primary-fixed'
-                              : item.status === 'Rejected'
+                              : item.status === 'rejected'
                               ? 'bg-error-container text-on-error-container'
                               : 'bg-secondary-container text-on-secondary-container'
                           }`}
                         >
-                          {item.status === 'Pending Review'
-                            ? `${item.matchPct}% OCR Match`
-                            : item.status}
+                          {item.status === 'approved'
+                            ? t('Approved', 'مقبول')
+                            : item.status === 'rejected'
+                            ? t('Rejected', 'مرفوض')
+                            : t('Pending', 'قيد المراجعة')}
                         </span>
                       </div>
                     </div>
@@ -408,24 +422,33 @@ export function ProductSubmissionsPage() {
         </div>
 
         {/* Right Moderation Workspace */}
-        {active && (
+        {active && draft && (
           <div className="lg:col-span-7 flex flex-col gap-space-md">
             <div className="p-space-lg rounded-xl bg-surface-container-lowest shadow-md border border-[#E2E8F0] flex flex-col gap-space-lg">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-headline-sm text-on-surface">{active.title}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm">
+                    <span className="font-headline-sm text-on-surface">{active.productName}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-label-sm ${
+                        active.status === 'approved'
+                          ? 'bg-primary-fixed text-on-primary-fixed'
+                          : active.status === 'rejected'
+                          ? 'bg-error-container text-on-error-container'
+                          : 'bg-secondary-container text-on-secondary-container'
+                      }`}
+                    >
                       {active.status}
                     </span>
                   </div>
                   <p className="font-body-sm text-on-surface-variant mt-0.5">
-                    ID: {active.id} • Category: {active.category}
+                    #{active.id} • {t('Submitted by', 'مُرسل من')} {active.submittedBy.slice(0, 8)} •{' '}
+                    {formatRelativeTime(active.createdAt)}
                   </p>
                 </div>
               </div>
 
-              {/* Packaging Scan & OCR HUD */}
+              {/* Packaging Photo */}
               <div className="rounded-xl bg-surface-container-low p-space-md flex flex-col gap-space-sm">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -433,150 +456,185 @@ export function ProductSubmissionsPage() {
                       photo_camera
                     </span>
                     <span className="font-title-sm text-on-surface">
-                      Packaging Scan &amp; Optical Verification
+                      {t('Submitted Packaging / Nutrition Label Photo', 'صورة العبوة / جدول القيم الغذائية')}
                     </span>
                   </div>
-                  <span className="px-2 py-1 rounded-full bg-surface-container-highest font-label-sm text-on-surface">
-                    OCR {active.matchPct}% Fidelity
+                </div>
+                {active.imageUrl ? (
+                  <div className="relative w-full h-60 rounded-xl overflow-hidden bg-inverse-surface flex items-center justify-center">
+                    <SmartImage
+                      src={active.imageUrl}
+                      alt={active.productName}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className="w-full h-36 rounded-xl border border-dashed border-outline/40 flex flex-col items-center justify-center gap-1 text-outline">
+                    <span className="material-symbols-outlined text-[28px]">image_not_supported</span>
+                    <span className="font-body-sm">
+                      {t('No packaging photo attached by user.', 'لم يقم المستخدم بإرفاق صورة للعبوة.')}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Editable Review Form */}
+              <div className="rounded-xl bg-surface-container-low p-space-md flex flex-col gap-space-md">
+                <div className="flex items-center justify-between">
+                  <span className="font-title-sm text-on-surface">
+                    {t('Review & Edit Product Data Before Publishing', 'مراجعة وتعديل بيانات المنتج قبل النشر')}
                   </span>
                 </div>
-                <div className="relative w-full h-64 rounded-xl overflow-hidden bg-inverse-surface flex items-center justify-center">
-                  <SmartImage
-                    src={active.labelImg}
-                    alt="Nutrition Facts Label"
-                    className="w-full h-full object-cover opacity-85"
-                  />
-                  <div className="absolute inset-0 p-4 pointer-events-none flex flex-col justify-between">
-                    <div className="self-start mt-4 ml-4 px-2 py-1 rounded bg-tertiary/80 text-white font-label-sm text-[11px]">
-                      Calories: {active.kcal} kcal ({active.matchPct}%)
-                    </div>
-                    <div className="self-center px-3 py-1.5 rounded bg-primary/80 text-white font-label-sm text-[11px]">
-                      P {active.protein} | C {active.carbs} | F {active.fat}
-                    </div>
-                    <div className="self-end px-2 py-1 rounded bg-secondary/80 text-white font-label-sm text-[11px]">
-                      UPC {active.upc} Checksum OK
-                    </div>
-                  </div>
-                </div>
-              </div>
 
-              {/* Integrity Verification Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
-                <div className="p-space-md rounded-xl bg-surface-container-low flex items-center gap-space-md">
-                  <div className="w-10 h-10 rounded-xl bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center shrink-0">
-                    <span className="material-symbols-outlined text-[20px]">barcode_scanner</span>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="font-title-sm text-on-surface">UPC Checksum Verified</span>
-                    <span className="font-body-sm text-on-surface-variant">
-                      Code: {active.upc} • GS1 Standards
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label-sm text-on-surface-variant">
+                      {t('Product Name', 'اسم المنتج')}
                     </span>
-                  </div>
+                    <input
+                      value={draft.productName}
+                      onChange={(e) => updateDraftField('productName', e.target.value)}
+                      className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] font-body-sm text-on-surface"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label-sm text-on-surface-variant">
+                      {t('Brand', 'العلامة التجارية')}
+                    </span>
+                    <input
+                      value={draft.brand}
+                      onChange={(e) => updateDraftField('brand', e.target.value)}
+                      className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] font-body-sm text-on-surface"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label-sm text-on-surface-variant">
+                      {t('Barcode (EAN / UPC)', 'الباركود')}
+                    </span>
+                    <input
+                      value={draft.barcode}
+                      onChange={(e) => updateDraftField('barcode', e.target.value)}
+                      className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] font-body-sm text-on-surface"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label-sm text-on-surface-variant">
+                      {t('Serving Label', 'وصف الحصة')}
+                    </span>
+                    <input
+                      value={draft.servingDescription}
+                      onChange={(e) => updateDraftField('servingDescription', e.target.value)}
+                      className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] font-body-sm text-on-surface"
+                    />
+                  </label>
                 </div>
-                <div className="p-space-md rounded-xl bg-surface-container-low flex items-center gap-space-md">
-                  <div className="w-10 h-10 rounded-xl bg-primary-fixed text-on-primary-fixed flex items-center justify-center shrink-0">
-                    <span className="material-symbols-outlined text-[20px]">grid_view</span>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="font-title-sm text-on-surface">
-                      No Duplicate in Global Index
-                    </span>
-                    <span className="font-body-sm text-on-surface-variant">
-                      Unique entry across 1.4M foods
-                    </span>
-                  </div>
-                </div>
-              </div>
 
-              {/* Nutritional Mapping Audit */}
-              <div className="rounded-xl overflow-hidden bg-surface-container-low">
-                <div className="grid grid-cols-12 px-space-md py-2.5 bg-surface-container font-label-sm text-outline uppercase tracking-wider">
-                  <div className="col-span-4">Metric / Nutrient</div>
-                  <div className="col-span-4">OCR Extracted</div>
-                  <div className="col-span-4">Proposed DB Record</div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-space-sm">
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label-sm text-on-surface-variant">
+                      {t('Grams (g)', 'الوزن (جم)')}
+                    </span>
+                    <input
+                      type="number"
+                      value={draft.servingGrams}
+                      onChange={(e) => updateDraftField('servingGrams', e.target.value)}
+                      className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] font-body-sm text-on-surface"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label-sm text-on-surface-variant">
+                      {t('Calories', 'السعرات')}
+                    </span>
+                    <input
+                      type="number"
+                      value={draft.calories}
+                      onChange={(e) => updateDraftField('calories', e.target.value)}
+                      className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] font-body-sm text-on-surface"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label-sm text-on-surface-variant">
+                      {t('Protein (g)', 'بروتين')}
+                    </span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={draft.proteinG}
+                      onChange={(e) => updateDraftField('proteinG', e.target.value)}
+                      className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] font-body-sm text-on-surface"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label-sm text-on-surface-variant">
+                      {t('Carbs (g)', 'كارب')}
+                    </span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={draft.carbsG}
+                      onChange={(e) => updateDraftField('carbsG', e.target.value)}
+                      className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] font-body-sm text-on-surface"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label-sm text-on-surface-variant">
+                      {t('Fat (g)', 'دهون')}
+                    </span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={draft.fatG}
+                      onChange={(e) => updateDraftField('fatG', e.target.value)}
+                      className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] font-body-sm text-on-surface"
+                    />
+                  </label>
                 </div>
-                {[
-                  { label: 'Serving Size', val: active.serving },
-                  { label: 'Calories', val: `${active.kcal} kcal` },
-                  { label: 'Protein', val: active.protein },
-                  { label: 'Total Carbohydrates', val: active.carbs },
-                  { label: 'Total Fat', val: active.fat },
-                ].map((row) => (
-                  <div
-                    key={row.label}
-                    className="grid grid-cols-12 px-space-md py-3 items-center border-t border-surface-container font-body-sm"
-                  >
-                    <div className="col-span-4 font-label-md text-on-surface">{row.label}</div>
-                    <div className="col-span-4 text-on-surface-variant">{row.val}</div>
-                    <div className="col-span-4 text-primary font-medium flex items-center gap-1">
-                      <span>{row.val}</span>
-                      <span className="material-symbols-outlined text-primary text-[16px]">
-                        check
-                      </span>
-                    </div>
-                  </div>
-                ))}
               </div>
 
               {/* Moderator Notes */}
               <div className="flex flex-col gap-space-xs">
                 <label className="font-label-sm text-on-surface font-semibold">
-                  Moderator Annotation &amp; QA Audit Log
+                  {t('Moderator Review Notes (visible to user)', 'ملاحظات المراجع (تظهر للمستخدم)')}
                 </label>
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   className="w-full p-space-md bg-surface-container rounded-xl font-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary h-20 resize-none"
-                  placeholder="Optional notes for user notification or internal database auditing..."
+                  placeholder={t(
+                    'Optional notes or rejection reason...',
+                    'ملاحظات اختيارية أو سبب الرفض...'
+                  )}
                 />
               </div>
 
               {/* Action Bar */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-space-md">
-                <div className="flex items-center gap-space-sm flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => handleDecision('Rejected')}
-                    className="h-11 px-space-md rounded-xl bg-error-container text-on-error-container hover:opacity-90 font-label-md flex items-center gap-2 cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">close</span>
-                    <span>Reject</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDecision('Needs Clarification')}
-                    className="h-11 px-space-md rounded-xl bg-surface-container text-on-surface hover:bg-surface-container-high font-label-md flex items-center gap-2 cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">contact_support</span>
-                    <span>Request Photo</span>
-                  </button>
-                </div>
                 <button
                   type="button"
-                  onClick={() => handleDecision('Approved')}
-                  className="h-11 px-space-lg rounded-xl bg-primary text-on-primary hover:bg-primary-container font-label-md flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                  disabled={submitting}
+                  onClick={() => void handleReject()}
+                  className="h-11 px-space-md rounded-xl bg-error-container text-on-error-container hover:opacity-90 font-label-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <span className="material-symbols-outlined text-[18px]">close</span>
+                  <span>{t('Reject Submission', 'رفض الطلب')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleApprove()}
+                  className="h-11 px-space-lg rounded-xl bg-primary text-on-primary hover:bg-primary-container font-label-md flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-50"
                 >
                   <span className="material-symbols-outlined text-[20px]">verified</span>
-                  <span>Approve &amp; Publish to Global DB</span>
+                  <span>
+                    {submitting
+                      ? t('Publishing...', 'جاري النشر...')
+                      : t('Approve & Publish to Catalog', 'قبول ونشر في القاعدة')}
+                  </span>
                 </button>
               </div>
             </div>
           </div>
         )}
-      </div>
-
-      {/* Moderator Compliance Policy */}
-      <div className="p-space-md rounded-xl bg-surface-container-low border border-[#E2E8F0]/60 flex items-start gap-space-md">
-        <div className="w-10 h-10 rounded-xl bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
-          <span className="material-symbols-outlined text-[20px]">policy</span>
-        </div>
-        <div className="flex flex-col gap-0.5">
-          <span className="font-title-sm text-on-surface">Moderator Compliance Policy</span>
-          <span className="font-body-sm text-on-surface-variant">
-            Products approved with verified OCR scans automatically get distributed to all SEHATI
-            mobile client meal-loggers within 60 seconds via edge CDN synchronization.
-          </span>
-        </div>
       </div>
     </div>
   );

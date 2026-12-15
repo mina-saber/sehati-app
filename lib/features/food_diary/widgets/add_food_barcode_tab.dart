@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/localization/app_localizations.dart';
@@ -7,30 +8,30 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/sehati_card.dart';
 import '../data/food_diary_models.dart';
 
-/// Barcode scanner & product lookup tab view for Screen 12.
+/// Live camera barcode scanner & product lookup tab view for Screen 12.
 class AddFoodBarcodeTab extends StatefulWidget {
   const AddFoodBarcodeTab({
     required this.scannedProduct,
     required this.flashlightOn,
     required this.onToggleFlashlight,
-    required this.onSimulateNextScan,
     required this.onUseScannedProduct,
     this.onLookupBarcode,
     this.onRequestMissingProduct,
     this.isLookingUp = false,
     this.notFoundBarcode,
+    this.mySubmissions = const <UserProductSubmissionSummary>[],
     super.key,
   });
 
-  final BarcodeProductItem scannedProduct;
+  final BarcodeProductItem? scannedProduct;
   final bool flashlightOn;
   final VoidCallback onToggleFlashlight;
-  final VoidCallback onSimulateNextScan;
   final VoidCallback onUseScannedProduct;
   final ValueChanged<String>? onLookupBarcode;
   final VoidCallback? onRequestMissingProduct;
   final bool isLookingUp;
   final String? notFoundBarcode;
+  final List<UserProductSubmissionSummary> mySubmissions;
 
   @override
   State<AddFoodBarcodeTab> createState() => _AddFoodBarcodeTabState();
@@ -38,109 +39,159 @@ class AddFoodBarcodeTab extends StatefulWidget {
 
 class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
   final TextEditingController _barcodeController = TextEditingController();
+  late final MobileScannerController _scannerController;
+  String? _lastDetectedCode;
+  DateTime? _lastDetectedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _scannerController = MobileScannerController(
+      detectionSpeed: DetectionSpeed.noDuplicates,
+    );
+  }
 
   @override
   void dispose() {
     _barcodeController.dispose();
+    _scannerController.dispose();
     super.dispose();
+  }
+
+  void _handleLiveBarcode(BarcodeCapture capture) {
+    if (widget.isLookingUp || widget.onLookupBarcode == null) return;
+    for (final Barcode barcode in capture.barcodes) {
+      final String code = (barcode.rawValue ?? '').trim();
+      if (code.length < 4) continue;
+      final DateTime now = DateTime.now();
+      if (_lastDetectedCode == code &&
+          _lastDetectedAt != null &&
+          now.difference(_lastDetectedAt!).inSeconds < 3) {
+        return;
+      }
+      _lastDetectedCode = code;
+      _lastDetectedAt = now;
+      _barcodeController.text = code;
+      widget.onLookupBarcode!(code);
+      return;
+    }
+  }
+
+  Future<void> _toggleTorch() async {
+    widget.onToggleFlashlight();
+    try {
+      await _scannerController.toggleTorch();
+    } catch (_) {}
   }
 
   @override
   Widget build(BuildContext context) {
-    final BarcodeProductItem scannedProduct = widget.scannedProduct;
-    final FoodCatalogItem item = scannedProduct.item;
+    final BarcodeProductItem? scannedProduct = widget.scannedProduct;
     final bool flashlightOn = widget.flashlightOn;
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final bool isDark = colorScheme.brightness == Brightness.dark;
-    final Color secondaryText = isDark
-        ? colorScheme.onSurfaceVariant
-        : AppColors.textSecondary;
-    final Color neutralBg = isDark
-        ? colorScheme.surfaceContainerHighest
-        : AppColors.surfaceVariant;
+    final Color secondaryText =
+        isDark ? colorScheme.onSurfaceVariant : AppColors.textSecondary;
+    final Color neutralBg =
+        isDark ? colorScheme.surfaceContainerHighest : AppColors.surfaceVariant;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Container(
-          constraints: const BoxConstraints(minHeight: 248),
-          width: double.infinity,
-          padding: AppSpacing.cardPadding,
-          decoration: BoxDecoration(
-            color: AppColors.textPrimary,
-            borderRadius: AppRadius.cardBorderRadius,
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: <Widget>[
-                  Flexible(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.space12,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface.withValues(alpha: 0.14),
-                        borderRadius: AppRadius.pillBorderRadius,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              color: AppColors.error,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              context.tr('Camera Active', 'الكاميرا نشطة'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.labelChip.copyWith(
-                                color: AppColors.onPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+        ClipRRect(
+          borderRadius: AppRadius.cardBorderRadius,
+          child: SizedBox(
+            height: 228,
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                MobileScanner(
+                  controller: _scannerController,
+                  onDetect: _handleLiveBarcode,
+                  placeholderBuilder: (_) => Container(
+                    color: AppColors.textPrimary,
+                    alignment: Alignment.center,
+                    child: const CircularProgressIndicator(
+                      color: AppColors.primary,
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.space8),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      IconButton(
-                        onPressed: widget.onSimulateNextScan,
-                        tooltip: context.tr(
-                          'Simulate another barcode',
-                          'تجربة باركود آخر',
+                  errorBuilder: (_, _) => Container(
+                    color: AppColors.textPrimary,
+                    padding: AppSpacing.cardPadding,
+                    alignment: Alignment.center,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const Icon(
+                          Icons.qr_code_scanner_rounded,
+                          color: Colors.white70,
+                          size: 34,
                         ),
-                        style: IconButton.styleFrom(
-                          backgroundColor: AppColors.surface.withValues(
-                            alpha: 0.14,
+                        const SizedBox(height: AppSpacing.space8),
+                        Text(
+                          context.tr(
+                            'Camera preview unavailable. Type barcode number below to lookup.',
+                            'معاينة الكاميرا غير متاحة هنا. أدخل رقم الباركود بالأسفل للبحث.',
                           ),
-                          foregroundColor: AppColors.onPrimary,
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.bodySmall.copyWith(
+                            color: Colors.white70,
+                          ),
                         ),
-                        icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 12,
+                  left: 12,
+                  right: 12,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.space12,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: AppRadius.pillBorderRadius,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                color: AppColors.primary,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              context.tr(
+                                'Live Barcode Scanner',
+                                'ماسح الباركود المباشر',
+                              ),
+                              style: AppTextStyles.labelChip.copyWith(
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(width: AppSpacing.space4),
                       IconButton(
-                        onPressed: widget.onToggleFlashlight,
+                        onPressed: _toggleTorch,
                         tooltip: context.tr(
                           'Flashlight toggle',
                           'تشغيل/إيقاف الفلاش',
                         ),
                         style: IconButton.styleFrom(
-                          backgroundColor: flashlightOn
-                              ? AppColors.primary
-                              : AppColors.surface.withValues(alpha: 0.14),
-                          foregroundColor: AppColors.onPrimary,
+                          backgroundColor:
+                              flashlightOn ? AppColors.primary : Colors.black54,
+                          foregroundColor: Colors.white,
                         ),
                         icon: Icon(
                           flashlightOn
@@ -151,61 +202,24 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
                       ),
                     ],
                   ),
-                ],
-              ),
-              Column(
-                children: <Widget>[
-                  Container(
-                    width: 196,
-                    height: 112,
-                    decoration: BoxDecoration(
-                      borderRadius: AppRadius.thumbnailBorderRadius,
-                      border: Border.all(
-                        color: AppColors.secondaryContainer,
-                        width: 2,
-                      ),
-                    ),
-                    child: Center(
-                      child: Container(
-                        width: double.infinity,
-                        height: 2,
-                        margin: const EdgeInsets.symmetric(horizontal: 6),
-                        decoration: BoxDecoration(
+                ),
+                IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      width: 210,
+                      height: 108,
+                      decoration: BoxDecoration(
+                        borderRadius: AppRadius.thumbnailBorderRadius,
+                        border: Border.all(
                           color: AppColors.secondaryContainer,
-                          boxShadow: <BoxShadow>[
-                            BoxShadow(
-                              color: AppColors.secondaryContainer.withValues(
-                                alpha: 0.7,
-                              ),
-                              blurRadius: 8,
-                            ),
-                          ],
+                          width: 2,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.space8),
-                  Text(
-                    context.tr(
-                      'Align barcode inside frame',
-                      'ضع الباركود داخل الإطار',
-                    ),
-                    style: AppTextStyles.labelChip.copyWith(
-                      color: AppColors.secondaryContainer,
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                context.tr(
-                  'SEHATI BioVision Optical Engine',
-                  'محرك الرؤية البصرية SEHATI BioVision',
                 ),
-                style: AppTextStyles.bodySmall.copyWith(
-                  color: AppColors.onPrimary.withValues(alpha: 0.75),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         const SizedBox(height: AppSpacing.space16),
@@ -264,180 +278,219 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
             ],
           ),
           if (widget.notFoundBarcode != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.space8),
+            const SizedBox(height: AppSpacing.space12),
             Container(
               padding: const EdgeInsets.all(AppSpacing.space12),
               decoration: BoxDecoration(
                 color: AppColors.warningContainer.withValues(alpha: 0.45),
                 borderRadius: AppRadius.thumbnailBorderRadius,
+                border: Border.all(
+                  color: AppColors.warning.withValues(alpha: 0.35),
+                ),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      context.tr(
-                        'Barcode "${widget.notFoundBarcode}" not found in database.',
-                        'الباركود "${widget.notFoundBarcode}" غير موجود في قاعدة البيانات.',
-                      ),
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: colorScheme.onSurface,
-                      ),
+                  Text(
+                    context.tr(
+                      'Barcode "${widget.notFoundBarcode}" was not found in the SEHATI catalog.',
+                      'الباركود "${widget.notFoundBarcode}" غير موجود في قاعدة بيانات SEHATI.',
+                    ),
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (widget.onRequestMissingProduct != null)
-                    TextButton(
+                  if (widget.onRequestMissingProduct != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.space8),
+                    FilledButton.tonalIcon(
                       onPressed: widget.onRequestMissingProduct,
-                      child: Text(context.tr('Request Add', 'طلب إضافة')),
+                      icon: const Icon(Icons.add_box_outlined, size: 18),
+                      label: Text(
+                        context.tr(
+                          'Enter Product Data for Admin Review',
+                          'إدخال بيانات المنتج وإرسالها لمراجعة الإدارة',
+                        ),
+                      ),
                     ),
+                  ],
                 ],
               ),
             ),
           ],
           const SizedBox(height: AppSpacing.space12),
         ],
-        SehatiCard(
-          elevation: SehatiElevationLevel.level2,
-          padding: AppSpacing.cardPadding,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        size: 20,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: AppSpacing.space8),
-                      Text(
-                        context.tr('Barcode Detected', 'تم اكتشاف الباركود'),
-                        style: AppTextStyles.labelButton.copyWith(
+        if (scannedProduct != null) ...<Widget>[
+          SehatiCard(
+            elevation: SehatiElevationLevel.level2,
+            padding: AppSpacing.cardPadding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        const Icon(
+                          Icons.check_circle_rounded,
+                          size: 20,
                           color: AppColors.primary,
                         ),
-                      ),
-                    ],
-                  ),
-                  Flexible(
-                    child: Text(
-                      'UPC: ${scannedProduct.upc}',
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.tabular(
-                        AppTextStyles.bodySmall.copyWith(color: secondaryText),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.space12),
-              Row(
-                children: <Widget>[
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: neutralBg,
-                      borderRadius: AppRadius.thumbnailBorderRadius,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      item.emoji,
-                      style: const TextStyle(fontSize: 24),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.space12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
+                        const SizedBox(width: AppSpacing.space8),
                         Text(
-                          item.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.titleSmall.copyWith(
-                            color: colorScheme.onSurface,
+                          context.tr('Product Found', 'تم العثور على المنتج'),
+                          style: AppTextStyles.labelButton.copyWith(
+                            color: AppColors.primary,
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          scannedProduct.subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.bodySmall.copyWith(
-                            color: secondaryText,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 2,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: <Widget>[
-                            Text(
-                              '${item.calories} ${context.tr('kcal', 'سعرة')}',
-                              style: AppTextStyles.tabular(
-                                AppTextStyles.labelChip.copyWith(
-                                  color: colorScheme.onSurface,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '•',
-                              style: TextStyle(
-                                color: secondaryText,
-                                fontSize: 10,
-                              ),
-                            ),
-                            Text(
-                              context.tr(
-                                '${item.proteinGrams.round()}g Protein',
-                                '${item.proteinGrams.round()} جم بروتين',
-                              ),
-                              style: AppTextStyles.tabular(
-                                AppTextStyles.labelChip.copyWith(
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                            ),
-                          ],
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.space12),
-              SizedBox(
-                width: double.infinity,
-                height: 44,
-                child: FilledButton.icon(
-                  onPressed: widget.onUseScannedProduct,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primaryContainer,
-                    foregroundColor: AppColors.primaryDark,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: AppRadius.buttonBorderRadius,
+                    Flexible(
+                      child: Text(
+                        'UPC: ${scannedProduct.upc}',
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.tabular(
+                          AppTextStyles.bodySmall.copyWith(color: secondaryText),
+                        ),
+                      ),
                     ),
-                  ),
-                  icon: const Icon(Icons.check_rounded, size: 18),
-                  label: Text(
-                    context.tr(
-                      'Use This Scanned Item',
-                      'استخدام هذا المنتج الممسوح',
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.space12),
+                Row(
+                  children: <Widget>[
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: neutralBg,
+                        borderRadius: AppRadius.thumbnailBorderRadius,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        scannedProduct.item.emoji,
+                        style: const TextStyle(fontSize: 24),
+                      ),
                     ),
-                    style: AppTextStyles.labelButton.copyWith(
-                      color: AppColors.primaryDark,
+                    const SizedBox(width: AppSpacing.space12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            scannedProduct.item.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.titleSmall.copyWith(
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            scannedProduct.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: secondaryText,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 2,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: <Widget>[
+                              Text(
+                                '${scannedProduct.item.calories} ${context.tr('kcal', 'سعرة')}',
+                                style: AppTextStyles.tabular(
+                                  AppTextStyles.labelChip.copyWith(
+                                    color: colorScheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '•',
+                                style: TextStyle(
+                                  color: secondaryText,
+                                  fontSize: 10,
+                                ),
+                              ),
+                              Text(
+                                context.tr(
+                                  '${scannedProduct.item.proteinGrams.round()}g Protein',
+                                  '${scannedProduct.item.proteinGrams.round()} جم بروتين',
+                                ),
+                                style: AppTextStyles.tabular(
+                                  AppTextStyles.labelChip.copyWith(
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.space12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: FilledButton.icon(
+                    onPressed: widget.onUseScannedProduct,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primaryContainer,
+                      foregroundColor: AppColors.primaryDark,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppRadius.buttonBorderRadius,
+                      ),
+                    ),
+                    icon: const Icon(Icons.check_rounded, size: 18),
+                    label: Text(
+                      context.tr(
+                        'Use This Scanned Item',
+                        'استخدام هذا المنتج الممسوح',
+                      ),
+                      style: AppTextStyles.labelButton.copyWith(
+                        color: AppColors.primaryDark,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        if (widget.onRequestMissingProduct != null) ...<Widget>[
+        ] else if (widget.notFoundBarcode == null) ...<Widget>[
+          SehatiCard(
+            padding: AppSpacing.cardPadding,
+            child: Row(
+              children: <Widget>[
+                const Icon(
+                  Icons.qr_code_2_rounded,
+                  color: AppColors.primary,
+                  size: 28,
+                ),
+                const SizedBox(width: AppSpacing.space12),
+                Expanded(
+                  child: Text(
+                    context.tr(
+                      'Align a barcode inside the frame or enter digits above to search SEHATI verified products.',
+                      'ضع الباركود داخل الإطار أو اكتب الرقم بالأعلى للبحث في منتجات SEHATI المعتمدة.',
+                    ),
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: secondaryText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (widget.onRequestMissingProduct != null &&
+            widget.notFoundBarcode == null) ...<Widget>[
           const SizedBox(height: AppSpacing.space8),
           TextButton.icon(
             onPressed: widget.onRequestMissingProduct,
@@ -450,7 +503,112 @@ class _AddFoodBarcodeTabState extends State<AddFoodBarcodeTab> {
             ),
           ),
         ],
+        if (widget.mySubmissions.isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.space12),
+          SehatiCard(
+            padding: AppSpacing.cardPadding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  context.tr(
+                    'My Submitted Products',
+                    'منتجاتي المرسلة للمراجعة',
+                  ),
+                  style: AppTextStyles.titleSmall.copyWith(
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.space8),
+                for (final UserProductSubmissionSummary sub
+                    in widget.mySubmissions.take(5))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                sub.productName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.labelButton.copyWith(
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                              Text(
+                                <String>[
+                                  if (sub.barcode != null &&
+                                      sub.barcode!.isNotEmpty)
+                                    sub.barcode!,
+                                  '${sub.calories} kcal',
+                                  if (sub.reviewNotes != null &&
+                                      sub.reviewNotes!.isNotEmpty)
+                                    sub.reviewNotes!,
+                                ].join(' • '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.bodySmall.copyWith(
+                                  color: secondaryText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _SubmissionStatusPill(status: sub.status),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _SubmissionStatusPill extends StatelessWidget {
+  const _SubmissionStatusPill({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isApproved = status == 'approved';
+    final bool isRejected = status == 'rejected';
+    final Color bg = isApproved
+        ? AppColors.primaryContainer
+        : isRejected
+            ? AppColors.errorContainer
+            : AppColors.warningContainer;
+    final Color fg = isApproved
+        ? AppColors.primaryDark
+        : isRejected
+            ? AppColors.error
+            : AppColors.warning;
+    final String label = isApproved
+        ? context.tr('Approved', 'مقبول')
+        : isRejected
+            ? context.tr('Rejected', 'مرفوض')
+            : context.tr('Pending', 'قيد المراجعة');
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: AppRadius.pillBorderRadius,
+      ),
+      child: Text(
+        label,
+        style: AppTextStyles.labelSmall.copyWith(
+          color: fg,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
   }
 }

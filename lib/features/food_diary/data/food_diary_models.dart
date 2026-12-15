@@ -203,7 +203,7 @@ class FoodCatalogItem {
   }
 }
 
-/// Mock barcode scan product wrapper.
+/// Barcode scan product wrapper.
 @immutable
 class BarcodeProductItem {
   const BarcodeProductItem({
@@ -215,6 +215,30 @@ class BarcodeProductItem {
   final String upc;
   final String subtitle;
   final FoodCatalogItem item;
+}
+
+/// Summary of a user-submitted missing product awaiting or post admin review.
+@immutable
+class UserProductSubmissionSummary {
+  const UserProductSubmissionSummary({
+    required this.id,
+    required this.productName,
+    required this.status,
+    required this.calories,
+    required this.createdAt,
+    this.barcode,
+    this.brand,
+    this.reviewNotes,
+  });
+
+  final String id;
+  final String productName;
+  final String status;
+  final int calories;
+  final DateTime createdAt;
+  final String? barcode;
+  final String? brand;
+  final String? reviewNotes;
 }
 
 /// Food entry logged inside a specific meal slot for a given day.
