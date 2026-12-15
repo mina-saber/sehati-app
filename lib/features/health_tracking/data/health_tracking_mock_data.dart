@@ -37,6 +37,28 @@ class FoodAlternative {
   final int? proteinDensity;
 }
 
+/// Target meal currently being evaluated for healthier swap alternatives.
+@immutable
+class SwapTargetMeal {
+  const SwapTargetMeal({
+    required this.title,
+    required this.subtitle,
+    required this.calories,
+    required this.proteinGrams,
+    required this.carbsGrams,
+    required this.fatGrams,
+    this.isFromTodayLog = false,
+  });
+
+  final String title;
+  final String subtitle;
+  final int calories;
+  final int proteinGrams;
+  final int carbsGrams;
+  final int fatGrams;
+  final bool isFromTodayLog;
+}
+
 @immutable
 class WeightLogEntry {
   const WeightLogEntry({

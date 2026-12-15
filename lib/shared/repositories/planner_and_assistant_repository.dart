@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/localization/app_localizations.dart';
 import '../../core/supabase/supabase_service.dart';
 import '../../features/ai_assistant/data/ai_assistant_mock_data.dart';
 import '../../features/ai_assistant/data/ai_assistant_models.dart';
@@ -23,8 +24,77 @@ import 'health_progress_repository.dart';
 abstract final class PlannerAndAssistantRepository {
   // ────────────────────────── Screen 15: Meal Planner ──────────────────────────
 
-  /// Loads the user's active meal plan days or hydrates from the Supabase
-  /// template / calibrated mock structure adjusted to the user's calorie target.
+  static List<Map<String, dynamic>>? _cachedPublicMeals;
+  static DateTime? _mealsCachedAt;
+
+  /// Lightweight 5-minute cached fetch of `public.meals` (~3 KB payload).
+  static Future<List<Map<String, dynamic>>> fetchPublicMealsCatalog({
+    bool forceRefresh = false,
+  }) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    if (client == null) return const <Map<String, dynamic>>[];
+
+    final DateTime now = DateTime.now();
+    if (!forceRefresh &&
+        _cachedPublicMeals != null &&
+        _mealsCachedAt != null &&
+        now.difference(_mealsCachedAt!).inMinutes < 5) {
+      return _cachedPublicMeals!;
+    }
+
+    try {
+      final List<dynamic> rows = await client
+          .from('meals')
+          .select(
+            'id, title, title_ar, description, slot_type, prep_time_minutes, calories, protein_g, carbs_g, fat_g, serving_grams, dietary_tags',
+          )
+          .eq('is_public', true)
+          .order('id', ascending: true);
+      final List<Map<String, dynamic>> parsed =
+          rows.whereType<Map<String, dynamic>>().toList(growable: false);
+      _cachedPublicMeals = parsed;
+      _mealsCachedAt = now;
+      return parsed;
+    } catch (error) {
+      debugPrint('Failed to load public.meals: $error');
+      return _cachedPublicMeals ?? const <Map<String, dynamic>>[];
+    }
+  }
+
+  /// Groups real Supabase `public.meals` by [MealSlotType] for fast Swap/Planner use.
+  static Future<Map<MealSlotType, List<PlannedMeal>>> fetchPublicMealsBySlot({
+    bool forceRefresh = false,
+  }) async {
+    final List<Map<String, dynamic>> rows =
+        await fetchPublicMealsCatalog(forceRefresh: forceRefresh);
+    if (rows.isEmpty) {
+      return NutritionPlannerMockData.swapAlternativesBySlot;
+    }
+
+    final Map<MealSlotType, List<PlannedMeal>> grouped =
+        <MealSlotType, List<PlannedMeal>>{
+      for (final MealSlotType s in MealSlotType.values) s: <PlannedMeal>[],
+    };
+
+    for (final Map<String, dynamic> row in rows) {
+      final PlannedMeal meal = _plannedMealFromCatalogRow(row);
+      grouped[meal.slotType]!.add(meal);
+    }
+
+    // Ensure every slot has options even if one slot has few DB entries.
+    for (final MealSlotType slot in MealSlotType.values) {
+      if (grouped[slot]!.isEmpty) {
+        grouped[slot]!.addAll(
+          NutritionPlannerMockData.swapAlternativesBySlot[slot] ??
+              const <PlannedMeal>[],
+        );
+      }
+    }
+    return grouped;
+  }
+
+  /// Loads the user's active meal plan days backed by `public.meals`,
+  /// `public.meal_plans`, and `public.meal_plan_items`.
   static Future<List<MealPlanDay>> fetchMealPlanDays() async {
     final SupabaseClient? client = SupabaseService.clientOrNull;
     final User? user = client?.auth.currentUser;
@@ -33,14 +103,33 @@ abstract final class PlannerAndAssistantRepository {
     }
 
     try {
-      final Map<String, dynamic>? goalRow = await client
-          .from('user_goals')
-          .select('daily_calorie_target, protein_target_g, carbs_target_g, fats_target_g')
-          .eq('user_id', user.id)
-          .eq('is_active', true)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
+      final List<dynamic> setupResults = await Future.wait<dynamic>(<Future<dynamic>>[
+        client
+            .from('user_goals')
+            .select(
+              'daily_calorie_target, protein_target_g, carbs_target_g, fats_target_g',
+            )
+            .eq('user_id', user.id)
+            .eq('is_active', true)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle(),
+        fetchPublicMealsCatalog(),
+        client
+            .from('meal_plans')
+            .select()
+            .eq('user_id', user.id)
+            .eq('is_template', false)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle(),
+      ]);
+
+      final Map<String, dynamic>? goalRow =
+          setupResults[0] as Map<String, dynamic>?;
+      final List<Map<String, dynamic>> catalogRows =
+          setupResults[1] as List<Map<String, dynamic>>;
+      Map<String, dynamic>? planRow = setupResults[2] as Map<String, dynamic>?;
 
       final int targetCalories =
           _asInt(goalRow?['daily_calorie_target']) ?? 1850;
@@ -48,18 +137,14 @@ abstract final class PlannerAndAssistantRepository {
       final int targetCarbs = _asInt(goalRow?['carbs_target_g']) ?? 195;
       final int targetFat = _asInt(goalRow?['fats_target_g']) ?? 60;
 
-      // Check for an active user meal plan first; fall back to creating one.
-      Map<String, dynamic>? planRow = await client
-          .from('meal_plans')
-          .select()
-          .eq('user_id', user.id)
-          .eq('is_template', false)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
-
-      final List<MealPlanDay> baseDays =
-          NutritionPlannerMockData.createInitialMealPlanDays();
+      final Map<int, Map<String, dynamic>> catalogById =
+          <int, Map<String, dynamic>>{
+        for (final Map<String, dynamic> r in catalogRows)
+          if (_asInt(r['id']) != null) _asInt(r['id'])!: r,
+      };
+      final Map<MealSlotType, List<PlannedMeal>> bySlot =
+          await fetchPublicMealsBySlot();
+      final List<MealPlanDay> baseDays = _buildRollingWeekScaffold();
 
       if (planRow == null) {
         planRow = await client
@@ -67,7 +152,8 @@ abstract final class PlannerAndAssistantRepository {
             .insert(<String, dynamic>{
               'user_id': user.id,
               'title': 'SEHATI Personalized Plan',
-              'description': 'Calibrated daily menu aligned with your macro targets',
+              'description':
+                  'Calibrated daily menu built from verified SEHATI meals',
               'dietary_preset': 'balanced',
               'daily_calorie_target': targetCalories,
               'is_template': false,
@@ -79,11 +165,18 @@ abstract final class PlannerAndAssistantRepository {
         final int planId = _asInt(planRow['id'])!;
         final List<Map<String, dynamic>> seedItems = <Map<String, dynamic>>[];
         for (int dayIdx = 0; dayIdx < baseDays.length; dayIdx++) {
-          for (final PlannedMeal meal in baseDays[dayIdx].meals) {
+          final List<PlannedMeal> pickedMeals = _pickBalancedMealsForDay(
+            bySlot: bySlot,
+            dayIndex: dayIdx,
+            targetCalories: targetCalories,
+            presetId: 'balanced',
+          );
+          for (final PlannedMeal meal in pickedMeals) {
             seedItems.add(<String, dynamic>{
               'meal_plan_id': planId,
               'day_index': dayIdx,
               'slot_type': _slotToDb(meal.slotType),
+              'meal_id': meal.mealId,
               'custom_title': meal.title,
               'calories': meal.calories,
               'protein_g': meal.proteinGrams,
@@ -107,17 +200,32 @@ abstract final class PlannerAndAssistantRepository {
           .order('id', ascending: true);
 
       final Map<int, List<PlannedMeal>> byDay = <int, List<PlannedMeal>>{};
+      final bool isArabic = AppLocaleController.isArabic;
       for (final dynamic raw in itemRows) {
         if (raw is Map<String, dynamic>) {
           final int dIdx = _asInt(raw['day_index']) ?? 0;
           final MealSlotType slot = _slotFromDb(raw['slot_type'] as String?);
-          final PlannedMeal templateMeal = _templateMealFor(slot);
+          final int? linkedMealId = _asInt(raw['meal_id']);
+          final Map<String, dynamic>? catalogMatch =
+              linkedMealId != null ? catalogById[linkedMealId] : null;
+          final PlannedMeal templateMeal = catalogMatch != null
+              ? _plannedMealFromCatalogRow(catalogMatch)
+              : _templateMealFor(slot);
+
+          String title = (raw['custom_title'] as String?) ?? templateMeal.title;
+          if (isArabic && catalogMatch != null) {
+            final String ar =
+                (catalogMatch['title_ar'] as String?)?.trim() ?? '';
+            if (ar.isNotEmpty) title = ar;
+          }
+
           byDay.putIfAbsent(dIdx, () => <PlannedMeal>[]).add(
                 templateMeal.copyWith(
                   id: raw['id'].toString(),
+                  mealId: linkedMealId ?? templateMeal.mealId,
                   slotType: slot,
                   slotLabel: _slotLabel(slot),
-                  title: (raw['custom_title'] as String?) ?? templateMeal.title,
+                  title: title,
                   calories: _asInt(raw['calories']) ?? templateMeal.calories,
                   proteinGrams:
                       (_asDouble(raw['protein_g']) ?? templateMeal.proteinGrams)
@@ -156,7 +264,13 @@ abstract final class PlannerAndAssistantRepository {
           targetCarbsGrams: targetCarbs,
           targetProteinGrams: targetProtein,
           targetFatGrams: targetFat,
-          meals: byDay[i] ?? base.meals,
+          meals: byDay[i] ??
+              _pickBalancedMealsForDay(
+                bySlot: bySlot,
+                dayIndex: i,
+                targetCalories: targetCalories,
+                presetId: 'balanced',
+              ),
         );
       });
     } catch (error) {
@@ -175,6 +289,7 @@ abstract final class PlannerAndAssistantRepository {
     if (client == null || dbId == null) return;
 
     await client.from('meal_plan_items').update(<String, dynamic>{
+      if (chosen.mealId != null) 'meal_id': chosen.mealId,
       'custom_title': chosen.title,
       'calories': chosen.calories,
       'protein_g': chosen.proteinGrams,
@@ -182,6 +297,109 @@ abstract final class PlannerAndAssistantRepository {
       'fat_g': chosen.fatGrams,
       'is_logged_to_diary': false,
     }).eq('id', dbId);
+  }
+
+  /// Regenerates one day of the user's meal plan from `public.meals` tuned to
+  /// [targetCalories] and [preset], persisting the updated items in Supabase.
+  static Future<List<PlannedMeal>> regenerateMealPlanDay({
+    required int dayIndex,
+    required int targetCalories,
+    required DietaryPlanPreset preset,
+    int rotationSeed = 1,
+  }) async {
+    final Map<MealSlotType, List<PlannedMeal>> bySlot =
+        await fetchPublicMealsBySlot();
+    final List<PlannedMeal> picked = _pickBalancedMealsForDay(
+      bySlot: bySlot,
+      dayIndex: dayIndex + rotationSeed,
+      targetCalories: targetCalories,
+      presetId: preset.id,
+    );
+
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      return picked;
+    }
+
+    try {
+      final Map<String, dynamic>? planRow = await client
+          .from('meal_plans')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('is_template', false)
+          .order('created_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+
+      if (planRow == null) return picked;
+      final int planId = _asInt(planRow['id'])!;
+
+      await client
+          .from('meal_plans')
+          .update(<String, dynamic>{
+            'daily_calorie_target': targetCalories,
+            'dietary_preset': preset.id,
+            'title': '${preset.label} Plan',
+          })
+          .eq('id', planId);
+
+      await client
+          .from('meal_plan_items')
+          .delete()
+          .eq('meal_plan_id', planId)
+          .eq('day_index', dayIndex);
+
+      final List<dynamic> inserted = await client
+          .from('meal_plan_items')
+          .insert(
+            picked
+                .map(
+                  (PlannedMeal m) => <String, dynamic>{
+                    'meal_plan_id': planId,
+                    'day_index': dayIndex,
+                    'slot_type': _slotToDb(m.slotType),
+                    'meal_id': m.mealId,
+                    'custom_title': m.title,
+                    'calories': m.calories,
+                    'protein_g': m.proteinGrams,
+                    'carbs_g': m.carbsGrams,
+                    'fat_g': m.fatGrams,
+                    'is_logged_to_diary': false,
+                  },
+                )
+                .toList(growable: false),
+          )
+          .select();
+
+      return List<PlannedMeal>.generate(picked.length, (int i) {
+        if (i < inserted.length && inserted[i] is Map<String, dynamic>) {
+          return picked[i].copyWith(id: inserted[i]['id'].toString());
+        }
+        return picked[i];
+      });
+    } catch (error) {
+      debugPrint('Failed to persist regenerated day: $error');
+      return picked;
+    }
+  }
+
+  /// Resets the active user meal plan and re-seeds all 7 days from `public.meals`.
+  static Future<List<MealPlanDay>> resetMealPlanFromCatalog() async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client != null && user != null) {
+      try {
+        await client
+            .from('meal_plans')
+            .delete()
+            .eq('user_id', user.id)
+            .eq('is_template', false);
+      } catch (error) {
+        debugPrint('Reset meal plan error: $error');
+      }
+    }
+    return fetchMealPlanDays();
   }
 
   /// Logs a [PlannedMeal] into `public.food_logs` and marks `is_logged_to_diary`.
@@ -214,6 +432,7 @@ abstract final class PlannerAndAssistantRepository {
           baseFatGrams: meal.fatGrams.toDouble(),
           mealType: _diarySlotFromPlanner(meal.slotType),
           source: FoodEntrySource.search,
+          mealId: meal.mealId,
         ),
       );
     }
@@ -221,64 +440,220 @@ abstract final class PlannerAndAssistantRepository {
 
   // ─────────────────── Screen 16: Healthy Alternatives ───────────────────
 
-  /// Fetches live `recommendations` from Supabase alongside food alternatives.
-  static Future<List<FoodAlternative>> fetchHealthyAlternatives() async {
+  /// Lightweight computation of healthier swaps backed by today's live
+  /// `food_logs` and verified `public.meals` in Supabase.
+  static Future<
+      ({
+        SwapTargetMeal currentTarget,
+        List<SwapTargetMeal> switchableTargets,
+        List<FoodAlternative> alternatives,
+      })> fetchHealthySwapsContext({SwapTargetMeal? overrideTarget}) async {
+    final bool isAr = AppLocaleController.isArabic;
     final SupabaseClient? client = SupabaseService.clientOrNull;
     final User? user = client?.auth.currentUser;
+
     if (client == null || user == null) {
-      return HealthTrackingMockData.foodAlternatives;
+      const SwapTargetMeal fallbackTarget = SwapTargetMeal(
+        title: 'Creamy Alfredo Fettuccine Pasta',
+        subtitle: 'Standard Serving • High saturated fat',
+        calories: 840,
+        proteinGrams: 18,
+        carbsGrams: 86,
+        fatGrams: 48,
+      );
+      return (
+        currentTarget: overrideTarget ?? fallbackTarget,
+        switchableTargets: const <SwapTargetMeal>[fallbackTarget],
+        alternatives: HealthTrackingMockData.foodAlternatives,
+      );
     }
 
     try {
-      final List<dynamic> rows = await client
-          .from('recommendations')
-          .select()
-          .or('is_global.eq.true,user_id.eq.${user.id}')
-          .order('created_at', ascending: false)
-          .limit(10);
+      final String todayIso = DailyTrackingRepository.isoDate(DateTime.now());
+      final List<dynamic> results = await Future.wait<dynamic>(<Future<dynamic>>[
+        client
+            .from('food_logs')
+            .select('meal_name, serving_text, calories, protein_g, carbs_g, fat_g')
+            .eq('user_id', user.id)
+            .eq('log_date', todayIso)
+            .order('calories', ascending: false)
+            .limit(10),
+        fetchPublicMealsCatalog(),
+      ]);
 
-      final List<FoodAlternative> dynamicSwaps = <FoodAlternative>[];
-      for (final dynamic raw in rows) {
+      final List<dynamic> todayRows = results[0] as List<dynamic>;
+      final List<Map<String, dynamic>> catalogRows =
+          results[1] as List<Map<String, dynamic>>;
+
+      final List<SwapTargetMeal> targets = <SwapTargetMeal>[];
+      for (final dynamic raw in todayRows) {
         if (raw is Map<String, dynamic>) {
-          final Map<String, dynamic> payload =
-              (raw['payload'] as Map<String, dynamic>?) ?? <String, dynamic>{};
-          if (payload['calories'] != null) {
-            dynamicSwaps.add(
-              FoodAlternative(
-                title: (raw['title'] as String?) ?? 'Smart Swap',
-                description: (raw['description'] as String?) ?? '',
-                imagePath:
-                    'assets/images/health_tracking/grilled_salmon.jpg',
-                calories: _asInt(payload['calories']) ?? 420,
-                protein: _asInt(payload['protein_g']) ?? 35,
-                carbs: _asInt(payload['carbs_g']) ?? 30,
-                fat: _asInt(payload['fat_g']) ?? 14,
-                match: _asInt(payload['match']) ?? 95,
-                calorieDifference: _asInt(payload['calorie_diff']) ?? -280,
-                proteinDifference: _asInt(payload['protein_diff']) ?? 18,
-                carbsDifference: _asInt(payload['carbs_diff']) ?? -40,
-                fatDifference: _asInt(payload['fat_diff']) ?? -18,
-                insight: (raw['reason'] as String?) ??
-                    (raw['description'] as String?) ??
-                    '',
-                badge: 'Personalized',
-              ),
-            );
-          }
+          final String serving = (raw['serving_text'] as String?) ?? '1 serving';
+          targets.add(
+            SwapTargetMeal(
+              title: (raw['meal_name'] as String?) ?? 'Logged Meal',
+              subtitle: isAr
+                  ? 'من يومياتك اليوم • $serving'
+                  : 'Logged today • $serving',
+              calories: _asInt(raw['calories']) ?? 400,
+              proteinGrams: (_asDouble(raw['protein_g']) ?? 15).round(),
+              carbsGrams: (_asDouble(raw['carbs_g']) ?? 35).round(),
+              fatGrams: (_asDouble(raw['fat_g']) ?? 15).round(),
+              isFromTodayLog: true,
+            ),
+          );
         }
       }
 
-      if (dynamicSwaps.isEmpty) {
-        return HealthTrackingMockData.foodAlternatives;
+      // Add top high-calorie catalog meals as quick comparison targets too.
+      final List<Map<String, dynamic>> heavyMeals =
+          List<Map<String, dynamic>>.of(catalogRows)
+            ..sort((Map<String, dynamic> a, Map<String, dynamic> b) =>
+                (_asInt(b['calories']) ?? 0)
+                    .compareTo(_asInt(a['calories']) ?? 0));
+
+      for (final Map<String, dynamic> row in heavyMeals.take(5)) {
+        final String enTitle = (row['title'] as String?) ?? 'Meal';
+        final String arTitle = (row['title_ar'] as String?)?.trim() ?? '';
+        final String title = (isAr && arTitle.isNotEmpty) ? arTitle : enTitle;
+        if (targets.any((SwapTargetMeal t) => t.title == title)) continue;
+        targets.add(
+          SwapTargetMeal(
+            title: title,
+            subtitle: isAr
+                ? 'وجبة شائعة • ${_asInt(row['serving_grams']) ?? 250} جم'
+                : 'Popular dish • ${_asInt(row['serving_grams']) ?? 250}g serving',
+            calories: _asInt(row['calories']) ?? 500,
+            proteinGrams: (_asDouble(row['protein_g']) ?? 15).round(),
+            carbsGrams: (_asDouble(row['carbs_g']) ?? 50).round(),
+            fatGrams: (_asDouble(row['fat_g']) ?? 20).round(),
+          ),
+        );
       }
-      return <FoodAlternative>[
-        ...dynamicSwaps,
-        ...HealthTrackingMockData.foodAlternatives,
-      ];
+
+      if (targets.isEmpty) {
+        targets.add(
+          SwapTargetMeal(
+            title: isAr ? 'مكرونة بالبشاميل' : 'Macaroni Bechamel',
+            subtitle: isAr ? 'حصة قياسية' : 'Standard Serving',
+            calories: 620,
+            proteinGrams: 26,
+            carbsGrams: 62,
+            fatGrams: 29,
+          ),
+        );
+      }
+
+      final SwapTargetMeal currentTarget = overrideTarget ?? targets.first;
+
+      // Rank lighter & higher-protein alternatives from real public.meals.
+      final List<Map<String, dynamic>> candidates = catalogRows.where(
+        (Map<String, dynamic> row) {
+          final String enTitle = (row['title'] as String?) ?? '';
+          final String arTitle = (row['title_ar'] as String?)?.trim() ?? '';
+          final int cal = _asInt(row['calories']) ?? 0;
+          if (enTitle == currentTarget.title || arTitle == currentTarget.title) {
+            return false;
+          }
+          if (currentTarget.calories >= 320) {
+            return cal < currentTarget.calories;
+          }
+          return cal <= currentTarget.calories + 120;
+        },
+      ).toList()
+        ..sort((Map<String, dynamic> a, Map<String, dynamic> b) {
+          final int calA = _asInt(a['calories']) ?? 400;
+          final int calB = _asInt(b['calories']) ?? 400;
+          final double protA = _asDouble(a['protein_g']) ?? 0;
+          final double protB = _asDouble(b['protein_g']) ?? 0;
+          final double scoreA =
+              (currentTarget.calories - calA) + (protA - currentTarget.proteinGrams) * 12;
+          final double scoreB =
+              (currentTarget.calories - calB) + (protB - currentTarget.proteinGrams) * 12;
+          return scoreB.compareTo(scoreA);
+        });
+
+      final List<FoodAlternative> swaps = <FoodAlternative>[];
+      for (int idx = 0; idx < candidates.length && idx < 5; idx++) {
+        final Map<String, dynamic> row = candidates[idx];
+        final String enTitle = (row['title'] as String?) ?? 'Smart Swap';
+        final String arTitle = (row['title_ar'] as String?)?.trim() ?? '';
+        final String title = (isAr && arTitle.isNotEmpty) ? arTitle : enTitle;
+        final int cal = _asInt(row['calories']) ?? 350;
+        final int prot = (_asDouble(row['protein_g']) ?? 20).round();
+        final int carbs = (_asDouble(row['carbs_g']) ?? 25).round();
+        final int fat = (_asDouble(row['fat_g']) ?? 12).round();
+
+        final int calDiff = cal - currentTarget.calories;
+        final int protDiff = prot - currentTarget.proteinGrams;
+        final int carbsDiff = carbs - currentTarget.carbsGrams;
+        final int fatDiff = fat - currentTarget.fatGrams;
+        final int saved = (currentTarget.calories - cal).clamp(0, 1500);
+        final int density = cal > 0 ? ((prot * 400) / cal).round() : 0;
+        final int matchPct = (84 + (saved ~/ 40) + (protDiff > 0 ? 4 : 0)).clamp(78, 98);
+
+        final String slot = (row['slot_type'] as String?) ?? 'lunch';
+        final String insight = isAr
+            ? 'يوفر $saved سعرة حرارية مقارنة بـ ${currentTarget.title}${protDiff > 0 ? ' مع +$protDiff جم بروتين إضافي للشبع' : ' مع خفض الدهون والكربوهيدرات'}.'
+            : 'Saves $saved kcal vs ${currentTarget.title}${protDiff > 0 ? ' while adding +${protDiff}g lean protein for fullness' : ' with lighter carbs and fats'}.';
+
+        swaps.add(
+          FoodAlternative(
+            title: title,
+            description:
+                (row['description'] as String?)?.trim().isNotEmpty == true
+                    ? (row['description'] as String).trim()
+                    : (isAr ? 'بديل معتمد من SEHATI' : 'Verified SEHATI Meal'),
+            imagePath: _imageForSlot(_slotFromDb(slot)),
+            calories: cal,
+            protein: prot,
+            carbs: carbs,
+            fat: fat,
+            match: matchPct,
+            calorieDifference: calDiff,
+            proteinDifference: protDiff,
+            carbsDifference: carbsDiff,
+            fatDifference: fatDiff,
+            insight: insight,
+            badge: idx == 0
+                ? (isAr ? 'أفضل بديل' : 'Top Goal Fit')
+                : (prot >= 25
+                    ? (isAr ? 'بروتين عالي' : 'High Protein')
+                    : (isAr ? 'أقل سعرات' : 'Lighter Choice')),
+            proteinDensity: density,
+          ),
+        );
+      }
+
+      return (
+        currentTarget: currentTarget,
+        switchableTargets: targets,
+        alternatives: swaps.isEmpty
+            ? HealthTrackingMockData.foodAlternatives
+            : swaps,
+      );
     } catch (error) {
-      debugPrint('Failed to load recommendations: $error');
-      return HealthTrackingMockData.foodAlternatives;
+      debugPrint('Failed to load healthy swaps context: $error');
+      const SwapTargetMeal fallbackTarget = SwapTargetMeal(
+        title: 'Creamy Alfredo Fettuccine Pasta',
+        subtitle: 'Standard Serving • High saturated fat',
+        calories: 840,
+        proteinGrams: 18,
+        carbsGrams: 86,
+        fatGrams: 48,
+      );
+      return (
+        currentTarget: overrideTarget ?? fallbackTarget,
+        switchableTargets: const <SwapTargetMeal>[fallbackTarget],
+        alternatives: HealthTrackingMockData.foodAlternatives,
+      );
     }
+  }
+
+  /// Fetches ranked healthy alternatives (delegating to [fetchHealthySwapsContext]).
+  static Future<List<FoodAlternative>> fetchHealthyAlternatives() async {
+    final res = await fetchHealthySwapsContext();
+    return res.alternatives;
   }
 
   /// Logs a chosen [FoodAlternative] into `public.food_logs`.
@@ -756,6 +1131,169 @@ abstract final class PlannerAndAssistantRepository {
       'is_snoozed': ?isSnoozed,
     }).eq('id', dbId);
   }
+
+  static PlannedMeal _plannedMealFromCatalogRow(Map<String, dynamic> row) {
+    final int? mealId = _asInt(row['id']);
+    final MealSlotType slot = _slotFromDb(row['slot_type'] as String?);
+    final bool isAr = AppLocaleController.isArabic;
+    final String enTitle = (row['title'] as String?) ?? 'SEHATI Meal';
+    final String arTitle = (row['title_ar'] as String?)?.trim() ?? '';
+    final String title = (isAr && arTitle.isNotEmpty) ? arTitle : enTitle;
+    final int calories = _asInt(row['calories']) ?? 350;
+    final int protein = (_asDouble(row['protein_g']) ?? 15).round();
+    final int carbs = (_asDouble(row['carbs_g']) ?? 30).round();
+    final int fat = (_asDouble(row['fat_g']) ?? 12).round();
+    final int prepMins = _asInt(row['prep_time_minutes']) ?? 15;
+    final int servingG = _asInt(row['serving_grams']) ?? 250;
+    final String desc = (row['description'] as String?)?.trim() ?? '';
+
+    final bool isHighProtein = protein >= 25;
+    final String badge = isHighProtein
+        ? (isAr ? 'بروتين عالي' : 'High Protein')
+        : (calories <= 350
+            ? (isAr ? 'خفيف' : 'Light')
+            : (isAr ? 'متوازن' : 'Balanced'));
+
+    return PlannedMeal(
+      id: 'meal_${mealId ?? enTitle.hashCode}',
+      mealId: mealId,
+      slotType: slot,
+      slotLabel: _slotLabel(slot),
+      timeLabel: switch (slot) {
+        MealSlotType.breakfast => '8:00 AM',
+        MealSlotType.lunch => '1:30 PM',
+        MealSlotType.snack => '4:30 PM',
+        MealSlotType.dinner => '8:00 PM',
+      },
+      title: title,
+      ingredientsSummary: desc.isNotEmpty
+          ? desc
+          : '${servingG}g • ${protein}g P • ${carbs}g C • ${fat}g F',
+      calories: calories,
+      proteinGrams: protein,
+      carbsGrams: carbs,
+      fatGrams: fat,
+      badgeLabel: badge,
+      badgeTone:
+          isHighProtein ? MealBadgeTone.primary : MealBadgeTone.secondary,
+      imagePath: _imageForSlot(slot),
+      prepTime: '$prepMins min',
+      detailedIngredients: <String>[
+        '$title ($servingG g)',
+        'Protein: ${protein}g • Carbs: ${carbs}g • Fat: ${fat}g',
+      ],
+    );
+  }
+
+  static List<MealPlanDay> _buildRollingWeekScaffold() {
+    final List<MealPlanDay> template =
+        NutritionPlannerMockData.createInitialMealPlanDays();
+    final DateTime now = DateTime.now();
+    const List<String> shortDays = <String>[
+      'Mon',
+      'Tue',
+      'Wed',
+      'Thu',
+      'Fri',
+      'Sat',
+      'Sun',
+    ];
+    const List<String> fullDays = <String>[
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const List<String> months = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+
+    return List<MealPlanDay>.generate(7, (int i) {
+      final DateTime day = now.add(Duration(days: i - 2));
+      final String dayShort = shortDays[day.weekday - 1];
+      final String fullDay = fullDays[day.weekday - 1];
+      final String month = months[day.month - 1];
+      final String meta = i == 2
+          ? 'Today, $month ${day.day} • $fullDay'
+          : '$month ${day.day} • $fullDay';
+      return MealPlanDay(
+        id: '${day.year}_${day.month}_${day.day}',
+        dayShort: dayShort,
+        dayNumber: '${day.day}',
+        weekDayMeta: meta,
+        planTitle: template[i % template.length].planTitle,
+        targetCalories: template[i % template.length].targetCalories,
+        carbsPercent: template[i % template.length].carbsPercent,
+        proteinPercent: template[i % template.length].proteinPercent,
+        fatPercent: template[i % template.length].fatPercent,
+        targetCarbsGrams: template[i % template.length].targetCarbsGrams,
+        targetProteinGrams: template[i % template.length].targetProteinGrams,
+        targetFatGrams: template[i % template.length].targetFatGrams,
+        meals: template[i % template.length].meals,
+      );
+    });
+  }
+
+  static List<PlannedMeal> _pickBalancedMealsForDay({
+    required Map<MealSlotType, List<PlannedMeal>> bySlot,
+    required int dayIndex,
+    required int targetCalories,
+    required String presetId,
+  }) {
+    const Map<MealSlotType, double> slotRatio = <MealSlotType, double>{
+      MealSlotType.breakfast: 0.25,
+      MealSlotType.lunch: 0.35,
+      MealSlotType.snack: 0.15,
+      MealSlotType.dinner: 0.25,
+    };
+
+    final List<PlannedMeal> chosen = <PlannedMeal>[];
+    for (final MealSlotType slot in MealSlotType.values) {
+      final List<PlannedMeal> pool = List<PlannedMeal>.of(
+        bySlot[slot] ?? const <PlannedMeal>[],
+      );
+      if (pool.isEmpty) continue;
+      final int slotTarget = (targetCalories * (slotRatio[slot] ?? 0.25)).round();
+
+      pool.sort((PlannedMeal a, PlannedMeal b) {
+        if (presetId == 'high_protein') {
+          final int protDiff = b.proteinGrams.compareTo(a.proteinGrams);
+          if (protDiff != 0) return protDiff;
+        } else if (presetId == 'low_carb') {
+          final int carbDiff = a.carbsGrams.compareTo(b.carbsGrams);
+          if (carbDiff != 0) return carbDiff;
+        }
+        return (a.calories - slotTarget).abs().compareTo(
+              (b.calories - slotTarget).abs(),
+            );
+      });
+
+      final int pickIdx = dayIndex % (pool.length.clamp(1, 3));
+      chosen.add(pool[pickIdx].copyWith(isAddedToDiary: false));
+    }
+    return chosen;
+  }
+
+  static String _imageForSlot(MealSlotType slot) => switch (slot) {
+        MealSlotType.breakfast => NutritionPlannerMockData.avocadoEggToastImage,
+        MealSlotType.lunch => NutritionPlannerMockData.herbChickenBroccoliImage,
+        MealSlotType.snack => NutritionPlannerMockData.mixedBerriesSkyrImage,
+        MealSlotType.dinner => NutritionPlannerMockData.mediterraneanSalmonImage,
+      };
 
   static PlannedMeal _templateMealFor(MealSlotType slot) {
     final List<PlannedMeal> dayMeals =

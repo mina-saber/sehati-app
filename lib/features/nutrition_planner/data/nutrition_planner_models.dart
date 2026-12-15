@@ -197,9 +197,11 @@ class PlannedMeal {
     required this.prepTime,
     required this.detailedIngredients,
     this.isAddedToDiary = false,
+    this.mealId,
   });
 
   final String id;
+  final int? mealId;
   final MealSlotType slotType;
   final String slotLabel;
   final String timeLabel;
@@ -233,9 +235,11 @@ class PlannedMeal {
     String? prepTime,
     List<String>? detailedIngredients,
     bool? isAddedToDiary,
+    int? mealId,
   }) {
     return PlannedMeal(
       id: id ?? this.id,
+      mealId: mealId ?? this.mealId,
       slotType: slotType ?? this.slotType,
       slotLabel: slotLabel ?? this.slotLabel,
       timeLabel: timeLabel ?? this.timeLabel,

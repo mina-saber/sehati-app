@@ -205,11 +205,13 @@ class _CompactAlternativeCard extends StatelessWidget {
     required this.alternative,
     required this.isSelected,
     required this.onSelect,
+    required this.onLogDiary,
   });
 
   final FoodAlternative alternative;
   final bool isSelected;
   final VoidCallback onSelect;
+  final VoidCallback onLogDiary;
 
   @override
   Widget build(BuildContext context) {
@@ -296,11 +298,25 @@ class _CompactAlternativeCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.space12),
-          _ActionButton(
-            label: isSelected ? 'Selected' : 'Consider This Swap',
-            icon: isSelected ? Icons.check_circle : Icons.swap_horiz,
-            primary: false,
-            onPressed: onSelect,
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _ActionButton(
+                  label: isSelected
+                      ? context.tr('Selected', 'تم الاختيار')
+                      : context.tr('Select Swap', 'اختيار البديل'),
+                  icon: isSelected ? Icons.check_circle : Icons.swap_horiz,
+                  primary: false,
+                  onPressed: onSelect,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.space8),
+              _ActionButton(
+                label: context.tr('Log Diary', 'تسجيل'),
+                icon: Icons.add_task,
+                onPressed: onLogDiary,
+              ),
+            ],
           ),
         ],
       ),

@@ -32,6 +32,15 @@ class Screen16HealthyAlternatives extends StatefulWidget {
 class _Screen16HealthyAlternativesState
     extends State<Screen16HealthyAlternatives> {
   int? _selectedAlternative;
+  SwapTargetMeal _currentTarget = const SwapTargetMeal(
+    title: 'Creamy Alfredo Fettuccine Pasta',
+    subtitle: 'Standard Serving • High saturated fat',
+    calories: 840,
+    proteinGrams: 18,
+    carbsGrams: 86,
+    fatGrams: 48,
+  );
+  List<SwapTargetMeal> _switchableTargets = const <SwapTargetMeal>[];
   List<FoodAlternative> _alternatives = HealthTrackingMockData.foodAlternatives;
   late bool _isInitialLoading;
 
@@ -43,7 +52,7 @@ class _Screen16HealthyAlternativesState
     _loadLiveAlternatives();
   }
 
-  Future<void> _loadLiveAlternatives() async {
+  Future<void> _loadLiveAlternatives({SwapTargetMeal? overrideTarget}) async {
     if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
       if (_isInitialLoading && mounted) {
         setState(() => _isInitialLoading = false);
@@ -51,11 +60,15 @@ class _Screen16HealthyAlternativesState
       return;
     }
     try {
-      final List<FoodAlternative> live =
-          await PlannerAndAssistantRepository.fetchHealthyAlternatives();
+      final res = await PlannerAndAssistantRepository.fetchHealthySwapsContext(
+        overrideTarget: overrideTarget,
+      );
       if (!mounted) return;
       setState(() {
-        _alternatives = live;
+        _currentTarget = res.currentTarget;
+        _switchableTargets = res.switchableTargets;
+        _alternatives = res.alternatives;
+        _selectedAlternative = null;
         _isInitialLoading = false;
       });
     } catch (_) {
@@ -71,7 +84,103 @@ class _Screen16HealthyAlternativesState
 
   void _selectAlternative(int index) {
     setState(() => _selectedAlternative = index);
-    _showMessage('Selected: ${_alternatives[index].title}');
+    _showMessage(
+      context.tr(
+        'Selected: ${_alternatives[index].title}',
+        'تم اختيار: ${_alternatives[index].title}',
+      ),
+    );
+  }
+
+  Future<void> _logAlternative(FoodAlternative item) async {
+    if (SupabaseService.isInitialized && AuthRepository.currentUser != null) {
+      await PlannerAndAssistantRepository.logAlternativeToDiary(item);
+    }
+    if (!mounted) return;
+    widget.onLogDiary?.call(item);
+    _showMessage(
+      context.tr(
+        'Logged ${item.title} to today’s diary (+${item.protein}g protein).',
+        'تم تسجيل ${item.title} في يومياتك (+${item.protein} جم بروتين).',
+      ),
+    );
+  }
+
+  Future<void> _openTargetSwitcher() async {
+    if (_switchableTargets.length <= 1) return;
+    final SwapTargetMeal? chosen = await showModalBottomSheet<SwapTargetMeal>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        final ColorScheme colors = Theme.of(sheetContext).colorScheme;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenMargin,
+              0,
+              AppSpacing.screenMargin,
+              AppSpacing.space20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  sheetContext.tr(
+                    'Select Meal to Find Healthier Swaps',
+                    'اختر الوجبة لعرض بدائل صحية لها',
+                  ),
+                  style: AppTextStyles.titleLarge.copyWith(
+                    color: colors.onSurface,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.space12),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: _switchableTargets.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, int i) {
+                      final SwapTargetMeal item = _switchableTargets[i];
+                      final bool active = item.title == _currentTarget.title;
+                      return ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          side: BorderSide(
+                            color: active ? AppColors.primary : colors.outline,
+                          ),
+                        ),
+                        leading: Icon(
+                          item.isFromTodayLog
+                              ? Icons.today_rounded
+                              : Icons.restaurant_menu_rounded,
+                          color: active ? AppColors.primary : colors.onSurfaceVariant,
+                        ),
+                        title: Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          '${item.calories} kcal • ${item.proteinGrams}g P • ${item.subtitle}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onTap: () => Navigator.of(sheetContext).pop(item),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (chosen != null && mounted) {
+      await _loadLiveAlternatives(overrideTarget: chosen);
+    }
   }
 
   @override
@@ -88,16 +197,16 @@ class _Screen16HealthyAlternativesState
               onProfileTap: widget.onProfileTap,
               onMoreTap: () => showModalBottomSheet<void>(
                 context: context,
-                builder: (BuildContext context) => SafeArea(
+                builder: (BuildContext sheetContext) => SafeArea(
                   child: ListTile(
-                    leading: const Icon(Icons.info_outline),
+                    leading: const Icon(Icons.verified_outlined),
                     title: Text(
-                      context.tr(
-                        'Nutrition values are sample data',
-                        'القيم الغذائية بيانات استرشادية',
+                      sheetContext.tr(
+                        'Swaps are calculated live from your food logs and SEHATI meal catalog.',
+                        'يتم حساب البدائل مباشرة من يومياتك وقاعدة وجبات SEHATI المعتمدة.',
                       ),
                     ),
-                    onTap: () => Navigator.pop(context),
+                    onTap: () => Navigator.pop(sheetContext),
                   ),
                 ),
               ),
@@ -106,60 +215,54 @@ class _Screen16HealthyAlternativesState
               child: _isInitialLoading
                   ? const Center(child: CircularProgressIndicator())
                   : SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.screenMargin,
-                  AppSpacing.space16,
-                  AppSpacing.screenMargin,
-                  AppSpacing.space32,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    const _GoalBanner(),
-                    const SizedBox(height: AppSpacing.space16),
-                    const _CurrentMealCard(),
-                    const SizedBox(height: AppSpacing.space24),
-                    const _AlternativesHeading(),
-                    const SizedBox(height: AppSpacing.space12),
-                    ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: alternatives.length,
-                      separatorBuilder: (_, _) =>
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.screenMargin,
+                        AppSpacing.space16,
+                        AppSpacing.screenMargin,
+                        AppSpacing.space32,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          const _GoalBanner(),
                           const SizedBox(height: AppSpacing.space16),
-                      itemBuilder: (BuildContext context, int index) {
-                        final FoodAlternative item = alternatives[index];
-                        if (index == 0) {
-                          return _FeaturedAlternativeCard(
-                            alternative: item,
-                            isSelected: _selectedAlternative == index,
-                            onSelect: () => _selectAlternative(index),
-                            onLogDiary: () async {
-                              if (SupabaseService.isInitialized &&
-                                  AuthRepository.currentUser != null) {
-                                await PlannerAndAssistantRepository
-                                    .logAlternativeToDiary(item);
+                          _CurrentMealCard(
+                            target: _currentTarget,
+                            canSwitch: _switchableTargets.length > 1,
+                            onSwitchTap: _openTargetSwitcher,
+                          ),
+                          const SizedBox(height: AppSpacing.space24),
+                          _AlternativesHeading(count: alternatives.length),
+                          const SizedBox(height: AppSpacing.space12),
+                          ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: alternatives.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: AppSpacing.space16),
+                            itemBuilder: (BuildContext context, int index) {
+                              final FoodAlternative item = alternatives[index];
+                              if (index == 0) {
+                                return _FeaturedAlternativeCard(
+                                  alternative: item,
+                                  isSelected: _selectedAlternative == index,
+                                  onSelect: () => _selectAlternative(index),
+                                  onLogDiary: () => _logAlternative(item),
+                                );
                               }
-                              if (!mounted) return;
-                              widget.onLogDiary?.call(item);
-                              _showMessage(
-                                'Logged ${item.title} to today’s diary (+${item.protein}g protein).',
+                              return _CompactAlternativeCard(
+                                alternative: item,
+                                isSelected: _selectedAlternative == index,
+                                onSelect: () => _selectAlternative(index),
+                                onLogDiary: () => _logAlternative(item),
                               );
                             },
-                          );
-                        }
-                        return _CompactAlternativeCard(
-                          alternative: item,
-                          isSelected: _selectedAlternative == index,
-                          onSelect: () => _selectAlternative(index),
-                        );
-                      },
+                          ),
+                          const SizedBox(height: AppSpacing.space24),
+                          _LiveEngineNotice(count: alternatives.length),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.space24),
-                    const _SimulationDisclaimer(),
-                  ],
-                ),
-              ),
             ),
           ],
         ),

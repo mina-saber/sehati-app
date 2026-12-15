@@ -151,10 +151,19 @@ class _GoalBanner extends StatelessWidget {
 }
 
 class _CurrentMealCard extends StatelessWidget {
-  const _CurrentMealCard();
+  const _CurrentMealCard({
+    required this.target,
+    required this.canSwitch,
+    required this.onSwitchTap,
+  });
+
+  final SwapTargetMeal target;
+  final bool canSwitch;
+  final VoidCallback onSwitchTap;
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.space16),
       decoration: _cardDecoration(),
@@ -172,16 +181,20 @@ class _CurrentMealCard extends StatelessWidget {
                     color: AppColors.errorContainer,
                     borderRadius: AppRadius.pillBorderRadius,
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Icon(Icons.swap_calls, size: 15, color: AppColors.error),
-                      SizedBox(width: AppSpacing.space4),
+                      const Icon(Icons.swap_calls, size: 15, color: AppColors.error),
+                      const SizedBox(width: AppSpacing.space4),
                       Flexible(
                         child: Text(
-                          'CURRENT MEAL TARGET',
+                          target.isFromTodayLog
+                              ? context.tr('LOGGED TODAY', 'مسجل اليوم')
+                              : context.tr('CURRENT MEAL TARGET', 'الوجبة المختارة'),
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.labelSmall,
+                          style: AppTextStyles.labelSmall.copyWith(
+                            color: AppColors.error,
+                          ),
                         ),
                       ),
                     ],
@@ -189,26 +202,16 @@ class _CurrentMealCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.space8),
-              const Flexible(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: <Widget>[
-                    Icon(
-                      Icons.restaurant,
-                      size: 15,
-                      color: AppColors.textSecondary,
-                    ),
-                    SizedBox(width: AppSpacing.space4),
-                    Flexible(
-                      child: Text(
-                        'Standard Plate',
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.bodySmall,
-                      ),
-                    ),
-                  ],
+              if (canSwitch)
+                TextButton.icon(
+                  onPressed: onSwitchTap,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                  label: Text(context.tr('Change', 'تغيير')),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: AppSpacing.space12),
@@ -229,18 +232,22 @@ class _CurrentMealCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.space12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'Creamy Alfredo Fettuccine Pasta',
-                      style: AppTextStyles.titleMedium,
+                      target.title,
+                      style: AppTextStyles.titleMedium.copyWith(
+                        color: colors.onSurface,
+                      ),
                     ),
-                    SizedBox(height: AppSpacing.space4),
+                    const SizedBox(height: AppSpacing.space4),
                     Text(
-                      'Standard Restaurant Serving • High saturated fat',
-                      style: AppTextStyles.bodySmall,
+                      target.subtitle,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -248,9 +255,19 @@ class _CurrentMealCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.space12),
-          const _NutritionMetrics(
-            values: <String>['840', '18g', '86g', '48g'],
-            labels: <String>['kcal', 'Protein', 'Carbs', 'Fat'],
+          _NutritionMetrics(
+            values: <String>[
+              '${target.calories}',
+              '${target.proteinGrams}g',
+              '${target.carbsGrams}g',
+              '${target.fatGrams}g',
+            ],
+            labels: <String>[
+              context.tr('kcal', 'سعرة'),
+              context.tr('Protein', 'بروتين'),
+              context.tr('Carbs', 'كارب'),
+              context.tr('Fat', 'دهون'),
+            ],
             highlightedIndex: 0,
           ),
         ],
@@ -260,7 +277,9 @@ class _CurrentMealCard extends StatelessWidget {
 }
 
 class _AlternativesHeading extends StatelessWidget {
-  const _AlternativesHeading();
+  const _AlternativesHeading({required this.count});
+
+  final int count;
 
   @override
   Widget build(BuildContext context) {
@@ -268,20 +287,25 @@ class _AlternativesHeading extends StatelessWidget {
       children: <Widget>[
         const Icon(Icons.psychology, color: AppColors.accentAI, size: 20),
         const SizedBox(width: AppSpacing.space4),
-        const Expanded(
+        Expanded(
           child: Text(
-            'Top Nutritional Alternatives',
+            context.tr('Top Nutritional Alternatives', 'أفضل البدائل الصحية'),
             style: AppTextStyles.titleMedium,
           ),
         ),
-        Text('2 matches calculated', style: AppTextStyles.labelSmall),
+        Text(
+          context.tr('$count matches calculated', '$count بدائل محسوبة'),
+          style: AppTextStyles.labelSmall,
+        ),
       ],
     );
   }
 }
 
-class _SimulationDisclaimer extends StatelessWidget {
-  const _SimulationDisclaimer();
+class _LiveEngineNotice extends StatelessWidget {
+  const _LiveEngineNotice({required this.count});
+
+  final int count;
 
   @override
   Widget build(BuildContext context) {
@@ -295,14 +319,17 @@ class _SimulationDisclaimer extends StatelessWidget {
           color: AppColors.accentAIContainer,
           borderRadius: AppRadius.pillBorderRadius,
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(Icons.storage, size: 15, color: AppColors.accentAI),
-            SizedBox(width: AppSpacing.space8),
+            const Icon(Icons.verified_outlined, size: 15, color: AppColors.accentAI),
+            const SizedBox(width: AppSpacing.space8),
             Flexible(
               child: Text(
-                'Simulated Nutrition Engine • Sample nutrition values',
+                context.tr(
+                  'Live SEHATI Catalog • $count verified swaps ranked for you',
+                  'قاعدة SEHATI الحية • $count بدائل معتمدة مرتبة لهدفك',
+                ),
                 textAlign: TextAlign.center,
                 style: AppTextStyles.labelSmall,
               ),

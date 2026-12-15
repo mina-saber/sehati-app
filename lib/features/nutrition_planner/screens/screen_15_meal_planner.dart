@@ -42,7 +42,10 @@ class Screen15MealPlanner extends StatefulWidget {
 
 class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
   late List<MealPlanDay> _days;
-  int _selectedDayIndex = 2; // Wed 24 by default.
+  Map<MealSlotType, List<PlannedMeal>> _catalogBySlot =
+      NutritionPlannerMockData.swapAlternativesBySlot;
+  int _selectedDayIndex = 2; // Today by default.
+  int _regenRotation = 0;
   late bool _isInitialLoading;
 
   @override
@@ -62,8 +65,13 @@ class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
       return;
     }
     try {
-      final List<MealPlanDay> liveDays =
-          await PlannerAndAssistantRepository.fetchMealPlanDays();
+      final List<dynamic> loaded = await Future.wait<dynamic>(<Future<dynamic>>[
+        PlannerAndAssistantRepository.fetchMealPlanDays(),
+        PlannerAndAssistantRepository.fetchPublicMealsBySlot(),
+      ]);
+      final List<MealPlanDay> liveDays = loaded[0] as List<MealPlanDay>;
+      final Map<MealSlotType, List<PlannedMeal>> liveCatalog =
+          loaded[1] as Map<MealSlotType, List<PlannedMeal>>;
       if (!mounted) return;
       setState(() {
         if (liveDays.isNotEmpty) {
@@ -72,6 +80,7 @@ class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
             _selectedDayIndex = _days.length - 1;
           }
         }
+        _catalogBySlot = liveCatalog;
         _isInitialLoading = false;
       });
     } catch (_) {
@@ -90,7 +99,8 @@ class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
   Future<void> _handleSwapMeal(int mealIndex) async {
     final PlannedMeal currentMeal = _currentDay.meals[mealIndex];
     final List<PlannedMeal> alternatives =
-        NutritionPlannerMockData.swapAlternativesBySlot[currentMeal.slotType] ??
+        _catalogBySlot[currentMeal.slotType] ??
+            NutritionPlannerMockData.swapAlternativesBySlot[currentMeal.slotType] ??
             <PlannedMeal>[currentMeal];
 
     final PlannedMeal? chosen = await NutritionPlannerSheets.showSwapMealSheet(
@@ -199,20 +209,17 @@ class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
         ((target * preset.proteinPercent / 100) / 4).round();
     final int fatGrams = ((target * preset.fatPercent / 100) / 9).round();
 
-    setState(() {
-      final List<PlannedMeal> rotatedMeals = _currentDay.meals.map((
-        PlannedMeal meal,
-      ) {
-        final List<PlannedMeal> options =
-            NutritionPlannerMockData.swapAlternativesBySlot[meal.slotType] ??
-                <PlannedMeal>[meal];
-        final PlannedMeal nextOption = options.firstWhere(
-          (PlannedMeal opt) => opt.id != meal.id,
-          orElse: () => meal,
-        );
-        return nextOption.copyWith(isAddedToDiary: false);
-      }).toList();
+    _regenRotation++;
+    final List<PlannedMeal> rotatedMeals =
+        await PlannerAndAssistantRepository.regenerateMealPlanDay(
+      dayIndex: _selectedDayIndex,
+      targetCalories: target,
+      preset: preset,
+      rotationSeed: _regenRotation,
+    );
+    if (!mounted) return;
 
+    setState(() {
       _days[_selectedDayIndex] = _currentDay.copyWith(
         planTitle: '${preset.label} Plan',
         targetCalories: target,
@@ -227,7 +234,10 @@ class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
     });
 
     _showSnackBar(
-      'Regenerated ${_currentDay.dayShort} ${_currentDay.dayNumber} plan (${preset.label} • $target kcal).',
+      context.tr(
+        'Regenerated ${_currentDay.dayShort} ${_currentDay.dayNumber} plan (${preset.label} • $target kcal).',
+        'تم توليد خطة ${_currentDay.dayShort} ${_currentDay.dayNumber} (${preset.label} • $target سعرة).',
+      ),
     );
   }
 
@@ -239,14 +249,24 @@ class _Screen15MealPlannerState extends State<Screen15MealPlanner> {
         if (widget.onOpenNutritionDetails != null) {
           widget.onOpenNutritionDetails!();
         } else {
-          _showSnackBar('Opening Nutrition Details...');
+          _showSnackBar(
+            context.tr('Opening Nutrition Details...', 'جاري فتح تفاصيل التغذية...'),
+          );
         }
       },
-      onResetPlan: () {
+      onResetPlan: () async {
+        final List<MealPlanDay> freshDays =
+            await PlannerAndAssistantRepository.resetMealPlanFromCatalog();
+        if (!mounted) return;
         setState(() {
-          _days = NutritionPlannerMockData.createInitialMealPlanDays();
+          _days = freshDays;
         });
-        _showSnackBar('Meal planner restored to default AI plan.');
+        _showSnackBar(
+          context.tr(
+            'Meal planner regenerated from verified SEHATI meals.',
+            'تمت إعادة ضبط مخطط الوجبات من قاعدة وجبات SEHATI.',
+          ),
+        );
       },
     );
   }

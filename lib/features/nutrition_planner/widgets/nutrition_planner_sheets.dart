@@ -453,6 +453,8 @@ abstract final class NutritionPlannerSheets {
   }) {
     return showModalBottomSheet<PlannedMeal>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (BuildContext sheetContext) {
         final ColorScheme colorScheme = Theme.of(sheetContext).colorScheme;
         final bool isDark = colorScheme.brightness == Brightness.dark;
@@ -470,100 +472,118 @@ abstract final class NutritionPlannerSheets {
         };
 
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.screenMargin,
-              AppSpacing.space12,
-              AppSpacing.screenMargin,
-              AppSpacing.space24,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(sheetContext).size.height * 0.78,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                const _SheetHandle(),
-                const SizedBox(height: AppSpacing.space16),
-                Text(
-                  sheetContext.tr('Swap $slotLabel', 'تبديل $slotLabel'),
-                  style: AppTextStyles.headlineMedium.copyWith(
-                    color: colorScheme.onSurface,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenMargin,
+                AppSpacing.space12,
+                AppSpacing.screenMargin,
+                AppSpacing.space24,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const _SheetHandle(),
+                  const SizedBox(height: AppSpacing.space16),
+                  Text(
+                    sheetContext.tr('Swap $slotLabel', 'تبديل $slotLabel'),
+                    style: AppTextStyles.headlineMedium.copyWith(
+                      color: colorScheme.onSurface,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  sheetContext.tr(
-                    'Choose an AI-matched option for ${currentMeal.timeLabel}.',
-                    'اختر بديلاً مقترحاً بالذكاء الاصطناعي لـ ${currentMeal.timeLabel}.',
+                  const SizedBox(height: 4),
+                  Text(
+                    sheetContext.tr(
+                      'Choose an AI-matched option for ${currentMeal.timeLabel}.',
+                      'اختر بديلاً مقترحاً لـ ${currentMeal.timeLabel}.',
+                    ),
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: secondaryText,
+                    ),
                   ),
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: secondaryText,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.space16),
-                for (final PlannedMeal option in alternatives) ...<Widget>[
-                  SehatiCard(
-                    onTap: () => Navigator.of(sheetContext).pop(option),
-                    backgroundColor: option.id == currentMeal.id
-                        ? AppColors.primaryContainer.withValues(alpha: 0.45)
-                        : colorScheme.surface,
-                    borderColor: option.id == currentMeal.id
-                        ? AppColors.primary
-                        : subtleBorder,
-                    elevation: SehatiElevationLevel.level0,
-                    padding: const EdgeInsets.all(AppSpacing.space12),
-                    child: Row(
-                      children: <Widget>[
-                        ClipRRect(
-                          borderRadius: AppRadius.thumbnailBorderRadius,
-                          child: SizedBox(
-                            width: 60,
-                            height: 60,
-                            child: Image.asset(
-                              option.imagePath,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.space12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                  const SizedBox(height: AppSpacing.space16),
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: alternatives.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: AppSpacing.space8),
+                      itemBuilder: (_, int index) {
+                        final PlannedMeal option = alternatives[index];
+                        final bool isCurrent = option.id == currentMeal.id ||
+                            (option.mealId != null &&
+                                option.mealId == currentMeal.mealId) ||
+                            option.title == currentMeal.title;
+                        return SehatiCard(
+                          onTap: () => Navigator.of(sheetContext).pop(option),
+                          backgroundColor: isCurrent
+                              ? AppColors.primaryContainer.withValues(alpha: 0.45)
+                              : colorScheme.surface,
+                          borderColor:
+                              isCurrent ? AppColors.primary : subtleBorder,
+                          elevation: SehatiElevationLevel.level0,
+                          padding: const EdgeInsets.all(AppSpacing.space12),
+                          child: Row(
                             children: <Widget>[
-                              Text(
-                                option.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.titleSmall.copyWith(
-                                  color: colorScheme.onSurface,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${option.calories} ${sheetContext.tr('kcal', 'سعرة')} • '
-                                '${option.proteinGrams}${sheetContext.tr('g P', 'جم ب')} · '
-                                '${option.carbsGrams}${sheetContext.tr('g C', 'جم ك')} · '
-                                '${option.fatGrams}${sheetContext.tr('g F', 'جم د')}',
-                                style: AppTextStyles.tabular(
-                                  AppTextStyles.bodySmall.copyWith(
-                                    color: secondaryText,
+                              ClipRRect(
+                                borderRadius: AppRadius.thumbnailBorderRadius,
+                                child: SizedBox(
+                                  width: 60,
+                                  height: 60,
+                                  child: Image.asset(
+                                    option.imagePath,
+                                    fit: BoxFit.cover,
                                   ),
                                 ),
                               ),
+                              const SizedBox(width: AppSpacing.space12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      option.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTextStyles.titleSmall.copyWith(
+                                        color: colorScheme.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${option.calories} ${sheetContext.tr('kcal', 'سعرة')} • '
+                                      '${option.proteinGrams}${sheetContext.tr('g P', 'جم ب')} · '
+                                      '${option.carbsGrams}${sheetContext.tr('g C', 'جم ك')} · '
+                                      '${option.fatGrams}${sheetContext.tr('g F', 'جم د')}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTextStyles.tabular(
+                                        AppTextStyles.bodySmall.copyWith(
+                                          color: secondaryText,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                isCurrent
+                                    ? Icons.check_circle_rounded
+                                    : Icons.swap_horiz_rounded,
+                                color: AppColors.primary,
+                              ),
                             ],
                           ),
-                        ),
-                        Icon(
-                          option.id == currentMeal.id
-                              ? Icons.check_circle_rounded
-                              : Icons.swap_horiz_rounded,
-                          color: AppColors.primary,
-                        ),
-                      ],
+                        );
+                      },
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.space8),
                 ],
-              ],
+              ),
             ),
           ),
         );
