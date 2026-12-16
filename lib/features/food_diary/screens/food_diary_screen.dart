@@ -56,6 +56,8 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
   late List<DayDiaryData> _days;
   int _selectedDayIndex = 1; // Default to Today
   late bool _isInitialLoading;
+  bool _isSyncInFlight = false;
+  bool _pendingResync = false;
 
   @override
   void initState() {
@@ -74,6 +76,13 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
   }
 
   void _onDailySync() {
+    if (!DailySyncNotifier.instance.affects(const <DailySyncScope>{
+      DailySyncScope.food,
+      DailySyncScope.hydration,
+      DailySyncScope.goals,
+    })) {
+      return;
+    }
     _loadLiveDiary();
   }
 
@@ -90,6 +99,11 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
       }
       return;
     }
+    if (_isSyncInFlight) {
+      _pendingResync = true;
+      return;
+    }
+    _isSyncInFlight = true;
     try {
       final List<DayDiaryData> liveDays =
           await DailyTrackingRepository.fetchFoodDiaryDays();
@@ -106,6 +120,12 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
     } catch (_) {
       if (mounted) {
         setState(() => _isInitialLoading = false);
+      }
+    } finally {
+      _isSyncInFlight = false;
+      if (_pendingResync && mounted) {
+        _pendingResync = false;
+        _loadLiveDiary();
       }
     }
   }

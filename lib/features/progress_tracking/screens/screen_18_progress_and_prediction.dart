@@ -83,10 +83,20 @@ class _Screen18ProgressAndPredictionState
   }
 
   void _onDailySync() {
+    if (!DailySyncNotifier.instance.affects(const <DailySyncScope>{
+      DailySyncScope.weight,
+      DailySyncScope.activity,
+      DailySyncScope.goals,
+      DailySyncScope.food,
+    })) {
+      return;
+    }
     _loadLiveProgress();
   }
 
   bool _hasRecordedPrediction = false;
+  bool _isSyncInFlight = false;
+  bool _pendingResync = false;
 
   Future<void> _loadLiveProgress() async {
     if (!SupabaseService.isInitialized || AuthRepository.currentUser == null) {
@@ -95,14 +105,16 @@ class _Screen18ProgressAndPredictionState
       }
       return;
     }
+    if (_isSyncInFlight) {
+      _pendingResync = true;
+      return;
+    }
+    _isSyncInFlight = true;
     try {
       final (
         ProgressOverviewSnapshot snapshot,
         WeightPredictionFeatures features,
-      ) = await (
-        HealthProgressRepository.fetchProgressOverview(),
-        HealthProgressRepository.fetchWeightPredictionFeatures(),
-      ).wait;
+      ) = await HealthProgressRepository.fetchProgressAndFeatures();
       final WeightForecastResult? forecast =
           await OnDeviceWeightPredictor.predictTrajectory(features);
       if (!mounted) return;
@@ -125,6 +137,12 @@ class _Screen18ProgressAndPredictionState
       }
     } catch (_) {
       if (mounted) setState(() => _isInitialLoading = false);
+    } finally {
+      _isSyncInFlight = false;
+      if (_pendingResync && mounted) {
+        _pendingResync = false;
+        _loadLiveProgress();
+      }
     }
   }
 

@@ -28,11 +28,13 @@ class SehatiMainShell extends StatefulWidget {
 
 class _SehatiMainShellState extends State<SehatiMainShell> {
   late int _activeTabIndex;
+  late final Set<int> _builtStackIndices;
 
   @override
   void initState() {
     super.initState();
     _activeTabIndex = _normalizeTabIndex(widget.initialTabIndex);
+    _builtStackIndices = <int>{_stackIndexForTab(_activeTabIndex)};
   }
 
   int _normalizeTabIndex(int index) {
@@ -58,9 +60,14 @@ class _SehatiMainShellState extends State<SehatiMainShell> {
       return;
     }
     final int nextTab = _normalizeTabIndex(index);
-    if (nextTab == _activeTabIndex) return;
+    final int nextStackIndex = _stackIndexForTab(nextTab);
+    if (nextTab == _activeTabIndex &&
+        _builtStackIndices.contains(nextStackIndex)) {
+      return;
+    }
     setState(() {
       _activeTabIndex = nextTab;
+      _builtStackIndices.add(nextStackIndex);
     });
   }
 
@@ -70,71 +77,81 @@ class _SehatiMainShellState extends State<SehatiMainShell> {
       body: IndexedStack(
         index: _stackIndexForTab(_activeTabIndex),
         children: <Widget>[
-          Screen09HomeDashboard(
-            showBottomNav: false,
-            onNotificationsTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.notifications),
-            onProfileTap: () => _onTabSelected(4),
-            onAiAssistantTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.aiNutritionAssistant),
-            onScanFoodTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.foodScanner),
-            onManualLogTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.addFoodManually),
-            onDiaryTap: () => _onTabSelected(1),
-            onGoalsTap: () => _onTabSelected(3),
-            onWeightTrackerTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.weightTracker),
-            onCalorieBudgetTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.nutritionDetails),
-          ),
-          FoodDiaryScreen(
-            showBottomNav: false,
-            onNotificationsTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.notifications),
-            onProfileTap: () => _onTabSelected(4),
-            onHomeTap: () => _onTabSelected(0),
-            onScanAiTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.foodScanner),
-            onGoalsTap: () => _onTabSelected(3),
-            onNutritionDetailsTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.nutritionDetails),
-          ),
-          Screen18ProgressAndPrediction(
-            showBottomNav: false,
-            onNotificationsTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.notifications),
-            onProfileTap: () => _onTabSelected(4),
-            onBottomNavTap: _onTabSelected,
-            onWeightTrackerTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.weightTracker),
-            onActivityTrackerTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.activityTracker),
-            onMealPlannerTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.mealPlanner),
-            onHealthyAlternativesTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.healthyAlternatives),
-          ),
-          Screen22ProfileAndSettings(
-            showBottomNav: false,
-            onHomeTap: () => _onTabSelected(0),
-            onDiaryTap: () => _onTabSelected(1),
-            onScanAiTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.foodScanner),
-            onGoalsTap: () => _onTabSelected(3),
-            onNotificationsTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.notifications),
-            onNotificationPreferencesTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.settings),
-            onSignOut: () async {
-              await AuthRepository.signOut();
-              if (!context.mounted) return;
-              Navigator.of(context).pushNamedAndRemoveUntil(
-                AppRoutes.signIn,
-                (Route<dynamic> route) => false,
-              );
-            },
-          ),
+          _builtStackIndices.contains(0)
+              ? Screen09HomeDashboard(
+                  showBottomNav: false,
+                  onNotificationsTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.notifications),
+                  onProfileTap: () => _onTabSelected(4),
+                  onAiAssistantTap: () => Navigator.of(
+                    context,
+                  ).pushNamed(AppRoutes.aiNutritionAssistant),
+                  onScanFoodTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.foodScanner),
+                  onManualLogTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.addFoodManually),
+                  onDiaryTap: () => _onTabSelected(1),
+                  onGoalsTap: () => _onTabSelected(3),
+                  onWeightTrackerTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.weightTracker),
+                  onCalorieBudgetTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.nutritionDetails),
+                )
+              : const SizedBox.shrink(),
+          _builtStackIndices.contains(1)
+              ? FoodDiaryScreen(
+                  showBottomNav: false,
+                  onNotificationsTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.notifications),
+                  onProfileTap: () => _onTabSelected(4),
+                  onHomeTap: () => _onTabSelected(0),
+                  onScanAiTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.foodScanner),
+                  onGoalsTap: () => _onTabSelected(3),
+                  onNutritionDetailsTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.nutritionDetails),
+                )
+              : const SizedBox.shrink(),
+          _builtStackIndices.contains(2)
+              ? Screen18ProgressAndPrediction(
+                  showBottomNav: false,
+                  onNotificationsTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.notifications),
+                  onProfileTap: () => _onTabSelected(4),
+                  onBottomNavTap: _onTabSelected,
+                  onWeightTrackerTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.weightTracker),
+                  onActivityTrackerTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.activityTracker),
+                  onMealPlannerTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.mealPlanner),
+                  onHealthyAlternativesTap: () => Navigator.of(
+                    context,
+                  ).pushNamed(AppRoutes.healthyAlternatives),
+                )
+              : const SizedBox.shrink(),
+          _builtStackIndices.contains(3)
+              ? Screen22ProfileAndSettings(
+                  showBottomNav: false,
+                  onHomeTap: () => _onTabSelected(0),
+                  onDiaryTap: () => _onTabSelected(1),
+                  onScanAiTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.foodScanner),
+                  onGoalsTap: () => _onTabSelected(3),
+                  onNotificationsTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.notifications),
+                  onNotificationPreferencesTap: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.settings),
+                  onSignOut: () async {
+                    await AuthRepository.signOut();
+                    if (!context.mounted) return;
+                    Navigator.of(context).pushNamedAndRemoveUntil(
+                      AppRoutes.signIn,
+                      (Route<dynamic> route) => false,
+                    );
+                  },
+                )
+              : const SizedBox.shrink(),
         ],
       ),
       bottomNavigationBar: SehatiBottomNavBar(

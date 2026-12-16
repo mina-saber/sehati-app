@@ -74,28 +74,33 @@ abstract final class HealthProgressRepository {
     }
 
     try {
-      final Map<String, dynamic>? profileRow = await client
-          .from('user_profiles')
-          .select('baseline_weight_kg, current_weight_kg')
-          .eq('id', user.id)
-          .maybeSingle();
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        client
+            .from('user_profiles')
+            .select('baseline_weight_kg, current_weight_kg')
+            .eq('id', user.id)
+            .maybeSingle(),
+        client
+            .from('user_goals')
+            .select('target_weight_kg')
+            .eq('user_id', user.id)
+            .eq('is_active', true)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle(),
+        client
+            .from('weight_records')
+            .select('id, weight_kg, recorded_date, context_tags, note, is_baseline')
+            .eq('user_id', user.id)
+            .order('recorded_date', ascending: false)
+            .order('created_at', ascending: false)
+            .limit(40),
+      ]);
 
-      final Map<String, dynamic>? goalRow = await client
-          .from('user_goals')
-          .select('target_weight_kg')
-          .eq('user_id', user.id)
-          .eq('is_active', true)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
-
-      final List<dynamic> rows = await client
-          .from('weight_records')
-          .select('id, weight_kg, recorded_date, context_tags, note, is_baseline')
-          .eq('user_id', user.id)
-          .order('recorded_date', ascending: false)
-          .order('created_at', ascending: false)
-          .limit(40);
+      final Map<String, dynamic>? profileRow =
+          fetched[0] as Map<String, dynamic>?;
+      final Map<String, dynamic>? goalRow = fetched[1] as Map<String, dynamic>?;
+      final List<dynamic> rows = fetched[2] as List<dynamic>;
 
       final double currentWeight =
           _asDouble(profileRow?['current_weight_kg']) ?? 65.0;
@@ -634,6 +639,128 @@ abstract final class HealthProgressRepository {
     }
   }
 
+  /// Loads weight summary & adherence together with ML prediction features in
+  /// a single parallel Supabase batch (avoiding duplicate table queries).
+  static Future<(ProgressOverviewSnapshot, WeightPredictionFeatures)>
+      fetchProgressAndFeatures({int? overrideDeficitKcal}) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      return (
+        ProgressOverviewSnapshot(
+          summary: mockWeightSummary,
+          weightPoints: const <double>[64.5, 62.1, 61.4, 61.2],
+        ),
+        buildWeightPredictionFeatures(overrideDeficitKcal: overrideDeficitKcal),
+      );
+    }
+
+    try {
+      final String cutoffIso = DailyTrackingRepository.isoDate(
+        DateTime.now().subtract(const Duration(days: 14)),
+      );
+
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        client
+            .from('user_profiles')
+            .select(
+              'age, biological_sex, height_cm, activity_level, baseline_weight_kg, current_weight_kg',
+            )
+            .eq('id', user.id)
+            .maybeSingle(),
+        client
+            .from('user_goals')
+            .select(
+              'target_weight_kg, daily_calorie_target, maintenance_tdee_kcal, calorie_deficit_kcal, protein_target_g, carbs_target_g, fats_target_g',
+            )
+            .eq('user_id', user.id)
+            .eq('is_active', true)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle(),
+        client
+            .from('weight_records')
+            .select('weight_kg, recorded_date')
+            .eq('user_id', user.id)
+            .order('recorded_date', ascending: false)
+            .order('created_at', ascending: false)
+            .limit(40),
+        client
+            .from('food_logs')
+            .select('logged_date, calories, protein_g, carbs_g, fat_g')
+            .eq('user_id', user.id)
+            .gte('logged_date', cutoffIso),
+        client
+            .from('daily_nutrition_summaries')
+            .select('summary_date, burned_calories, active_minutes, steps')
+            .eq('user_id', user.id)
+            .gte('summary_date', cutoffIso),
+      ]);
+
+      final Map<String, dynamic>? profileRow =
+          fetched[0] as Map<String, dynamic>?;
+      final Map<String, dynamic>? goalRow = fetched[1] as Map<String, dynamic>?;
+      final List<Map<String, dynamic>> weightRows = (fetched[2] as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .toList(growable: false);
+      final List<Map<String, dynamic>> foodLogRows =
+          (fetched[3] as List<dynamic>)
+              .whereType<Map<String, dynamic>>()
+              .toList(growable: false);
+      final List<Map<String, dynamic>> activitySummaryRows =
+          (fetched[4] as List<dynamic>)
+              .whereType<Map<String, dynamic>>()
+              .toList(growable: false);
+
+      final double profileWeight =
+          _asDouble(profileRow?['current_weight_kg']) ?? 65.0;
+      final double currentWeight = weightRows.isNotEmpty
+          ? (_asDouble(weightRows.first['weight_kg']) ?? profileWeight)
+          : profileWeight;
+      final double goalWeight =
+          _asDouble(goalRow?['target_weight_kg']) ?? currentWeight;
+      final int deficit = (_asInt(goalRow?['calorie_deficit_kcal']) ?? 400).abs();
+
+      final List<double> chronological = weightRows.reversed
+          .map((Map<String, dynamic> r) => _asDouble(r['weight_kg']))
+          .whereType<double>()
+          .toList(growable: false);
+
+      final ProgressOverviewSnapshot snapshot = ProgressOverviewSnapshot(
+        summary: WeightSummary(
+          current: currentWeight,
+          target: goalWeight,
+          defaultDeficit: deficit < 150 ? 400 : deficit,
+          adherencePercent: weightRows.isNotEmpty ? 92 : 100,
+          baseDate: DateTime.now(),
+        ),
+        weightPoints: chronological.isNotEmpty
+            ? chronological
+            : <double>[currentWeight],
+      );
+
+      final WeightPredictionFeatures features = buildWeightPredictionFeatures(
+        profileRow: profileRow,
+        goalRow: goalRow,
+        weightRows: weightRows.take(14).toList(growable: false),
+        foodLogRows: foodLogRows,
+        activitySummaryRows: activitySummaryRows,
+        overrideDeficitKcal: overrideDeficitKcal,
+      );
+
+      return (snapshot, features);
+    } catch (error) {
+      debugPrint('Failed to load progress and features: $error');
+      return (
+        ProgressOverviewSnapshot(
+          summary: mockWeightSummary,
+          weightPoints: const <double>[64.5, 62.1, 61.4, 61.2],
+        ),
+        buildWeightPredictionFeatures(overrideDeficitKcal: overrideDeficitKcal),
+      );
+    }
+  }
+
   /// Loads weight summary & adherence for Screen 18 (Progress & Prediction).
   static Future<ProgressOverviewSnapshot> fetchProgressOverview() async {
     final SupabaseClient? client = SupabaseService.clientOrNull;
@@ -646,15 +773,21 @@ abstract final class HealthProgressRepository {
     }
 
     try {
-      final WeightHistorySnapshot weightData = await fetchWeightHistory();
-      final Map<String, dynamic>? goalRow = await client
-          .from('user_goals')
-          .select('calorie_deficit_kcal')
-          .eq('user_id', user.id)
-          .eq('is_active', true)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        fetchWeightHistory(),
+        client
+            .from('user_goals')
+            .select('calorie_deficit_kcal')
+            .eq('user_id', user.id)
+            .eq('is_active', true)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle(),
+      ]);
+
+      final WeightHistorySnapshot weightData =
+          fetched[0] as WeightHistorySnapshot;
+      final Map<String, dynamic>? goalRow = fetched[1] as Map<String, dynamic>?;
 
       final int deficit = (_asInt(goalRow?['calorie_deficit_kcal']) ?? 400).abs();
       final List<double> chronological = weightData.entries.reversed
@@ -701,41 +834,46 @@ abstract final class HealthProgressRepository {
         DateTime.now().subtract(const Duration(days: 14)),
       );
 
-      final Map<String, dynamic>? profileRow = await client
-          .from('user_profiles')
-          .select('age, biological_sex, height_cm, activity_level, current_weight_kg')
-          .eq('id', user.id)
-          .maybeSingle();
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        client
+            .from('user_profiles')
+            .select('age, biological_sex, height_cm, activity_level, current_weight_kg')
+            .eq('id', user.id)
+            .maybeSingle(),
+        client
+            .from('user_goals')
+            .select(
+              'target_weight_kg, daily_calorie_target, maintenance_tdee_kcal, calorie_deficit_kcal, protein_target_g, carbs_target_g, fats_target_g',
+            )
+            .eq('user_id', user.id)
+            .eq('is_active', true)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle(),
+        client
+            .from('weight_records')
+            .select('weight_kg, recorded_date')
+            .eq('user_id', user.id)
+            .order('recorded_date', ascending: false)
+            .limit(14),
+        client
+            .from('food_logs')
+            .select('logged_date, calories, protein_g, carbs_g, fat_g')
+            .eq('user_id', user.id)
+            .gte('logged_date', cutoffIso),
+        client
+            .from('daily_nutrition_summaries')
+            .select('summary_date, burned_calories, active_minutes, steps')
+            .eq('user_id', user.id)
+            .gte('summary_date', cutoffIso),
+      ]);
 
-      final Map<String, dynamic>? goalRow = await client
-          .from('user_goals')
-          .select(
-            'target_weight_kg, daily_calorie_target, maintenance_tdee_kcal, calorie_deficit_kcal, protein_target_g, carbs_target_g, fats_target_g',
-          )
-          .eq('user_id', user.id)
-          .eq('is_active', true)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
-
-      final List<dynamic> weightRows = await client
-          .from('weight_records')
-          .select('weight_kg, recorded_date')
-          .eq('user_id', user.id)
-          .order('recorded_date', ascending: false)
-          .limit(14);
-
-      final List<dynamic> foodLogRows = await client
-          .from('food_logs')
-          .select('logged_date, calories, protein_g, carbs_g, fat_g')
-          .eq('user_id', user.id)
-          .gte('logged_date', cutoffIso);
-
-      final List<dynamic> activitySummaryRows = await client
-          .from('daily_nutrition_summaries')
-          .select('summary_date, burned_calories, active_minutes, steps')
-          .eq('user_id', user.id)
-          .gte('summary_date', cutoffIso);
+      final Map<String, dynamic>? profileRow =
+          fetched[0] as Map<String, dynamic>?;
+      final Map<String, dynamic>? goalRow = fetched[1] as Map<String, dynamic>?;
+      final List<dynamic> weightRows = fetched[2] as List<dynamic>;
+      final List<dynamic> foodLogRows = fetched[3] as List<dynamic>;
+      final List<dynamic> activitySummaryRows = fetched[4] as List<dynamic>;
 
       return buildWeightPredictionFeatures(
         profileRow: profileRow,

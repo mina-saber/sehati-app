@@ -66,6 +66,8 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
   late HomeDashboardState _state;
   late bool _isInitialLoading;
   bool _waterFeedbackActive = false;
+  bool _isSyncInFlight = false;
+  bool _pendingResync = false;
   Timer? _waterFeedbackTimer;
   final ScrollController _scrollController = ScrollController();
 
@@ -98,6 +100,11 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
       }
       return;
     }
+    if (_isSyncInFlight) {
+      _pendingResync = true;
+      return;
+    }
+    _isSyncInFlight = true;
     try {
       final HomeDashboardState live =
           await DailyTrackingRepository.fetchDashboardState();
@@ -109,6 +116,12 @@ class _Screen09HomeDashboardState extends State<Screen09HomeDashboard> {
     } catch (_) {
       if (mounted) {
         setState(() => _isInitialLoading = false);
+      }
+    } finally {
+      _isSyncInFlight = false;
+      if (_pendingResync && mounted) {
+        _pendingResync = false;
+        _loadLiveDashboard();
       }
     }
   }

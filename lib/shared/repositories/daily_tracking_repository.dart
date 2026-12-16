@@ -65,52 +65,60 @@ abstract final class DailyTrackingRepository {
     final String todayIso = isoDate(now);
 
     try {
-      final String firstName =
-          await UserProfileRepository.resolveUserDisplayFirstName(
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        client
+            .from('user_profiles')
+            .select('full_name, streak_days, current_weight_kg, avatar_url')
+            .eq('id', user.id)
+            .maybeSingle(),
+        client
+            .from('user_goals')
+            .select(
+              'daily_calorie_target, protein_target_g, carbs_target_g, fats_target_g, water_target_liters, target_weight_kg',
+            )
+            .eq('user_id', user.id)
+            .eq('is_active', true)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle(),
+        client
+            .from('daily_nutrition_summaries')
+            .select('water_ml, burned_calories')
+            .eq('user_id', user.id)
+            .eq('summary_date', todayIso)
+            .maybeSingle(),
+        client
+            .from('food_logs')
+            .select(
+              'id, meal_type, custom_name, calories, protein_g, carbs_g, fat_g, source_type, logged_at, food_products(name), meals(title)',
+            )
+            .eq('user_id', user.id)
+            .eq('logged_date', todayIso)
+            .order('logged_at', ascending: true),
+        client
+            .from('weight_records')
+            .select('weight_kg, recorded_date')
+            .eq('user_id', user.id)
+            .order('recorded_date', ascending: false)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle(),
+      ]);
+
+      final Map<String, dynamic>? profileRow =
+          fetched[0] as Map<String, dynamic>?;
+      final Map<String, dynamic>? goalRow = fetched[1] as Map<String, dynamic>?;
+      final Map<String, dynamic>? summaryRow =
+          fetched[2] as Map<String, dynamic>?;
+      final List<dynamic> foodRows = fetched[3] as List<dynamic>;
+      final Map<String, dynamic>? latestWeightRow =
+          fetched[4] as Map<String, dynamic>?;
+
+      final String firstName = UserProfileRepository.firstNameFromProfile(
+        dbFullName: profileRow?['full_name'] as String?,
+        user: user,
         fallback: 'Member',
       );
-
-      final Map<String, dynamic>? profileRow = await client
-          .from('user_profiles')
-          .select('streak_days, current_weight_kg, avatar_url')
-          .eq('id', user.id)
-          .maybeSingle();
-
-      final Map<String, dynamic>? goalRow = await client
-          .from('user_goals')
-          .select(
-            'daily_calorie_target, protein_target_g, carbs_target_g, fats_target_g, water_target_liters, target_weight_kg',
-          )
-          .eq('user_id', user.id)
-          .eq('is_active', true)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
-
-      final Map<String, dynamic>? summaryRow = await client
-          .from('daily_nutrition_summaries')
-          .select('water_ml, burned_calories')
-          .eq('user_id', user.id)
-          .eq('summary_date', todayIso)
-          .maybeSingle();
-
-      final List<dynamic> foodRows = await client
-          .from('food_logs')
-          .select(
-            'id, meal_type, custom_name, calories, protein_g, carbs_g, fat_g, source_type, logged_at, food_products(name), meals(title)',
-          )
-          .eq('user_id', user.id)
-          .eq('logged_date', todayIso)
-          .order('logged_at', ascending: true);
-
-      final Map<String, dynamic>? latestWeightRow = await client
-          .from('weight_records')
-          .select('weight_kg, recorded_date')
-          .eq('user_id', user.id)
-          .order('recorded_date', ascending: false)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
 
       final int calorieGoal = _asInt(goalRow?['daily_calorie_target']) ?? 2000;
       final int proteinGoal = _asInt(goalRow?['protein_target_g']) ?? 130;
@@ -228,16 +236,40 @@ abstract final class DailyTrackingRepository {
     ];
 
     try {
-      final Map<String, dynamic>? goalRow = await client
-          .from('user_goals')
-          .select(
-            'daily_calorie_target, protein_target_g, carbs_target_g, fats_target_g, water_target_liters',
-          )
-          .eq('user_id', user.id)
-          .eq('is_active', true)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
+      final String startIso = isoDate(windowDates.first);
+      final String endIso = isoDate(windowDates.last);
+
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        client
+            .from('user_goals')
+            .select(
+              'daily_calorie_target, protein_target_g, carbs_target_g, fats_target_g, water_target_liters',
+            )
+            .eq('user_id', user.id)
+            .eq('is_active', true)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle(),
+        client
+            .from('daily_nutrition_summaries')
+            .select('summary_date, water_ml')
+            .eq('user_id', user.id)
+            .gte('summary_date', startIso)
+            .lte('summary_date', endIso),
+        client
+            .from('food_logs')
+            .select(
+              'id, logged_date, meal_type, source_type, food_product_id, meal_id, custom_name, portion_factor, grams, calories, protein_g, carbs_g, fat_g, food_products(name, serving_description, serving_grams), meals(title)',
+            )
+            .eq('user_id', user.id)
+            .gte('logged_date', startIso)
+            .lte('logged_date', endIso)
+            .order('logged_at', ascending: true),
+      ]);
+
+      final Map<String, dynamic>? goalRow = fetched[0] as Map<String, dynamic>?;
+      final List<dynamic> summaryRows = fetched[1] as List<dynamic>;
+      final List<dynamic> logRows = fetched[2] as List<dynamic>;
 
       final int calorieBudget = _asInt(goalRow?['daily_calorie_target']) ??
           FoodDiaryMockData.defaultCalorieBudget;
@@ -246,16 +278,6 @@ abstract final class DailyTrackingRepository {
       final int fatGoal = _asInt(goalRow?['fats_target_g']) ?? 65;
       final int hydrationGoalMl =
           ((_asDouble(goalRow?['water_target_liters']) ?? 2.4) * 1000).round();
-
-      final String startIso = isoDate(windowDates.first);
-      final String endIso = isoDate(windowDates.last);
-
-      final List<dynamic> summaryRows = await client
-          .from('daily_nutrition_summaries')
-          .select('summary_date, water_ml')
-          .eq('user_id', user.id)
-          .gte('summary_date', startIso)
-          .lte('summary_date', endIso);
 
       final Map<String, int> waterByDate = <String, int>{};
       for (final dynamic item in summaryRows) {
@@ -266,16 +288,6 @@ abstract final class DailyTrackingRepository {
           }
         }
       }
-
-      final List<dynamic> logRows = await client
-          .from('food_logs')
-          .select(
-            'id, logged_date, meal_type, source_type, food_product_id, meal_id, custom_name, portion_factor, grams, calories, protein_g, carbs_g, fat_g, food_products(name, serving_description, serving_grams), meals(title)',
-          )
-          .eq('user_id', user.id)
-          .gte('logged_date', startIso)
-          .lte('logged_date', endIso)
-          .order('logged_at', ascending: true);
 
       final Map<String, List<LoggedFoodEntry>> entriesByDate =
           <String, List<LoggedFoodEntry>>{};

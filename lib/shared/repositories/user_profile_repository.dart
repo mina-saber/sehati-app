@@ -35,28 +35,17 @@ class HealthExportResult {
 /// biological profile, and settings with Supabase (`user_profiles`,
 /// `user_goals`, `weight_records`).
 abstract final class UserProfileRepository {
-  /// Returns the signed-in user's first name (or friendly fallback) without
-  /// overwriting real identity with static mock data.
-  static Future<String> resolveUserDisplayFirstName({
+  /// Resolves the user's display first name synchronously from already-fetched
+  /// profile data, auth metadata, or email without issuing a redundant query.
+  static String firstNameFromProfile({
+    String? dbFullName,
+    required User user,
     String fallback = 'Friend',
-  }) async {
-    final SupabaseClient? client = SupabaseService.clientOrNull;
-    final User? user = client?.auth.currentUser;
-    if (client == null || user == null) {
-      return fallback;
+  }) {
+    final String? dbName = dbFullName?.trim();
+    if (dbName != null && dbName.isNotEmpty) {
+      return dbName.split(RegExp(r'\s+')).first;
     }
-
-    try {
-      final Map<String, dynamic>? row = await client
-          .from('user_profiles')
-          .select('full_name')
-          .eq('id', user.id)
-          .maybeSingle();
-      final String? dbName = (row?['full_name'] as String?)?.trim();
-      if (dbName != null && dbName.isNotEmpty) {
-        return dbName.split(RegExp(r'\s+')).first;
-      }
-    } catch (_) {}
 
     final String? metaName =
         ((user.userMetadata?['full_name'] ?? user.userMetadata?['name'])
@@ -71,6 +60,34 @@ abstract final class UserProfileRepository {
       return emailPrefix[0].toUpperCase() + emailPrefix.substring(1);
     }
     return fallback;
+  }
+
+  /// Returns the signed-in user's first name (or friendly fallback) without
+  /// overwriting real identity with static mock data.
+  static Future<String> resolveUserDisplayFirstName({
+    String fallback = 'Friend',
+  }) async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      return fallback;
+    }
+
+    String? dbFullName;
+    try {
+      final Map<String, dynamic>? row = await client
+          .from('user_profiles')
+          .select('full_name')
+          .eq('id', user.id)
+          .maybeSingle();
+      dbFullName = row?['full_name'] as String?;
+    } catch (_) {}
+
+    return firstNameFromProfile(
+      dbFullName: dbFullName,
+      user: user,
+      fallback: fallback,
+    );
   }
 
   /// Builds a dynamic [PersonalizedPlanModel] from Screens 06 & 07 inputs.
@@ -233,20 +250,25 @@ abstract final class UserProfileRepository {
     }
 
     try {
-      final Map<String, dynamic>? profileRow = await client
-          .from('user_profiles')
-          .select()
-          .eq('id', user.id)
-          .maybeSingle();
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        client
+            .from('user_profiles')
+            .select()
+            .eq('id', user.id)
+            .maybeSingle(),
+        client
+            .from('user_goals')
+            .select()
+            .eq('user_id', user.id)
+            .eq('is_active', true)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle(),
+      ]);
 
-      final Map<String, dynamic>? goalRow = await client
-          .from('user_goals')
-          .select()
-          .eq('user_id', user.id)
-          .eq('is_active', true)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
+      final Map<String, dynamic>? profileRow =
+          fetched[0] as Map<String, dynamic>?;
+      final Map<String, dynamic>? goalRow = fetched[1] as Map<String, dynamic>?;
 
       final String fullName = _resolveBestName(
         existingName: profileRow?['full_name'] as String?,
@@ -348,20 +370,25 @@ abstract final class UserProfileRepository {
     }
 
     try {
-      final Map<String, dynamic>? profileRow = await client
-          .from('user_profiles')
-          .select()
-          .eq('id', user.id)
-          .maybeSingle();
+      final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
+        client
+            .from('user_profiles')
+            .select()
+            .eq('id', user.id)
+            .maybeSingle(),
+        client
+            .from('user_goals')
+            .select()
+            .eq('user_id', user.id)
+            .eq('is_active', true)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .maybeSingle(),
+      ]);
 
-      final Map<String, dynamic>? goalRow = await client
-          .from('user_goals')
-          .select()
-          .eq('user_id', user.id)
-          .eq('is_active', true)
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
+      final Map<String, dynamic>? profileRow =
+          fetched[0] as Map<String, dynamic>?;
+      final Map<String, dynamic>? goalRow = fetched[1] as Map<String, dynamic>?;
 
       final String fullName = _resolveBestName(
         existingName: profileRow?['full_name'] as String?,

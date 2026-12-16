@@ -52,6 +52,8 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
   bool _isWeeklyMode = false;
   bool _hasLoadedLive = false;
   late bool _isInitialLoading;
+  bool _isSyncInFlight = false;
+  bool _pendingResync = false;
 
   @override
   void initState() {
@@ -72,6 +74,13 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
   }
 
   void _onDailySync() {
+    if (!DailySyncNotifier.instance.affects(const <DailySyncScope>{
+      DailySyncScope.food,
+      DailySyncScope.hydration,
+      DailySyncScope.goals,
+    })) {
+      return;
+    }
     _loadLiveSummaries();
   }
 
@@ -82,6 +91,11 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
       }
       return;
     }
+    if (_isSyncInFlight) {
+      _pendingResync = true;
+      return;
+    }
+    _isSyncInFlight = true;
     try {
       final List<dynamic> fetched = await Future.wait<dynamic>(<Future<dynamic>>[
         HealthProgressRepository.fetchNutritionSummaries(),
@@ -109,6 +123,12 @@ class _Screen14NutritionDetailsState extends State<Screen14NutritionDetails> {
       });
     } catch (_) {
       if (mounted) setState(() => _isInitialLoading = false);
+    } finally {
+      _isSyncInFlight = false;
+      if (_pendingResync && mounted) {
+        _pendingResync = false;
+        _loadLiveSummaries();
+      }
     }
   }
 
