@@ -986,50 +986,111 @@ class _Screen23SettingsState extends State<Screen23Settings> {
   Future<void> _openFeedbackSheet() async {
     final GlobalKey<FormState> formKey = GlobalKey<FormState>();
     final TextEditingController feedbackCtrl = TextEditingController();
+    bool isSubmitting = false;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (BuildContext sheetContext) {
-        return DisposablesScope(
-          disposables: <ChangeNotifier>[feedbackCtrl],
-          child: SettingsSheetContainer(
-            title: 'Send Feedback',
-          subtitle: 'Help improve SEHATI food AI detection',
-          leadingIcon: Icons.rate_review_outlined,
-          child: Form(
-            key: formKey,
-            child: Column(
-              children: <Widget>[
-                CustomTextField(
-                  label: 'Your Feedback or Suggestion',
-                  hintText: 'Tell us what feature or dish detection to add...',
-                  controller: feedbackCtrl,
-                  maxLines: 4,
-                  minLines: 3,
-                  validator: (String? value) {
-                    if (value == null || value.trim().length < 5) {
-                      return 'Please enter at least 5 characters';
-                    }
-                    return null;
-                  },
+        return StatefulBuilder(
+          builder: (BuildContext innerContext, StateSetter setSheetState) {
+            return DisposablesScope(
+              disposables: <ChangeNotifier>[feedbackCtrl],
+              child: SettingsSheetContainer(
+                title: innerContext.tr('Send Feedback', 'إرسال ملاحظات'),
+                subtitle: innerContext.tr(
+                  'Help improve SEHATI food AI detection',
+                  'ساعدنا في تحسين دقة التعرف على الطعام',
                 ),
-                const SizedBox(height: AppSpacing.space16),
-                CustomButton(
-                  text: 'Submit Feedback',
-                  onPressed: () {
-                    if (!(formKey.currentState?.validate() ?? false)) return;
-                    Navigator.of(sheetContext).pop();
-                    showProfileToast(
-                      context,
-                      'Thank you! Feedback received locally.',
-                    );
-                  },
+                leadingIcon: Icons.rate_review_outlined,
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    children: <Widget>[
+                      CustomTextField(
+                        label: innerContext.tr(
+                          'Your Feedback or Suggestion',
+                          'ملاحظتك أو اقتراحك',
+                        ),
+                        hintText: innerContext.tr(
+                          'Tell us what feature or dish detection to add...',
+                          'اكتب لنا أي ميزة أو أكلة تقترح إضافتها أو تحسينها...',
+                        ),
+                        controller: feedbackCtrl,
+                        maxLines: 4,
+                        minLines: 3,
+                        validator: (String? value) {
+                          if (value == null || value.trim().length < 5) {
+                            return innerContext.tr(
+                              'Please enter at least 5 characters',
+                              'يرجى كتابة 5 أحرف على الأقل',
+                            );
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: AppSpacing.space16),
+                      CustomButton(
+                        text: isSubmitting
+                            ? innerContext.tr('Submitting...', 'جاري الإرسال...')
+                            : innerContext.tr('Submit Feedback', 'إرسال الملاحظة'),
+                        isLoading: isSubmitting,
+                        onPressed: isSubmitting
+                            ? null
+                            : () async {
+                                if (!(formKey.currentState?.validate() ?? false)) {
+                                  return;
+                                }
+                                final client = SupabaseService.clientOrNull;
+                                final user = client?.auth.currentUser;
+                                if (client == null || user == null) {
+                                  showProfileToast(
+                                    context,
+                                    context.tr(
+                                      'Please sign in first to submit feedback.',
+                                      'يرجى تسجيل الدخول أولاً لإرسال الملاحظة.',
+                                    ),
+                                  );
+                                  return;
+                                }
+                                setSheetState(() => isSubmitting = true);
+                                try {
+                                  await client.from('user_reports').insert(<String, dynamic>{
+                                    'reporter_user_id': user.id,
+                                    'report_type': 'ai_food_inaccuracy',
+                                    'severity': 'low',
+                                    'target_entity': 'app_feedback',
+                                    'description': feedbackCtrl.text.trim(),
+                                    'status': 'open',
+                                  });
+                                  if (!sheetContext.mounted || !mounted) return;
+                                  Navigator.of(sheetContext).pop();
+                                  showProfileToast(
+                                    context,
+                                    context.tr(
+                                      'Thank you! Your feedback was sent to the admin team.',
+                                      'شكراً لك! تم إرسال ملاحظتك لفريق الإدارة بنجاح.',
+                                    ),
+                                  );
+                                } catch (e) {
+                                  setSheetState(() => isSubmitting = false);
+                                  if (!mounted) return;
+                                  showProfileToast(
+                                    context,
+                                    context.tr(
+                                      'Failed to send feedback: $e',
+                                      'تعذر إرسال الملاحظة: $e',
+                                    ),
+                                  );
+                                }
+                              },
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
-          ),
-          ),
+              ),
+            );
+          },
         );
       },
     );

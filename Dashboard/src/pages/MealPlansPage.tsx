@@ -1,9 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
 import {
   createMealPlanTemplate,
+  downloadTextFile,
+  fetchMealsAndRecipes,
   fetchMealPlanTemplates,
+  fetchOverviewDashboardData,
+  updateMealPlanTemplate,
+  type LiveMealRow,
 } from '../services/adminApi';
 
 interface MealPlanTemplate {
@@ -26,142 +32,32 @@ interface MealPlanTemplate {
   goal: string;
 }
 
-const INITIAL_PLANS: MealPlanTemplate[] = [
-  {
-    id: 'p1',
-    code: 'PLN-MED-802',
-    title: 'High-Protein Mediterranean Cut',
-    subtitle: 'Standardized 7-Day Cycle · Weight Loss Protocol',
-    badge: 'Active In App',
-    kcal: 1800,
-    users: '12,400 active users',
-    protein: { g: 140, pct: 31 },
-    carbs: { g: 160, pct: 36 },
-    fats: { g: 60, pct: 33 },
-    recipesCount: 28,
-    mealsPerDay: '4 Meals/day',
-    rating: '4.9 Rating',
-    icon: 'set_meal',
-    iconBg: 'bg-primary/10 text-primary',
-    dietary: 'Mediterranean',
-    goal: 'Weight Loss',
-  },
-  {
-    id: 'p2',
-    code: 'PLN-HYP-410',
-    title: 'Clean Bulk & Hypertrophy Foundation',
-    subtitle: '14-Day Cycle · Muscle Building Surplus',
-    badge: 'Active',
-    kcal: 2600,
-    users: '8,210 active users',
-    protein: { g: 190, pct: 29 },
-    carbs: { g: 290, pct: 45 },
-    fats: { g: 75, pct: 26 },
-    recipesCount: 42,
-    mealsPerDay: '5 Meals/day',
-    rating: '4.7 Rating',
-    icon: 'fitness_center',
-    iconBg: 'bg-orange-500/10 text-orange-600',
-    dietary: 'High Protein',
-    goal: 'Muscle Gain',
-  },
-  {
-    id: 'p3',
-    code: 'PLN-MET-190',
-    title: 'Metabolic Balance & Calorie Deficit',
-    subtitle: '7-Day Cycle · Rapid Loss & Blood Sugar Support',
-    badge: 'Active',
-    kcal: 1500,
-    users: '7,120 active users',
-    protein: { g: 110, pct: 30 },
-    carbs: { g: 140, pct: 37 },
-    fats: { g: 45, pct: 33 },
-    recipesCount: 21,
-    mealsPerDay: '3 Meals + 1 Snack',
-    rating: '4.8 Rating',
-    icon: 'balance',
-    iconBg: 'bg-teal-500/10 text-secondary',
-    dietary: 'Balanced Deficit',
-    goal: 'Weight Loss',
-  },
-  {
-    id: 'p4',
-    code: 'PLN-PLT-504',
-    title: 'Plant-Powered Endurance & Longevity',
-    subtitle: 'Vegetarian Whole-Food · Cardiovascular Support',
-    badge: 'Active',
-    kcal: 2000,
-    users: '4,720 active users',
-    protein: { g: 100, pct: 20 },
-    carbs: { g: 240, pct: 55 },
-    fats: { g: 55, pct: 25 },
-    recipesCount: 35,
-    mealsPerDay: '4 Meals/day',
-    rating: '4.6 Rating',
-    icon: 'eco',
-    iconBg: 'bg-emerald-500/10 text-primary',
-    dietary: 'Plant-Based / Veg',
-    goal: 'Maintenance',
-  },
-];
-
-const DAY_MEALS = [
-  {
-    slot: 'Breakfast · 08:00',
-    icon: 'wb_twilight',
-    kcal: 420,
-    name: 'Greek Yogurt Berry Parfait',
-    desc: '0% Greek yogurt, blueberries, pumpkin seeds, raw honey',
-    macros: 'P: 34g · C: 38g · F: 12g',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDMlwdQXgwAkg_5b5v38hsgHeFIXKk4tdVczT4cc7dTl3Gv85xQITK9LXOY-lzHbMJTJbyfi519PY-huim4StUM5y5WF45xIJKjaStEJhV4p9GHGc_Um6TGU_naZiROADlVKWkmB0Np58Z_Xlkl9IxaiMqzyauwyXdUUFatg7C5A3VfgTURu7cFM-G-04sh5EKMUjEjAUJjjBPZl2qQ0IO9rDNcLuYww5-terb7SoQS',
-  },
-  {
-    slot: 'Lunch · 12:30',
-    icon: 'sunny',
-    kcal: 590,
-    name: 'Grilled Salmon Quinoa Bowl',
-    desc: 'Atlantic salmon, organic tri-color quinoa, spinach, olive oil',
-    macros: 'P: 46g · C: 48g · F: 22g',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCiiJuuPwuMc6K63bjDiudeHS4W11H_cB_z5gkSuc9Lg_YTwz8NcShHUEQHgbpN_jsIOTu4jwBfcrGJn3i9ajpET-oS76vUDUeiu3R3MfBwQ0t_126aZE7r6an3IqMBeLM7M_WW1TGtUL-Dw10_ZDZEelODgpNnN1_-pzjXOPAXt-ctX84SdoniI65ohvCFxsKN0yq5BNlvM7mMpD0sEZg7MsLIdO_guEac0ljH2sWT',
-  },
-  {
-    slot: 'Snack · 16:00',
-    icon: 'bakery_dining',
-    kcal: 250,
-    name: 'Crisp Apple & Almond Butter',
-    desc: 'Honeycrisp apple slices with 2 tbsp raw roasted almond butter',
-    macros: 'P: 7g · C: 28g · F: 14g',
-  },
-  {
-    slot: 'Dinner · 19:30',
-    icon: 'nightlight',
-    kcal: 540,
-    name: 'Lemon Herb Chicken & Greens',
-    desc: 'Free-range chicken breast, asparagus, steamed broccoli, herbs',
-    macros: 'P: 53g · C: 18g · F: 12g',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCwvTKDUMH0mN_Wf3gLknS3VOdXjVkR2asBWzlNLR-N0oQoSKuXVlfYS8CP79MVI5KllrWAY9N3xby69A1dp85aOou45PcaCkezqvn96n2RIKEo0s2k02u75Z53PybZBllxIjm_iqLkX2hRvSRkOSYki-sujtK-yaWiUR-whHUz-WWSS89Y7rQSd8-Pv_P2BHAULP_GCcblNbOOCIVySOR8TFmUIAXC4cMPNxYMPXc-',
-  },
-];
-
 export function MealPlansPage() {
+  const navigate = useNavigate();
   const { showToast } = useToast();
   const [plans, setPlans] = useState<MealPlanTemplate[]>([]);
+  const [mealsCatalog, setMealsCatalog] = useState<LiveMealRow[]>([]);
+  const [registeredUsersCount, setRegisteredUsersCount] = useState(0);
   const [search, setSearch] = useState('');
   const [dietFilter, setDietFilter] = useState('All');
   const [goalFilter, setGoalFilter] = useState('All');
   const [kcalFilter, setKcalFilter] = useState('All');
   const [sortBy, setSortBy] = useState('subscribers');
   const [selectedPlanId, setSelectedPlanId] = useState('');
+  const [inspectorOpen, setInspectorOpen] = useState(true);
   const [activeDay, setActiveDay] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [newKcal, setNewKcal] = useState('1900');
 
   useEffect(() => {
     let active = true;
-    fetchMealPlanTemplates()
-      .then((rows) => {
+    Promise.all([fetchMealPlanTemplates(), fetchOverviewDashboardData(), fetchMealsAndRecipes()])
+      .then(([rows, overview, mealsRows]) => {
         if (!active) return;
+        setRegisteredUsersCount(overview.metrics.totalUsers);
+        setMealsCatalog(mealsRows);
         const mapped: MealPlanTemplate[] = rows.map((r) => ({
           id: r.id,
           code: `PLN-${r.id.slice(0, 6).toUpperCase()}`,
@@ -221,17 +117,50 @@ export function MealPlansPage() {
 
   const activePlan = plans.find((p) => p.id === selectedPlanId) ?? plans[0];
 
+  const dayMeals = useMemo(() => {
+    if (mealsCatalog.length === 0) return [];
+    const slots = [
+      { key: 'breakfast', label: 'Breakfast', icon: 'wb_twilight' },
+      { key: 'lunch', label: 'Lunch', icon: 'wb_sunny' },
+      { key: 'dinner', label: 'Dinner', icon: 'nights_stay' },
+      { key: 'snack', label: 'Snack', icon: 'cookie' },
+    ];
+    return slots.map((slot, sIdx) => {
+      const matching = mealsCatalog.filter(
+        (m) => (m.slotType ?? '').toLowerCase() === slot.key
+      );
+      const pool = matching.length > 0 ? matching : mealsCatalog;
+      const pick = pool[(activeDay - 1 + sIdx) % pool.length];
+      return {
+        slot: slot.label,
+        icon: slot.icon,
+        kcal: pick.calories,
+        img: pick.imageUrl ?? '',
+        name: pick.title,
+        desc: pick.description || `${pick.slotType ?? slot.label} · Supabase catalog`,
+        macros: `${pick.proteinG}g P • ${pick.carbsG}g C • ${pick.fatG}g F`,
+      };
+    });
+  }, [mealsCatalog, activeDay]);
+
   const handleCreateTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
     const kcalVal = Number(newKcal) || 1900;
     try {
-      await createMealPlanTemplate({
-        title: newTitle.trim(),
-        description: '7-Day Cycle · Created from Admin Console',
-        dietaryPreset: 'High Protein',
-        dailyCalorieTarget: kcalVal,
-      });
+      if (editingPlanId) {
+        await updateMealPlanTemplate(editingPlanId, {
+          title: newTitle.trim(),
+          dailyCalorieTarget: kcalVal,
+        });
+      } else {
+        await createMealPlanTemplate({
+          title: newTitle.trim(),
+          description: '7-Day Cycle · Created from Admin Console',
+          dietaryPreset: 'High Protein',
+          dailyCalorieTarget: kcalVal,
+        });
+      }
       const rows = await fetchMealPlanTemplates();
       const mapped: MealPlanTemplate[] = rows.map((r) => ({
         id: r.id,
@@ -253,12 +182,18 @@ export function MealPlansPage() {
         goal: 'Weight Loss',
       }));
       setPlans(mapped);
-      if (mapped.length > 0) setSelectedPlanId(mapped[0].id);
+      if (mapped.length > 0) setSelectedPlanId(editingPlanId || mapped[0].id);
+      const savedTitle = newTitle.trim();
+      setEditingPlanId(null);
       setNewTitle('');
       setCreateOpen(false);
-      showToast(`Saved meal plan template "${newTitle.trim()}" to Supabase.`);
+      showToast(
+        editingPlanId
+          ? `Updated meal plan "${savedTitle}" in Supabase.`
+          : `Saved meal plan template "${savedTitle}" to Supabase.`
+      );
     } catch (err) {
-      showToast(`Failed to create meal plan: ${String(err)}`, 'error');
+      showToast(`Failed to save meal plan: ${String(err)}`, 'error');
     }
   };
 
@@ -276,24 +211,27 @@ export function MealPlansPage() {
             <h1 className="font-headline-md text-headline-md text-on-surface">
               Meal Plans Management
             </h1>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-[11px] font-semibold">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-[11px] font-semibold">
               <span className="material-symbols-outlined text-[13px]">dataset</span>
-              Sample Data Mode
-            </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-[11px]">
-              <span className="material-symbols-outlined text-[13px] text-tertiary">psychology</span>
-              Vision AI Engine Sync
+              Live Supabase Templates
             </span>
           </div>
           <p className="font-body-md text-on-surface-variant mt-1 max-w-3xl">
-            Create, curate, and configure standardized meal plan templates and AI baseline dietary
-            frameworks for SEHATI users across metabolic targets.
+            Create, curate, and configure standardized meal plan templates and dietary presets
+            for SEHATI users in Supabase.
           </p>
         </div>
         <div className="flex items-center gap-space-sm shrink-0">
           <button
             type="button"
-            onClick={() => showToast('Exported 28 Meal Plan templates as JSON.')}
+            onClick={() => {
+              downloadTextFile(
+                'sehati_meal_plans.json',
+                JSON.stringify(plans, null, 2),
+                'application/json'
+              );
+              showToast(`Exported ${plans.length} Meal Plan templates as JSON.`);
+            }}
             className="inline-flex items-center justify-center gap-space-xs px-4 h-[44px] rounded-xl bg-surface-container-lowest border border-[#E2E8F0] text-on-surface hover:bg-surface-container-high font-label-md shadow-sm cursor-pointer"
           >
             <span className="material-symbols-outlined text-[20px] text-on-surface-variant">
@@ -312,7 +250,7 @@ export function MealPlansPage() {
         </div>
       </div>
 
-      {/* KPI Row */}
+      {/* Live KPI Row */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-space-md mb-space-lg">
         <div className="bg-surface-container-lowest rounded-2xl p-space-md shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-start justify-between">
@@ -321,62 +259,71 @@ export function MealPlansPage() {
                 Active Plan Templates
               </span>
               <div className="flex items-baseline gap-2">
-                <span className="font-metric-display text-on-surface">{24 + plans.length}</span>
-                <span className="font-label-sm text-primary font-semibold">+3 this mo</span>
+                <span className="font-metric-display text-on-surface">{plans.length}</span>
+                <span className="font-label-sm text-primary font-semibold">Live DB</span>
               </div>
             </div>
             <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-primary">
               <span className="material-symbols-outlined text-[22px]">calendar_month</span>
             </div>
           </div>
-          <span className="mt-4 font-body-sm text-on-surface-variant">4 archived templates</span>
+          <span className="mt-4 font-body-sm text-on-surface-variant">Synced with `meal_plans`</span>
         </div>
 
         <div className="bg-surface-container-lowest rounded-2xl p-space-md shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-start justify-between">
             <div>
               <span className="font-label-sm text-outline uppercase tracking-wider block mb-1">
-                Subscribed Mobile Users
+                Platform Users
               </span>
               <div className="flex items-baseline gap-2">
-                <span className="font-metric-display text-on-surface">32,450</span>
-                <span className="font-label-sm text-primary font-semibold">+14.2%</span>
+                <span className="font-metric-display text-on-surface">
+                  {registeredUsersCount.toLocaleString()}
+                </span>
               </div>
             </div>
             <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-secondary">
               <span className="material-symbols-outlined text-[22px]">groups</span>
             </div>
           </div>
-          <span className="mt-4 font-body-sm text-on-surface-variant">65% D-1 Active</span>
+          <span className="mt-4 font-body-sm text-on-surface-variant">Registered profiles</span>
         </div>
 
         <div className="bg-surface-container-lowest rounded-2xl p-space-md shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-start justify-between">
             <div>
               <span className="font-label-sm text-outline uppercase tracking-wider block mb-1">
-                Avg. Adherence Score
+                Avg. Template Calories
               </span>
               <div className="flex items-baseline gap-2">
-                <span className="font-metric-display text-on-surface">84.6%</span>
-                <span className="font-label-sm text-primary font-semibold">+2.8%</span>
+                <span className="font-metric-display text-on-surface">
+                  {plans.length > 0
+                    ? Math.round(
+                        plans.reduce((a, b) => a + b.kcal, 0) / plans.length
+                      ).toLocaleString()
+                    : '—'}
+                </span>
+                <span className="font-label-sm text-primary font-semibold">kcal</span>
               </div>
             </div>
             <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-tertiary">
               <span className="material-symbols-outlined text-[22px]">verified</span>
             </div>
           </div>
-          <span className="mt-4 font-body-sm text-primary font-medium">Clinically Optimal</span>
+          <span className="mt-4 font-body-sm text-primary font-medium">Balanced targets</span>
         </div>
 
         <div className="bg-surface-container-lowest rounded-2xl p-space-md shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-start justify-between">
             <div>
               <span className="font-label-sm text-outline uppercase tracking-wider block mb-1">
-                Highest Rated Template
+                Dietary Presets
               </span>
               <div className="flex items-baseline gap-2">
-                <span className="font-metric-display text-on-surface">4.9</span>
-                <span className="font-body-sm text-on-surface-variant">/ 5.0</span>
+                <span className="font-metric-display text-on-surface">
+                  {new Set(plans.map((p) => p.dietary)).size}
+                </span>
+                <span className="font-body-sm text-on-surface-variant">styles</span>
               </div>
             </div>
             <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-amber-600">
@@ -386,7 +333,7 @@ export function MealPlansPage() {
             </div>
           </div>
           <span className="mt-4 font-body-sm text-on-surface font-medium">
-            High Protein Mediter. (1,480 reviews)
+            Active categories
           </span>
         </div>
       </div>
@@ -434,19 +381,12 @@ export function MealPlansPage() {
           <div className="md:col-span-2 flex justify-end items-center gap-1">
             <button
               type="button"
-              onClick={() => showToast('Sort options opened (Demo mode).', 'info')}
+              onClick={() => setSortBy((prev) => (prev === 'kcal' ? 'rating' : 'kcal'))}
               className="w-11 h-11 rounded-xl bg-surface hover:bg-surface-container text-on-surface-variant flex items-center justify-center cursor-pointer"
               aria-label="Sort"
+              title="Toggle sort order"
             >
               <span className="material-symbols-outlined text-[20px]">swap_vert</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => showToast('Advanced filters opened (Demo mode).', 'info')}
-              className="w-11 h-11 rounded-xl bg-surface hover:bg-surface-container text-on-surface-variant flex items-center justify-center cursor-pointer"
-              aria-label="Advanced filters"
-            >
-              <span className="material-symbols-outlined text-[20px]">tune</span>
             </button>
             <button
               type="button"
@@ -601,6 +541,7 @@ export function MealPlansPage() {
                   onClick={(e) => {
                     e.stopPropagation();
                     setSelectedPlanId(plan.id);
+                    setInspectorOpen(true);
                   }}
                   className="px-3 h-9 rounded-xl bg-surface hover:bg-surface-container text-on-surface font-label-sm flex items-center gap-1 cursor-pointer"
                 >
@@ -612,7 +553,10 @@ export function MealPlansPage() {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      showToast(`Opened editor for ${plan.title} (${plan.code}).`, 'info');
+                      setEditingPlanId(plan.id);
+                      setNewTitle(plan.title);
+                      setNewKcal(String(plan.kcal));
+                      setCreateOpen(true);
                     }}
                     className="px-3 h-9 rounded-xl bg-surface hover:bg-surface-container text-on-surface font-label-sm flex items-center gap-1 cursor-pointer"
                   >
@@ -623,12 +567,13 @@ export function MealPlansPage() {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      showToast(`More actions for ${plan.code} (Demo mode).`, 'info');
+                      setSelectedPlanId(plan.id);
+                      setInspectorOpen(true);
                     }}
                     className="w-9 h-9 rounded-xl bg-surface hover:bg-surface-container text-on-surface-variant flex items-center justify-center cursor-pointer"
-                    aria-label="More actions"
+                    aria-label="Inspect template"
                   >
-                    <span className="material-symbols-outlined text-[18px]">more_vert</span>
+                    <span className="material-symbols-outlined text-[18px]">chevron_right</span>
                   </button>
                 </div>
               </div>
@@ -637,53 +582,13 @@ export function MealPlansPage() {
 
           <div className="flex items-center justify-between flex-wrap gap-2 pt-1">
             <span className="font-body-sm text-on-surface-variant">
-              Showing 1-{filtered.length} of 28 meal plan templates
+              Showing {filtered.length} of {plans.length} live meal plan templates
             </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => showToast('You are already on page 1.', 'info')}
-                className="w-9 h-9 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] text-on-surface-variant flex items-center justify-center cursor-pointer"
-                aria-label="Previous page"
-              >
-                <span className="material-symbols-outlined text-[18px]">chevron_left</span>
-              </button>
-              {[1, 2, 3].map((pg) => (
-                <button
-                  key={pg}
-                  type="button"
-                  onClick={() => showToast(`Page ${pg} is a demo placeholder (Sample Data Mode).`, 'info')}
-                  className={`w-9 h-9 rounded-lg font-label-sm cursor-pointer ${
-                    pg === 1
-                      ? 'bg-primary text-on-primary font-semibold shadow-sm'
-                      : 'bg-surface-container-lowest border border-[#E2E8F0] text-on-surface-variant hover:bg-surface-container'
-                  }`}
-                >
-                  {pg}
-                </button>
-              ))}
-              <span className="px-1 font-label-sm text-outline">…</span>
-              <button
-                type="button"
-                onClick={() => showToast('Page 7 is a demo placeholder (Sample Data Mode).', 'info')}
-                className="w-9 h-9 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] text-on-surface-variant hover:bg-surface-container font-label-sm cursor-pointer"
-              >
-                7
-              </button>
-              <button
-                type="button"
-                onClick={() => showToast('Next page is a demo placeholder (Sample Data Mode).', 'info')}
-                className="w-9 h-9 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] text-on-surface-variant flex items-center justify-center cursor-pointer"
-                aria-label="Next page"
-              >
-                <span className="material-symbols-outlined text-[18px]">chevron_right</span>
-              </button>
-            </div>
           </div>
         </div>
 
         {/* Right: Day Schedule Inspector */}
-        {activePlan && (
+        {activePlan && inspectorOpen && (
           <div className="lg:col-span-5 xl:col-span-4 flex flex-col gap-space-md sticky top-20">
             <div className="bg-surface-container-lowest rounded-2xl p-space-md shadow-md border border-[#E2E8F0]">
               <div className="flex items-start justify-between pb-space-sm mb-space-sm">
@@ -704,7 +609,10 @@ export function MealPlansPage() {
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
-                    onClick={() => showToast(`Template ID ${activePlan.code} copied to clipboard.`, 'success')}
+                    onClick={() => {
+                      navigator.clipboard?.writeText(activePlan.code);
+                      showToast(`Template ID ${activePlan.code} copied to clipboard.`, 'success');
+                    }}
                     className="w-8 h-8 rounded-lg bg-surface hover:bg-surface-container text-on-surface-variant flex items-center justify-center cursor-pointer"
                     aria-label="Copy template ID"
                   >
@@ -712,7 +620,7 @@ export function MealPlansPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => showToast('Inspector closed. Select a template to reopen.', 'info')}
+                    onClick={() => setInspectorOpen(false)}
                     className="w-8 h-8 rounded-lg bg-surface hover:bg-surface-container text-on-surface-variant flex items-center justify-center cursor-pointer"
                     aria-label="Close inspector"
                   >
@@ -739,36 +647,42 @@ export function MealPlansPage() {
               </div>
 
               <div className="flex flex-col gap-3 mb-space-md">
-                {DAY_MEALS.map((meal) => (
-                  <div key={meal.slot} className="bg-surface rounded-xl p-3 flex flex-col gap-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-label-sm text-[11px] uppercase tracking-wider text-primary font-bold flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[14px]">{meal.icon}</span>
-                        {meal.slot}
-                      </span>
-                      <span className="font-label-sm text-on-surface font-bold">
-                        {meal.kcal} kcal
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <SmartImage
-                        src={meal.img}
-                        alt={meal.name}
-                        fallbackIcon="nutrition"
-                        className="w-12 h-12 rounded-xl object-cover shrink-0"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <h4 className="font-title-sm text-on-surface truncate">{meal.name}</h4>
-                        <p className="font-body-sm text-[12px] text-on-surface-variant truncate">
-                          {meal.desc}
-                        </p>
-                        <div className="mt-0.5 font-body-sm text-[11px] text-outline">
-                          {meal.macros}
+                {dayMeals.length === 0 ? (
+                  <div className="bg-surface rounded-xl p-4 text-center font-body-sm text-on-surface-variant">
+                    No catalog meals found in Supabase yet.
+                  </div>
+                ) : (
+                  dayMeals.map((meal) => (
+                    <div key={meal.slot} className="bg-surface rounded-xl p-3 flex flex-col gap-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-label-sm text-[11px] uppercase tracking-wider text-primary font-bold flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[14px]">{meal.icon}</span>
+                          {meal.slot}
+                        </span>
+                        <span className="font-label-sm text-on-surface font-bold">
+                          {meal.kcal} kcal
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <SmartImage
+                          src={meal.img}
+                          alt={meal.name}
+                          fallbackIcon="nutrition"
+                          className="w-12 h-12 rounded-xl object-cover shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <h4 className="font-title-sm text-on-surface truncate">{meal.name}</h4>
+                          <p className="font-body-sm text-[12px] text-on-surface-variant truncate">
+                            {meal.desc}
+                          </p>
+                          <div className="mt-0.5 font-body-sm text-[11px] text-outline">
+                            {meal.macros}
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
 
               <div className="bg-surface-container rounded-xl p-space-sm mb-space-md">
@@ -829,17 +743,22 @@ export function MealPlansPage() {
               <div className="flex items-center gap-2 mb-space-md">
                 <button
                   type="button"
-                  onClick={() => showToast(`Opened Day ${activeDay} schedule editor for ${activePlan.code}.`)}
+                  onClick={() => navigate('/admin/nutrition-content')}
                   className="flex-1 h-11 rounded-xl bg-primary text-on-primary font-label-md flex items-center justify-center gap-1.5 hover:bg-primary/90 shadow-sm cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[18px]">edit_calendar</span>
-                  Edit Day {activeDay} Schedule
+                  Manage Catalog Meals
                 </button>
                 <button
                   type="button"
-                  onClick={() => showToast('Day schedule duplicated to clipboard (Demo mode).', 'info')}
+                  onClick={() => {
+                    if (navigator.clipboard) {
+                      navigator.clipboard.writeText(JSON.stringify(dayMeals, null, 2));
+                    }
+                    showToast(`Day ${activeDay} meals copied to clipboard.`, 'success');
+                  }}
                   className="w-11 h-11 rounded-xl bg-surface hover:bg-surface-container text-on-surface-variant flex items-center justify-center cursor-pointer"
-                  aria-label="Duplicate schedule"
+                  aria-label="Copy schedule JSON"
                 >
                   <span className="material-symbols-outlined text-[20px]">content_copy</span>
                 </button>
@@ -851,19 +770,12 @@ export function MealPlansPage() {
                 <div className="w-9 h-9 rounded-xl bg-tertiary text-on-tertiary flex items-center justify-center shrink-0">
                   <span className="material-symbols-outlined text-[20px]">auto_awesome</span>
                 </div>
-                <h3 className="font-title-sm text-on-surface">Auto-Substitution Engine</h3>
+                <h3 className="font-title-sm text-on-surface">Catalog-Matched Rotation</h3>
               </div>
-              <p className="font-body-sm text-on-surface-variant mb-3">
-                Users can dynamically swap any meal in this plan with 18 matched recipes that align
-                with identical macro tolerances (±5%).
+              <p className="font-body-sm text-on-surface-variant mb-1">
+                Schedule slots pull from {mealsCatalog.length} live meals in the Supabase catalog to
+                align with each template&apos;s daily target ({activePlan.kcal.toLocaleString()} kcal).
               </p>
-              <button
-                type="button"
-                onClick={() => showToast('Macro tolerance configuration opened (Demo mode).', 'info')}
-                className="font-label-md text-tertiary font-semibold hover:underline cursor-pointer"
-              >
-                Configure Macro Tolerances →
-              </button>
             </div>
           </div>
         )}

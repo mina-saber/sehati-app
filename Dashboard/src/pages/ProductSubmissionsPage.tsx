@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { SmartImage } from '../components/SmartImage';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
@@ -25,6 +26,7 @@ interface EditableFields {
 type StatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
 
 export function ProductSubmissionsPage() {
+  const navigate = useNavigate();
   const { showToast } = useToast();
   const { t } = useLanguage();
   const [rows, setRows] = useState<LiveSubmissionRow[]>([]);
@@ -150,14 +152,20 @@ export function ProductSubmissionsPage() {
       fatG: Number(draft.fatG) || 0,
     };
 
+    const wasApproved = active.status === 'approved';
     setSubmitting(true);
     try {
       await approveProductSubmission(editedSubmission, notes);
       showToast(
-        t(
-          `"${editedSubmission.productName}" approved and published to catalog.`,
-          `تم قبول "${editedSubmission.productName}" ونشره في قاعدة المنتجات.`
-        ),
+        wasApproved
+          ? t(
+              `Saved updates for "${editedSubmission.productName}" in catalog.`,
+              `تم حفظ تعديلات "${editedSubmission.productName}" في القاعدة.`
+            )
+          : t(
+              `"${editedSubmission.productName}" approved and published to catalog.`,
+              `تم قبول "${editedSubmission.productName}" ونشره في قاعدة المنتجات.`
+            ),
         'success'
       );
       await loadSubmissions();
@@ -608,30 +616,106 @@ export function ProductSubmissionsPage() {
               </div>
 
               {/* Action Bar */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-space-md">
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void handleReject()}
-                  className="h-11 px-space-md rounded-xl bg-error-container text-on-error-container hover:opacity-90 font-label-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  <span className="material-symbols-outlined text-[18px]">close</span>
-                  <span>{t('Reject Submission', 'رفض الطلب')}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void handleApprove()}
-                  className="h-11 px-space-lg rounded-xl bg-primary text-on-primary hover:bg-primary-container font-label-md flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-50"
-                >
-                  <span className="material-symbols-outlined text-[20px]">verified</span>
-                  <span>
-                    {submitting
-                      ? t('Publishing...', 'جاري النشر...')
-                      : t('Approve & Publish to Catalog', 'قبول ونشر في القاعدة')}
-                  </span>
-                </button>
-              </div>
+              {active.status === 'approved' ? (
+                <div className="flex flex-col gap-space-sm p-space-md rounded-xl bg-primary-fixed/40 border border-primary/20">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm">
+                    <div className="flex items-center gap-2.5 text-on-primary-fixed">
+                      <span className="material-symbols-outlined text-primary text-[22px]">
+                        verified
+                      </span>
+                      <div className="flex flex-col">
+                        <span className="font-label-md font-semibold">
+                          {t('Approved & Published in Catalog', 'تم القبول والنشر في قاعدة المنتجات')}
+                        </span>
+                        <span className="font-body-sm text-on-surface-variant">
+                          {t(
+                            'You can edit any fields above and save updates anytime.',
+                            'يمكنك تعديل أي بيانات بالأعلى وحفظ التحديثات في أي وقت.'
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-space-sm pt-1">
+                    <button
+                      type="button"
+                      onClick={() => navigate('/admin/food-products')}
+                      className="h-10 px-space-md rounded-xl bg-surface-container-lowest border border-[#E2E8F0] text-on-surface hover:bg-surface-container font-label-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <span>{t('View in Food Catalog', 'عرض في قاعدة المنتجات')}</span>
+                      <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => void handleApprove()}
+                      className="h-10 px-space-lg rounded-xl bg-primary text-on-primary hover:bg-primary-container font-label-sm flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">save</span>
+                      <span>
+                        {submitting
+                          ? t('Saving...', 'جاري الحفظ...')
+                          : t('Save Changes', 'حفظ التعديلات')}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              ) : active.status === 'rejected' ? (
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-space-md p-space-md rounded-xl bg-error-container/50 border border-error/20">
+                  <div className="flex items-center gap-2.5 text-on-error-container">
+                    <span className="material-symbols-outlined text-error text-[22px]">
+                      cancel
+                    </span>
+                    <div className="flex flex-col">
+                      <span className="font-label-md font-semibold">
+                        {t('Submission Rejected', 'تم رفض الطلب')}
+                      </span>
+                      <span className="font-body-sm opacity-80">
+                        {t(
+                          'This submission was rejected and excluded from the catalog.',
+                          'تم رفض هذا الطلب ولم يُنشر في قاعدة المنتجات.'
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleApprove()}
+                    className="h-10 px-space-md rounded-xl bg-surface-container-lowest border border-[#E2E8F0] text-on-surface hover:bg-surface-container font-label-sm flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-primary">
+                      verified
+                    </span>
+                    <span>{t('Re-approve & Publish', 'إعادة القبول والنشر')}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-space-md">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleReject()}
+                    className="h-11 px-space-md rounded-xl bg-error-container text-on-error-container hover:opacity-90 font-label-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">close</span>
+                    <span>{t('Reject Submission', 'رفض الطلب')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleApprove()}
+                    className="h-11 px-space-lg rounded-xl bg-primary text-on-primary hover:bg-primary-container font-label-md flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-50"
+                  >
+                    <span className="material-symbols-outlined text-[20px]">verified</span>
+                    <span>
+                      {submitting
+                        ? t('Publishing...', 'جاري النشر...')
+                        : t('Approve & Publish to Catalog', 'قبول ونشر في القاعدة')}
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}

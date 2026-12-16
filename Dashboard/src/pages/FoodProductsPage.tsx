@@ -1,10 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
 import {
   createFoodProduct,
+  downloadTextFile,
   fetchFoodProducts,
+  fetchSidebarBadgeCounts,
   formatRelativeTime,
+  recalculateFoodCalories,
+  updateFoodProductsBulk,
 } from '../services/adminApi';
 
 interface FoodItem {
@@ -30,159 +35,11 @@ interface FoodItem {
   micros: { label: string; value: string }[];
 }
 
-const INITIAL_FOODS: FoodItem[] = [
-  {
-    id: '1',
-    sku: '#SKU-99214-US',
-    name: 'Organic Hass Avocado',
-    brand: 'Naturals Fresh Co. • Whole Foods',
-    category: 'Healthy Fats & Oils',
-    barcode: '033383002159',
-    serving: '100g (1/2 fruit)',
-    servingDetail: '100 grams (edible portion)',
-    kcal: 160,
-    protein: 2,
-    carbs: 9,
-    netCarbs: 1.8,
-    fats: 15,
-    fiber: '6.7g (24% DV)',
-    status: 'Verified',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAPRyiK3gWwmTFx6Vy7zjp2IrOFLxCOe520VMOb2DGVzlRpsOkg38NjDAoJKXzFfoAQ9XT81ehbaakIg31fiKG_HRASfXD_U_IBl5Ibyxx1dRaxlQHi2BqeD-HfP0zzXk7PaanKoXp3f0rWy9_dylZAOQqoWIL70DG5rI5cpaAGN4YH9BmNDCKVks6mlDdCWPRDPH9LXYHN91hU1XyD4BS9uOGccT4MmpMuw3h5P0af',
-    verifiedBy: 'Dr. Elena Rostova, RD',
-    lastAudit: 'Yesterday, 14:22 UTC',
-    micros: [
-      { label: 'Potassium (K)', value: '485 mg' },
-      { label: 'Folate (B9)', value: '81 μg' },
-      { label: 'Vitamin E', value: '2.07 mg' },
-      { label: 'Vitamin K1', value: '21 μg' },
-    ],
-  },
-  {
-    id: '2',
-    sku: '#SKU-52010-GR',
-    name: 'Greek 0% Plain Yogurt',
-    brand: 'Fage Total • Dairy',
-    category: 'Dairy & Alternatives',
-    barcode: '520105401021',
-    serving: '170g (1 cup)',
-    servingDetail: '170 grams (1 container)',
-    kcal: 90,
-    protein: 18,
-    carbs: 5,
-    fats: 0,
-    status: 'Verified',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCXkKCWscsDPmcrjCn3SyfSIRJHVHopeEyMaTxxzY7BDvvx9BxkvrGB4J2twfOL2Z8yJgw_hiRdLqsOvqvjjrA5MovQ0oHaARcLswru-j-kyGQu2OjULdHzDJmbgpX8qMP3y531F00XTwxtrCxJLdvHAYU84EPWULIuT3232nJmwSkw5q720QEN942KwULuJ9Tn7Ds7qPNyUYM9n5NaGCWr6oMSmSCVfk-l-FJAgyea',
-    verifiedBy: 'SEHATI Clinical Board',
-    lastAudit: '3 days ago',
-    micros: [
-      { label: 'Calcium (Ca)', value: '187 mg' },
-      { label: 'Vitamin B12', value: '1.2 μg' },
-      { label: 'Phosphorus', value: '230 mg' },
-      { label: 'Sodium', value: '65 mg' },
-    ],
-  },
-  {
-    id: '3',
-    sku: '#SKU-71430-SF',
-    name: 'Grilled Atlantic Salmon Fillet',
-    brand: 'Wild Harvest • Seafood',
-    category: 'Lean Proteins',
-    barcode: '071430005421',
-    serving: '150g (cooked)',
-    servingDetail: '150 grams cooked fillet',
-    kcal: 280,
-    protein: 34,
-    carbs: 0,
-    fats: 14,
-    status: 'Verified',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuA06dmtggd2sJ_Fc6A5yukhbxxVHckDE4vxH-DEMHpjq703uVaBQsmxkrNMbTBRmwJyr0gnJ5aWZHYdGocbk6RZ5BVgodPhFt_8UNm4eYtC3r_9J6u-xUe1inJwHR7SFHkMjbZ0Mg7nHUmVad2-CbVypqE_utqo3_HJhhvoSwVDm7ky-yRD1Kx4YEwHPAuODa5a5tmDcjgaqwslQFnfVWvIEQEFJWnW_DGZRlmvWyN1',
-    verifiedBy: 'Dr. Reem Al-Fassi, RD',
-    lastAudit: 'Oct 18, 2024',
-    micros: [
-      { label: 'Omega-3 EPA/DHA', value: '2.4 g' },
-      { label: 'Vitamin D3', value: '570 IU' },
-      { label: 'Selenium', value: '62 μg' },
-      { label: 'Potassium', value: '628 mg' },
-    ],
-  },
-  {
-    id: '4',
-    sku: '#SKU-39978-GR',
-    name: 'Organic Rolled Oats',
-    brand: "Bob's Red Mill • Grains",
-    category: 'Whole Grains',
-    barcode: '039978001153',
-    serving: '40g (dry)',
-    servingDetail: '40 grams (1/2 cup dry)',
-    kcal: 150,
-    protein: 5,
-    carbs: 27,
-    fats: 2.5,
-    fiber: '4.0g (14% DV)',
-    status: 'Verified',
-    icon: 'grain',
-    verifiedBy: 'USDA Sync Engine',
-    lastAudit: 'Oct 14, 2024',
-    micros: [
-      { label: 'Manganese', value: '1.4 mg' },
-      { label: 'Magnesium', value: '56 mg' },
-      { label: 'Iron', value: '1.7 mg' },
-      { label: 'Zinc', value: '1.5 mg' },
-    ],
-  },
-  {
-    id: '5',
-    sku: '#SKU-89240-NB',
-    name: 'Almond Butter Unsweetened',
-    brand: 'Artisana • Nut Butters',
-    category: 'Healthy Fats & Oils',
-    barcode: '892404000129',
-    serving: '32g (2 tbsp)',
-    servingDetail: '32 grams (2 tablespoons)',
-    kcal: 190,
-    protein: 7,
-    carbs: 6,
-    fats: 17,
-    status: 'Needs Review',
-    icon: 'cookie',
-    verifiedBy: 'Pending QA Review',
-    lastAudit: 'Flagged 2h ago',
-    micros: [
-      { label: 'Vitamin E', value: '7.8 mg' },
-      { label: 'Magnesium', value: '89 mg' },
-      { label: 'Calcium', value: '111 mg' },
-      { label: 'Sodium', value: '0 mg' },
-    ],
-  },
-  {
-    id: '6',
-    sku: '#SKU-41220-PM',
-    name: 'Quinoa Mediterranean Bowl Mix',
-    brand: 'Urban Herbivore • Prepared Foods',
-    category: 'Whole Grains',
-    barcode: '041220993810',
-    serving: '240g (1 pack)',
-    servingDetail: '240 grams prepared bowl',
-    kcal: 320,
-    protein: 12,
-    carbs: 44,
-    fats: 11,
-    status: 'Community',
-    icon: 'ramen_dining',
-    verifiedBy: 'Community Contributed',
-    lastAudit: 'Oct 21, 2024',
-    micros: [
-      { label: 'Dietary Fiber', value: '7.2 g' },
-      { label: 'Sodium', value: '410 mg' },
-      { label: 'Iron', value: '3.1 mg' },
-      { label: 'Potassium', value: '420 mg' },
-    ],
-  },
-];
-
 export function FoodProductsPage() {
+  const navigate = useNavigate();
   const { showToast } = useToast();
   const [foods, setFoods] = useState<FoodItem[]>([]);
+  const [pendingSubmissionsCount, setPendingSubmissionsCount] = useState(0);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
   const [statusFilter, setStatusFilter] = useState('All Statuses');
@@ -195,15 +52,16 @@ export function FoodProductsPage() {
 
   useEffect(() => {
     let active = true;
-    fetchFoodProducts()
-      .then((rows) => {
+    Promise.all([fetchFoodProducts(), fetchSidebarBadgeCounts()])
+      .then(([rows, counts]) => {
         if (!active) return;
+        setPendingSubmissionsCount(counts.pendingSubmissions);
         const mapped: FoodItem[] = rows.map((row) => ({
           id: row.id,
           sku: `#PRD-${row.id.slice(0, 6).toUpperCase()}`,
           name: row.name,
           brand: row.brand || 'SEHATI Catalog',
-          category: row.source === 'user_submission_approved' ? 'Community Verified' : 'Verified Partner',
+          category: row.isVerified ? 'Verified Partner' : 'Community Verified',
           barcode: row.barcode || 'N/A',
           serving: `${row.servingDescription || '100g'}`,
           servingDetail: `${row.servingGrams ?? 100}g standard portion`,
@@ -320,9 +178,9 @@ export function FoodProductsPage() {
             <h1 className="font-headline-md text-headline-md text-on-surface tracking-tight">
               Food &amp; Products
             </h1>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-[11px]">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-[11px]">
               <span className="material-symbols-outlined text-[13px]">dataset</span>
-              Sample Data Mode
+              Live Supabase Catalog
             </span>
           </div>
           <p className="font-body-md text-body-md text-on-surface-variant mt-0.5 max-w-2xl">
@@ -334,7 +192,17 @@ export function FoodProductsPage() {
         <div className="flex items-center gap-space-sm shrink-0">
           <button
             type="button"
-            onClick={() => showToast('Exported 124,580 catalog SKUs (CSV).')}
+            onClick={() => {
+              const csv = [
+                'Name,Brand,Barcode,Serving,Calories,ProteinG,CarbsG,FatG,Status',
+                ...foods.map(
+                  (f) =>
+                    `"${f.name.replace(/"/g, '""')}","${f.brand.replace(/"/g, '""')}","${f.barcode}","${f.serving}",${f.kcal},${f.protein},${f.carbs},${f.fats},${f.status}`
+                ),
+              ].join('\n');
+              downloadTextFile('sehati_food_catalog.csv', csv);
+              showToast(`Exported ${foods.length} catalog items as CSV.`);
+            }}
             className="flex items-center gap-space-xs px-4 py-2.5 rounded-xl bg-surface-container-lowest text-on-surface hover:bg-surface-container-high font-label-md shadow-sm border border-[#E2E8F0] transition-all cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px] text-outline">file_download</span>
@@ -351,7 +219,7 @@ export function FoodProductsPage() {
         </div>
       </div>
 
-      {/* KPI Row */}
+      {/* Live KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md">
         <div className="p-space-lg rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-space-sm">
@@ -363,67 +231,80 @@ export function FoodProductsPage() {
             </div>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="font-metric-display text-metric-display text-on-surface">124,580</span>
-            <span className="font-body-sm text-on-surface-variant">SKUs</span>
+            <span className="font-metric-display text-metric-display text-on-surface">
+              {foods.length.toLocaleString()}
+            </span>
+            <span className="font-body-sm text-on-surface-variant">items</span>
           </div>
-          <span className="font-body-sm text-primary mt-2">+1,240 added this month</span>
+          <span className="font-body-sm text-primary mt-2">From `food_products`</span>
         </div>
 
         <div className="p-space-lg rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-space-sm">
             <span className="font-label-sm text-on-surface-variant uppercase tracking-wider">
-              Barcode Verified
+              With Barcode
             </span>
             <div className="w-9 h-9 rounded-xl bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center">
               <span className="material-symbols-outlined text-[20px]">qr_code_scanner</span>
             </div>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="font-metric-display text-metric-display text-on-surface">98,420</span>
-            <span className="font-body-sm text-on-surface-variant">items</span>
+            <span className="font-metric-display text-metric-display text-on-surface">
+              {foods.filter((f) => f.barcode !== 'N/A' && f.barcode.trim().length > 0).length}
+            </span>
+            <span className="font-body-sm text-on-surface-variant">barcodes</span>
           </div>
-          <div className="flex items-center gap-2 mt-2">
-            <div className="w-24 h-2 bg-surface-container rounded-full overflow-hidden">
-              <div className="h-full bg-secondary rounded-full" style={{ width: '79%' }} />
-            </div>
-            <span className="font-label-sm text-on-surface-variant">79% coverage</span>
-          </div>
+          {(() => {
+            const withBarcode = foods.filter((f) => f.barcode !== 'N/A' && f.barcode.trim().length > 0).length;
+            const pct = foods.length > 0 ? Math.round((withBarcode / foods.length) * 100) : 0;
+            return (
+              <div className="flex items-center gap-2 mt-2">
+                <div className="w-24 h-2 bg-surface-container rounded-full overflow-hidden">
+                  <div className="h-full bg-secondary rounded-full" style={{ width: `${pct}%` }} />
+                </div>
+                <span className="font-label-sm text-on-surface-variant">{pct}% coverage</span>
+              </div>
+            );
+          })()}
         </div>
 
         <div className="p-space-lg rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-space-sm">
             <span className="font-label-sm text-on-surface-variant uppercase tracking-wider">
-              Nutritionist Audited
+              Verified Products
             </span>
             <div className="w-9 h-9 rounded-xl bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center">
               <span className="material-symbols-outlined text-[20px]">verified</span>
             </div>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="font-metric-display text-metric-display text-on-surface">45,120</span>
-            <span className="font-body-sm text-on-surface-variant">certified</span>
+            <span className="font-metric-display text-metric-display text-on-surface">
+              {foods.filter((f) => f.status === 'Verified').length}
+            </span>
+            <span className="font-body-sm text-on-surface-variant">verified</span>
           </div>
           <span className="font-body-sm text-on-surface-variant mt-2">
-            Peer-reviewed by clinical team
+            Approved in catalog
           </span>
         </div>
 
         <div className="p-space-lg rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-space-sm">
             <span className="font-label-sm text-on-surface-variant uppercase tracking-wider">
-              Pending Community QA
+              Pending Submissions
             </span>
             <div className="w-9 h-9 rounded-xl bg-error-container text-on-error-container flex items-center justify-center">
               <span className="material-symbols-outlined text-[20px]">rate_review</span>
             </div>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="font-metric-display text-metric-display text-error">38</span>
+            <span className="font-metric-display text-metric-display text-error">
+              {pendingSubmissionsCount}
+            </span>
             <span className="font-body-sm text-on-surface-variant">in queue</span>
           </div>
           <span className="font-label-sm text-error mt-2 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-error animate-ping" />
-            Action required within 48h
+            {pendingSubmissionsCount > 0 ? 'Awaiting admin review' : 'Queue clear'}
           </span>
         </div>
       </div>
@@ -595,9 +476,30 @@ export function FoodProductsPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    showToast(`Batch recalculating macros for ${checkedIds.length} items.`);
-                    setCheckedIds([]);
+                  onClick={async () => {
+                    const selectedFoods = foods.filter((f) => checkedIds.includes(f.id));
+                    try {
+                      const updated = await recalculateFoodCalories(
+                        selectedFoods.map((f) => ({
+                          id: f.id,
+                          proteinG: f.protein,
+                          carbsG: f.carbs,
+                          fatG: f.fats,
+                        }))
+                      );
+                      const kcalById = new Map(updated.map((u) => [u.id, u.calories]));
+                      setFoods((prev) =>
+                        prev.map((f) =>
+                          kcalById.has(f.id)
+                            ? { ...f, kcal: kcalById.get(f.id)!, lastAudit: 'Just now' }
+                            : f
+                        )
+                      );
+                      showToast(`Recalculated & saved macros for ${checkedIds.length} item(s).`);
+                      setCheckedIds([]);
+                    } catch (err) {
+                      showToast(`Failed to recalculate macros: ${String(err)}`, 'error');
+                    }
                   }}
                   className="px-3 py-2 rounded-xl bg-surface-container-lowest border border-[#E2E8F0] text-on-surface font-label-md hover:bg-surface-container-high transition-colors cursor-pointer"
                 >
@@ -605,14 +507,21 @@ export function FoodProductsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setFoods((prev) =>
-                      prev.map((f) =>
-                        checkedIds.includes(f.id) ? { ...f, status: 'Verified', lastAudit: 'Just now' } : f
-                      )
-                    );
-                    showToast(`Marked ${checkedIds.length} item(s) as Clinically Verified.`);
-                    setCheckedIds([]);
+                  onClick={async () => {
+                    try {
+                      await updateFoodProductsBulk(checkedIds, { isVerified: true });
+                      setFoods((prev) =>
+                        prev.map((f) =>
+                          checkedIds.includes(f.id)
+                            ? { ...f, status: 'Verified', lastAudit: 'Just now' }
+                            : f
+                        )
+                      );
+                      showToast(`Marked ${checkedIds.length} item(s) as Clinically Verified.`);
+                      setCheckedIds([]);
+                    } catch (err) {
+                      showToast(`Failed to verify items: ${String(err)}`, 'error');
+                    }
                   }}
                   className="px-3 py-2 rounded-xl bg-primary/10 text-primary font-label-md hover:bg-primary/20 transition-colors cursor-pointer"
                 >
@@ -620,9 +529,15 @@ export function FoodProductsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    showToast(`Archived ${checkedIds.length} item(s).`, 'warning');
-                    setCheckedIds([]);
+                  onClick={async () => {
+                    try {
+                      await updateFoodProductsBulk(checkedIds, { isActive: false });
+                      setFoods((prev) => prev.filter((f) => !checkedIds.includes(f.id)));
+                      showToast(`Archived ${checkedIds.length} item(s) in Supabase.`, 'warning');
+                      setCheckedIds([]);
+                    } catch (err) {
+                      showToast(`Failed to archive items: ${String(err)}`, 'error');
+                    }
                   }}
                   className="px-3 py-2 rounded-xl text-error font-label-md hover:bg-error-container/40 transition-colors cursor-pointer"
                 >
@@ -733,13 +648,18 @@ export function FoodProductsPage() {
             <div className="grid grid-cols-2 gap-space-sm">
               <button
                 type="button"
-                onClick={() => {
-                  setFoods((prev) =>
-                    prev.map((f) =>
-                      f.id === activeFood.id ? { ...f, status: 'Verified', lastAudit: 'Just now' } : f
-                    )
-                  );
-                  showToast(`Marked "${activeFood.name}" as Clinically Verified.`);
+                onClick={async () => {
+                  try {
+                    await updateFoodProductsBulk([activeFood.id], { isVerified: true });
+                    setFoods((prev) =>
+                      prev.map((f) =>
+                        f.id === activeFood.id ? { ...f, status: 'Verified', lastAudit: 'Just now' } : f
+                      )
+                    );
+                    showToast(`Marked "${activeFood.name}" as Clinically Verified.`);
+                  } catch (err) {
+                    showToast(`Failed to verify item: ${String(err)}`, 'error');
+                  }
                 }}
                 className="w-full py-2.5 px-3 rounded-xl bg-primary text-on-primary font-label-md hover:bg-primary-container shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
               >
@@ -748,13 +668,18 @@ export function FoodProductsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setFoods((prev) =>
-                    prev.map((f) =>
-                      f.id === activeFood.id ? { ...f, status: 'Needs Review' } : f
-                    )
-                  );
-                  showToast(`Flagged "${activeFood.name}" for nutritionist review.`, 'warning');
+                onClick={async () => {
+                  try {
+                    await updateFoodProductsBulk([activeFood.id], { isVerified: false });
+                    setFoods((prev) =>
+                      prev.map((f) =>
+                        f.id === activeFood.id ? { ...f, status: 'Needs Review', lastAudit: 'Just now' } : f
+                      )
+                    );
+                    showToast(`Flagged "${activeFood.name}" for nutritionist review.`, 'warning');
+                  } catch (err) {
+                    showToast(`Failed to flag item: ${String(err)}`, 'error');
+                  }
                 }}
                 className="w-full py-2.5 px-3 rounded-xl bg-surface-container text-on-surface font-label-md hover:bg-surface-container-high flex items-center justify-center gap-1.5 cursor-pointer"
               >
@@ -765,7 +690,7 @@ export function FoodProductsPage() {
 
             <button
               type="button"
-              onClick={() => showToast(`Opening complete clinical audit trail for "${activeFood.name}"...`)}
+              onClick={() => navigate('/admin/activity-logs')}
               className="font-label-md text-primary hover:underline flex items-center justify-center gap-1 cursor-pointer"
             >
               <span>View Complete Clinical Audit Trail</span>

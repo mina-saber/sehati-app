@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useToast } from '../context/ToastContext';
-import { fetchActivityLogs, formatRelativeTime } from '../services/adminApi';
+import { downloadTextFile, fetchActivityLogs, formatRelativeTime } from '../services/adminApi';
 
 interface AuditLogEvent {
   id: string;
@@ -18,121 +18,6 @@ interface AuditLogEvent {
   severity: 'Info' | 'Notice' | 'Warning' | 'Critical';
   diffJson: string;
 }
-
-const AUDIT_LOGS: AuditLogEvent[] = [
-  {
-    id: '1',
-    timestamp: 'Today, 14:32:10',
-    tz: 'UTC+03:00 (Riyadh)',
-    adminName: 'System Admin',
-    adminSub: 'admin@sehati.app',
-    initials: 'SA',
-    avatarBg: 'bg-primary-fixed text-on-primary-fixed',
-    module: 'System Settings',
-    action: 'Updated AI Vision confidence threshold from 80% to 85%',
-    target: 'CONFIG_AI_09',
-    ip: '192.168.1.104',
-    location: 'Riyadh, SA',
-    severity: 'Notice',
-    diffJson: '{\n  "threshold_vision": { "old": 0.80, "new": 0.85 },\n  "trigger_mode": "immediate_resync"\n}',
-  },
-  {
-    id: '2',
-    timestamp: 'Today, 13:15:44',
-    tz: 'UTC+04:00 (Dubai)',
-    adminName: 'Dr. Reem Al-Fassi',
-    adminSub: 'Lead Clinical Nutritionist',
-    initials: 'RA',
-    avatarBg: 'bg-secondary-fixed text-on-secondary-fixed',
-    module: 'Nutrition Content',
-    action: "Published Article: 'Understanding Macronutrient Ratios for Metabolic Health'",
-    target: 'ART-9042',
-    ip: '192.168.1.112',
-    location: 'Dubai, UAE',
-    severity: 'Info',
-    diffJson: '{\n  "status": "published",\n  "locale": ["ar-SA", "en-US"],\n  "peer_reviewed": true\n}',
-  },
-  {
-    id: '3',
-    timestamp: 'Today, 11:40:22',
-    tz: 'UTC+02:00 (Cairo)',
-    adminName: 'Moderation Team',
-    adminSub: 'mod_04@sehati.app',
-    initials: 'M4',
-    avatarBg: 'bg-surface-container-highest text-on-surface',
-    module: 'Product Submissions',
-    action: "Approved crowdsourced product: 'NutriCrunch Almond Protein Bar 60g'",
-    target: 'SUB-8842',
-    ip: '10.0.4.88',
-    location: 'Cairo, EG',
-    severity: 'Info',
-    diffJson: '{\n  "submission_state": "APPROVED",\n  "calories": 210,\n  "protein_g": 20.5,\n  "verified_barcode": "6281002938112"\n}',
-  },
-  {
-    id: '4',
-    timestamp: 'Today, 09:22:15',
-    tz: 'UTC+03:00 (Riyadh)',
-    adminName: 'System Admin',
-    adminSub: 'admin@sehati.app',
-    initials: 'SA',
-    avatarBg: 'bg-primary-fixed text-on-primary-fixed',
-    module: 'User Management',
-    action: "Suspended reported account: 'toxic_spammer_99' (Spamming reviews)",
-    target: 'USR-41092',
-    ip: '192.168.1.104',
-    location: 'Riyadh, SA',
-    severity: 'Warning',
-    diffJson: '{\n  "account_status": "SUSPENDED_30D",\n  "revoked_tokens": 3,\n  "complaint_id": "REP-992"\n}',
-  },
-  {
-    id: '5',
-    timestamp: 'Yesterday, 18:05:00',
-    tz: 'UTC+01:00 (Frankfurt)',
-    adminName: 'Security Guardbot',
-    adminSub: 'Automated Sentinel Daemon',
-    initials: 'GB',
-    avatarBg: 'bg-error-container text-on-error-container',
-    module: 'Roles & Permissions',
-    action: 'Failed privileged login attempt from unrecognized IP address (3 invalid OTP rounds)',
-    target: 'AUTH_GATE',
-    ip: '185.220.101.5',
-    location: 'Frankfurt, DE',
-    severity: 'Critical',
-    diffJson: '{\n  "event": "SECURITY_BRUTE_DETECTED",\n  "ip_banned_duration_hrs": 72,\n  "tor_exit_node": true,\n  "mitigation": "IP Dropped by Cloudflare WAF"\n}',
-  },
-  {
-    id: '6',
-    timestamp: 'Yesterday, 16:30:12',
-    tz: 'UTC+03:00 (Riyadh)',
-    adminName: 'Sports Nutritionist Lead',
-    adminSub: 'sports_lead@sehati.app',
-    initials: 'SN',
-    avatarBg: 'bg-tertiary-fixed text-on-tertiary-fixed',
-    module: 'Meal Plans',
-    action: "Updated weekly template: 'Hypertrophy High-Protein 2600kcal'",
-    target: 'PLAN-204',
-    ip: '192.168.1.118',
-    location: 'Riyadh, SA',
-    severity: 'Info',
-    diffJson: '{\n  "target_calories": 2600,\n  "protein_split_percent": 35,\n  "meals_per_day": 5\n}',
-  },
-  {
-    id: '7',
-    timestamp: 'Yesterday, 14:10:45',
-    tz: 'UTC+03:00 (Amman)',
-    adminName: 'Support Agent',
-    adminSub: 'support_02@sehati.app',
-    initials: 'SA',
-    avatarBg: 'bg-secondary-fixed text-on-secondary-fixed',
-    module: 'Reports Management',
-    action: 'Resolved user report #REP-1102 (Flagged calorie discrepancy in lab test profile)',
-    target: 'REP-1102',
-    ip: '192.168.1.130',
-    location: 'Amman, JO',
-    severity: 'Info',
-    diffJson: '{\n  "resolution": "VERIFIED_AND_ADJUSTED",\n  "delta_kcal": -45,\n  "reported_by": "USR-18290"\n}',
-  },
-];
 
 export function ActivityLogsPage() {
   const { showToast } = useToast();
@@ -228,7 +113,17 @@ export function ActivityLogsPage() {
           </div>
           <button
             type="button"
-            onClick={() => showToast('Exported 1,420 audit events to CSV.')}
+            onClick={() => {
+              const csv = [
+                'ID,Timestamp,Actor,Module,Action,Target,Severity',
+                ...filtered.map(
+                  (ev) =>
+                    `"${ev.id}","${ev.tz}","${ev.adminName}","${ev.module}","${ev.action.replace(/"/g, '""')}","${ev.target}","${ev.severity}"`
+                ),
+              ].join('\n');
+              downloadTextFile('sehati_audit_logs.csv', csv);
+              showToast(`Exported ${filtered.length} audit events to CSV.`);
+            }}
             className="h-10 px-4 rounded-xl bg-primary text-on-primary font-label-md text-label-md flex items-center gap-2 shadow-sm hover:bg-primary-container transition-all cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">download</span>
@@ -237,32 +132,36 @@ export function ActivityLogsPage() {
         </div>
       </div>
 
-      {/* KPI Row */}
+      {/* Live KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md">
         <div className="p-space-md rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-center justify-between text-outline">
-            <span className="font-label-sm uppercase tracking-wider">Recorded Invocations</span>
+            <span className="font-label-sm uppercase tracking-wider">Recorded Events</span>
             <span className="material-symbols-outlined text-[20px] text-primary">
               history_toggle_off
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-metric-display text-metric-display text-on-surface">1,420</span>
-            <span className="font-label-sm text-primary">+12.4% vs lw</span>
+            <span className="font-metric-display text-metric-display text-on-surface">
+              {logs.length.toLocaleString()}
+            </span>
+            <span className="font-label-sm text-primary">Live DB</span>
           </div>
-          <span className="font-body-sm text-outline mt-1">7,942 log blocks signed</span>
+          <span className="font-body-sm text-outline mt-1">From `activity_audit_logs`</span>
         </div>
 
         <div className="p-space-md rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-center justify-between text-outline">
-            <span className="font-label-sm uppercase tracking-wider">High Severity Alerts</span>
+            <span className="font-label-sm uppercase tracking-wider">Warning &amp; Critical</span>
             <span className="material-symbols-outlined text-[20px] text-error">gpp_maybe</span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-metric-display text-metric-display text-error">1</span>
-            <span className="font-label-sm text-error">Action Required</span>
+            <span className="font-metric-display text-metric-display text-error">
+              {logs.filter((l) => l.severity === 'Warning' || l.severity === 'Critical').length}
+            </span>
+            <span className="font-label-sm text-error">Flagged actions</span>
           </div>
-          <span className="font-body-sm text-outline mt-1">Auth gateway brute block</span>
+          <span className="font-body-sm text-outline mt-1">Suspensions / rejections</span>
         </div>
 
         <div className="p-space-md rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
@@ -273,22 +172,25 @@ export function ActivityLogsPage() {
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-metric-display text-metric-display text-on-surface">8</span>
-            <span className="font-label-sm text-tertiary">1 Automated Agent</span>
+            <span className="font-metric-display text-metric-display text-on-surface">
+              {new Set(logs.map((l) => l.adminSub)).size}
+            </span>
+            <span className="font-label-sm text-tertiary">Distinct actors</span>
           </div>
-          <span className="font-body-sm text-outline mt-1">100% MFA enforced session</span>
+          <span className="font-body-sm text-outline mt-1">Authenticated via Supabase</span>
         </div>
 
         <div className="p-space-md rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-center justify-between text-outline">
-            <span className="font-label-sm uppercase tracking-wider">HSM Ledger Health</span>
+            <span className="font-label-sm uppercase tracking-wider">Latest Event</span>
             <span className="material-symbols-outlined text-[20px] text-secondary">database</span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-metric-display text-metric-display text-on-surface">99.99%</span>
-            <span className="font-label-sm text-secondary">Zero Drift</span>
+            <span className="font-title-md text-on-surface font-bold">
+              {logs[0]?.timestamp ?? 'No events'}
+            </span>
           </div>
-          <span className="font-body-sm text-outline mt-1">SOC-2 Type II Validated</span>
+          <span className="font-body-sm text-outline mt-1">Immutable Postgres table</span>
         </div>
       </div>
 
@@ -513,45 +415,9 @@ export function ActivityLogsPage() {
         <div className="px-space-md py-3 flex flex-wrap items-center justify-between gap-space-md border-t border-[#E2E8F0]/80 bg-surface-container-low/50">
           <div className="flex items-center gap-4">
             <span className="font-body-sm text-body-sm text-on-surface-variant">
-              Showing <span className="font-semibold text-on-surface">1–{filtered.length}</span> of{' '}
-              <span className="font-semibold text-on-surface">1,420</span> events
+              Showing <span className="font-semibold text-on-surface">{filtered.length}</span> of{' '}
+              <span className="font-semibold text-on-surface">{logs.length}</span> live audit events
             </span>
-            <span className="flex items-center gap-2 font-body-sm text-on-surface-variant">
-              Rows:
-              <span className="px-2 py-1 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] font-label-sm text-on-surface">
-                {filtered.length}
-              </span>
-            </span>
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              className="w-8 h-8 rounded-lg bg-primary text-on-primary font-label-sm font-semibold cursor-pointer"
-            >
-              1
-            </button>
-            <button
-              type="button"
-              onClick={() => showToast('Loaded audit page 2 (Sample)', 'info')}
-              className="w-8 h-8 rounded-lg text-on-surface hover:bg-surface-container-high font-label-sm cursor-pointer"
-            >
-              2
-            </button>
-            <button
-              type="button"
-              onClick={() => showToast('Loaded audit page 3 (Sample)', 'info')}
-              className="w-8 h-8 rounded-lg text-on-surface hover:bg-surface-container-high font-label-sm cursor-pointer"
-            >
-              3
-            </button>
-            <span className="px-1 text-outline font-body-sm">…</span>
-            <button
-              type="button"
-              onClick={() => showToast('Loaded final audit page 203 (Sample)', 'info')}
-              className="h-8 px-2.5 rounded-lg text-on-surface hover:bg-surface-container-high font-label-sm cursor-pointer"
-            >
-              203
-            </button>
           </div>
         </div>
       </div>
@@ -563,25 +429,30 @@ export function ActivityLogsPage() {
         </div>
         <div className="flex flex-col gap-1 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-title-sm text-on-surface">Cryptographic Integrity Guarantee</span>
+            <span className="font-title-sm text-on-surface">Audit Integrity &amp; Export</span>
             <span className="px-2 py-0.5 rounded-md bg-primary-fixed text-on-primary-fixed font-label-sm text-[10px] font-semibold">
-              HSM-SEC-NODE-A4
+              SUPABASE-AUDIT-LOG
             </span>
           </div>
           <p className="font-body-sm text-on-surface-variant max-w-3xl">
-            Log Block <span className="font-mono font-semibold text-on-surface">#902148</span> signed
-            by SEHATI Hardware Security Module (HSM). All activity rows are cryptographically sealed
-            into sequential immutable Merkle trees and retained in full compliance with SOC2 Type II
-            and HIPAA data protection mandates.
+            Every administrative mutation across products, submissions, users, reports, and system
+            settings is recorded in `activity_audit_logs` in Supabase.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => showToast('Audit signature chain viewer opened.', 'info')}
+          onClick={() => {
+            downloadTextFile(
+              'sehati_audit_snapshot.json',
+              JSON.stringify(filtered, null, 2),
+              'application/json'
+            );
+            showToast(`Exported ${filtered.length} audit events as JSON.`, 'success');
+          }}
           className="h-10 px-4 rounded-xl bg-surface-container-lowest border border-[#E2E8F0] text-on-surface font-label-md flex items-center gap-2 hover:bg-surface-container-high transition-colors shrink-0 cursor-pointer"
         >
-          <span className="material-symbols-outlined text-[18px] text-primary">settings_suggest</span>
-          <span>Audit Signature Chain</span>
+          <span className="material-symbols-outlined text-[18px] text-primary">download</span>
+          <span>Export Audit JSON</span>
         </button>
       </div>
 

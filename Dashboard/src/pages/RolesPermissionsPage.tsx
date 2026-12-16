@@ -1,7 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
-import { fetchRolesAndPermissions, formatRelativeTime } from '../services/adminApi';
+import {
+  createCustomRole,
+  downloadTextFile,
+  fetchRolesAndPermissions,
+  fetchUsers,
+  formatRelativeTime,
+  updateUserRole,
+  upsertAppSetting,
+  type LiveRoleRow,
+  type LiveUserRow,
+} from '../services/adminApi';
 
 const PERMISSION_ROWS = [
   { module: 'User Management', scope: 'View, suspend, deactivate, GDPR export', icon: 'group', superAdmin: 'Full Access', nutritionist: 'Read-Only', moderator: 'No Access', support: 'Lookup Only' },
@@ -14,45 +24,6 @@ const PERMISSION_ROWS = [
   { module: 'Roles & Permissions', scope: 'RBAC policy mapping, grant delegation', icon: 'verified_user', superAdmin: 'Full Access', nutritionist: 'No Access', moderator: 'No Access', support: 'No Access' },
   { module: 'System Settings & API Keys', scope: 'Webhooks, environment secrets, caching', icon: 'settings', superAdmin: 'Full Access', nutritionist: 'No Access', moderator: 'No Access', support: 'No Access' },
   { module: 'Activity Logs', scope: 'Comprehensive audit trail & mutation logs', icon: 'assignment', superAdmin: 'Full Access', nutritionist: 'Team Only', moderator: 'No Access', support: 'No Access' },
-];
-
-const STAFF_LIST = [
-  {
-    name: 'Dr. Sarah Jenkins',
-    email: 's.jenkins@sehati.clinic',
-    role: 'Clinical Nutritionist & Editor',
-    roleCls: 'bg-primary-fixed text-on-primary-fixed',
-    tfa: 'Enforced (FIDO2)',
-    active: '12 mins ago',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuC6WTLBgTAm7UWNnnFqGJt6Wy1ZQbWjmAxRaVeNOr_QEu_tlCsZIl2Xg00Kq4P9zAY72g_Oj9xpm1A42_5NmZZivfE_xi14v10BTYwS8nDotB_xsja-jCLaKg7RtmOwO0UyflBrkNzs1l-3fOIqUilFDK1If-xMG2FbYQRHEcxYNF9zWBWqlZQULgs2Gyb61CAN_Mkwfe9K_uzsMNqh6S4Kc9i1-ikYo1K48V9bqtJu',
-  },
-  {
-    name: 'Alex Thorne',
-    email: 'a.thorne@sehati.app',
-    role: 'Super Administrator',
-    roleCls: 'bg-error-container text-on-error-container',
-    tfa: 'Hardware Token',
-    active: 'Just now',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDZDhHRhkbuo0rO2guTIedNL0J9NLta5gpf_ycHxhTeIGqvuyRyt9w926O9PZptuAzsYdtqxHekaXJwUzy5c3AOknBjXEMifGF94tjrU_vZEXtS4oxqtlvEB9lwi9Cvb7poJ0wS0nW6U6UvwYyDwKRSdqhLJRNPdN4_4KcfcTpCtqZacdntQgERDhnYPM7x4fBAGTCEszBKmnYtCOLhFdssqqFVKkG_uqB0AAOcC9Vf',
-  },
-  {
-    name: 'Maya Lin',
-    email: 'm.lin@sehati.ops',
-    role: 'Moderation Specialist',
-    roleCls: 'bg-secondary-fixed text-on-secondary-fixed',
-    tfa: 'TOTP App',
-    active: '2 hours ago',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuD5JA-Cu2iOVeQ9J48VmLZ5sWlWd9y1ztK1viKEcsUT2tM3jO3-sRE43MA1g34R0AHcymxwiBynMBjM1oUeWdy-39FvqXRigZ2v5LJQklxGRCUBBa6ASkPECSube71lbr53MCr5ZS-DKahMR3OKuwzxcy3kuSgpPTfn7tt6OXyb8dlq8iHd2eGKvmCW7XrvQEqeEkzomYgH_ebRS00LipSPfb6qfI_4kdzY6zbxwcgy',
-  },
-  {
-    name: 'Rohan Kumar',
-    email: 'r.kumar@sehati.support',
-    role: 'Support & Operations Agent',
-    roleCls: 'bg-surface-container-high text-on-surface',
-    tfa: 'SMS + App',
-    active: 'Yesterday, 18:40',
-    initials: 'RK',
-  },
 ];
 
 function badgeStyle(val: string) {
@@ -69,10 +40,17 @@ export function RolesPermissionsPage() {
   const [activeTab, setActiveTab] = useState<'staff' | 'policies'>('staff');
   const [createRoleOpen, setCreateRoleOpen] = useState(false);
   const [newRoleName, setNewRoleName] = useState('');
+  const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [editingUserId, setEditingUserId] = useState('');
+  const [editingRoleId, setEditingRoleId] = useState(3);
+  const [rolesList, setRolesList] = useState<LiveRoleRow[]>([]);
+  const [allUsers, setAllUsers] = useState<LiveUserRow[]>([]);
   const [ipWhitelist, setIpWhitelist] = useState(true);
   const [staffSearch, setStaffSearch] = useState('');
   const [staffList, setStaffList] = useState<
     {
+      id: string;
+      roleId: number;
       name: string;
       email: string;
       role: string;
@@ -84,40 +62,48 @@ export function RolesPermissionsPage() {
     }[]
   >([]);
 
+  const loadRbacData = async () => {
+    const [{ roles, staff }, users] = await Promise.all([
+      fetchRolesAndPermissions(),
+      fetchUsers(),
+    ]);
+    setRolesList(roles);
+    setAllUsers(users);
+    const roleById = new Map(roles.map((r) => [r.id, r]));
+    setStaffList(
+      staff.map((u) => {
+        const role = roleById.get(u.roleId);
+        const initials =
+          u.fullName
+            .split(/\s+/)
+            .map((p) => p[0] || '')
+            .join('')
+            .slice(0, 2)
+            .toUpperCase() || 'AD';
+        return {
+          id: u.id,
+          roleId: u.roleId,
+          name: u.fullName,
+          email: u.email,
+          role: role?.name || 'Administrator',
+          roleCls:
+            u.roleId === 4
+              ? 'bg-error-container text-on-error-container'
+              : 'bg-primary-fixed text-on-primary-fixed',
+          tfa: 'Supabase Auth',
+          active: formatRelativeTime(u.createdAt),
+          img: u.avatarUrl ?? undefined,
+          initials,
+        };
+      })
+    );
+  };
+
   useEffect(() => {
     let active = true;
-    fetchRolesAndPermissions()
-      .then(({ roles, staff }) => {
-        if (!active) return;
-        const roleById = new Map(roles.map((r) => [r.id, r]));
-        setStaffList(
-          staff.map((u) => {
-            const role = roleById.get(u.roleId);
-            const initials = u.fullName
-              .split(/\s+/)
-              .map((p) => p[0] || '')
-              .join('')
-              .slice(0, 2)
-              .toUpperCase() || 'AD';
-            return {
-              name: u.fullName,
-              email: u.email,
-              role: role?.name || 'Administrator',
-              roleCls:
-                u.roleId === 4
-                  ? 'bg-error-container text-on-error-container'
-                  : 'bg-primary-fixed text-on-primary-fixed',
-              tfa: 'Supabase Auth',
-              active: formatRelativeTime(u.createdAt),
-              img: u.avatarUrl ?? undefined,
-              initials,
-            };
-          })
-        );
-      })
-      .catch((err) => {
-        if (active) showToast(`Failed to load RBAC data: ${String(err)}`, 'error');
-      });
+    loadRbacData().catch((err) => {
+      if (active) showToast(`Failed to load RBAC data: ${String(err)}`, 'error');
+    });
     return () => {
       active = false;
     };
@@ -188,9 +174,9 @@ export function RolesPermissionsPage() {
             icon: 'admin_panel_settings',
             iconCls: 'bg-error-container text-on-error-container',
             desc: 'Unrestricted master privileges across core infrastructure, DB & secrets.',
-            staff: '2 users',
-            scope: '14 of 14 Modules',
-            guard: 'Hardware 2FA',
+            staff: `${staffList.filter((s) => s.role.toLowerCase().includes('admin') || s.role.toLowerCase().includes('super')).length} users`,
+            scope: 'All Modules',
+            guard: 'Supabase Auth',
           },
           {
             title: 'Clinical Nutritionist & Editor',
@@ -199,9 +185,9 @@ export function RolesPermissionsPage() {
             icon: 'clinical_notes',
             iconCls: 'bg-primary-fixed text-on-primary-fixed',
             desc: 'Content, personalized meal plans, guidelines and dietary approval rules.',
-            staff: '5 users',
-            scope: '6 Nutrition Modules',
-            guard: 'App OTP',
+            staff: `${staffList.filter((s) => s.role.toLowerCase().includes('nutrition')).length} users`,
+            scope: 'Nutrition Modules',
+            guard: 'Supabase Auth',
           },
           {
             title: 'Moderation Specialist',
@@ -210,9 +196,9 @@ export function RolesPermissionsPage() {
             icon: 'policy',
             iconCls: 'bg-secondary-fixed text-on-secondary-fixed',
             desc: 'Reviews community submissions, nutrition labels, and reported logs.',
-            staff: '8 users',
+            staff: `${staffList.filter((s) => s.role.toLowerCase().includes('moderat')).length} users`,
             scope: 'Moderation Queues',
-            guard: 'App OTP',
+            guard: 'Supabase Auth',
           },
           {
             title: 'Support & Operations Agent',
@@ -221,9 +207,9 @@ export function RolesPermissionsPage() {
             icon: 'headset_mic',
             iconCls: 'bg-tertiary-fixed text-on-tertiary-fixed',
             desc: 'Read-only account triage, diagnostic lookups, ticket troubleshooting.',
-            staff: '12 users',
+            staff: `${staffList.filter((s) => s.role.toLowerCase().includes('support')).length} users`,
             scope: 'Masked Lookups',
-            guard: 'SMS / Authenticator',
+            guard: 'Supabase Auth',
           },
         ].map((r) => (
           <div
@@ -283,7 +269,16 @@ export function RolesPermissionsPage() {
             />
             <button
               type="button"
-              onClick={() => showToast('Exported RBAC Permission Matrix (CSV).')}
+              onClick={() => {
+                const csv = [
+                  'Module,Scope,Super Admin,Clinical Nutritionist,Moderation Specialist,Support Agent',
+                  ...filteredMatrix.map(
+                    (r) => `"${r.module}","${r.scope}","${r.superAdmin}","${r.nutritionist}","${r.moderator}","${r.support}"`
+                  ),
+                ].join('\n');
+                downloadTextFile('sehati_rbac_matrix.csv', csv);
+                showToast('Exported RBAC Permission Matrix (CSV).');
+              }}
               className="h-9 px-3 rounded-lg bg-surface-container text-on-surface hover:bg-surface-container-high font-label-sm flex items-center gap-1.5 cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">file_download</span>
@@ -355,7 +350,7 @@ export function RolesPermissionsPage() {
                 activeTab === 'staff' ? 'text-primary font-bold border-b-2 border-primary' : 'text-on-surface-variant'
               }`}
             >
-              Assigned Staff Members (27)
+              Assigned Staff Members ({staffList.length})
             </button>
             <button
               type="button"
@@ -393,7 +388,13 @@ export function RolesPermissionsPage() {
                 />
                 <button
                   type="button"
-                  onClick={() => showToast('Staff assignment wizard opened.', 'info')}
+                  onClick={() => {
+                    if (allUsers.length > 0) {
+                      setEditingUserId(allUsers[0].id);
+                      setEditingRoleId(allUsers[0].roleId || 3);
+                    }
+                    setAssignModalOpen(true);
+                  }}
                   className="h-10 px-space-md rounded-xl bg-secondary text-on-secondary font-label-md text-label-md hover:bg-secondary/90 flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[18px]">person_add</span>
@@ -440,7 +441,11 @@ export function RolesPermissionsPage() {
                     <td className="py-3.5 px-space-lg text-right">
                       <button
                         type="button"
-                        onClick={() => showToast(`Opened role editor for ${s.name}.`, 'info')}
+                        onClick={() => {
+                          setEditingUserId(s.id);
+                          setEditingRoleId(s.roleId);
+                          setAssignModalOpen(true);
+                        }}
                         className="px-2.5 py-1 rounded-lg hover:bg-surface-container text-primary font-label-sm font-semibold cursor-pointer"
                       >
                         Edit Role
@@ -479,9 +484,15 @@ export function RolesPermissionsPage() {
                 <input
                   type="checkbox"
                   checked={ipWhitelist}
-                  onChange={(e) => {
-                    setIpWhitelist(e.target.checked);
-                    showToast(`Corporate IP Whitelist ${e.target.checked ? 'enabled' : 'disabled'}.`);
+                  onChange={async (e) => {
+                    const next = e.target.checked;
+                    setIpWhitelist(next);
+                    try {
+                      await upsertAppSetting('corporate_ip_whitelist', { enabled: next });
+                      showToast(`Corporate IP Whitelist ${next ? 'enabled' : 'disabled'} in Supabase.`);
+                    } catch (err) {
+                      showToast(`Failed to save policy: ${String(err)}`, 'error');
+                    }
                   }}
                   className="w-4 h-4 accent-primary cursor-pointer"
                 />
@@ -522,14 +533,104 @@ export function RolesPermissionsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  showToast(`Created RBAC role "${newRoleName || 'Custom Role'}".`);
-                  setNewRoleName('');
-                  setCreateRoleOpen(false);
+                onClick={async () => {
+                  if (!newRoleName.trim()) {
+                    showToast('Enter a role name.', 'warning');
+                    return;
+                  }
+                  try {
+                    const created = await createCustomRole(newRoleName.trim());
+                    setRolesList((prev) => [...prev, created]);
+                    showToast(`Created RBAC role "${created.name}" in Supabase.`);
+                    setNewRoleName('');
+                    setCreateRoleOpen(false);
+                  } catch (err) {
+                    showToast(`Failed to create role: ${String(err)}`, 'error');
+                  }
                 }}
                 className="px-4 py-2 rounded-xl bg-primary text-on-primary font-label-md cursor-pointer"
               >
                 Save Role
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Assign / Edit Staff Role Modal */}
+      {assignModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-inverse-surface/40 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setAssignModalOpen(false)}
+        >
+          <div
+            className="bg-surface-container-lowest rounded-2xl shadow-2xl border border-[#E2E8F0] w-full max-w-md p-space-lg flex flex-col gap-space-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-headline-sm text-on-surface">Assign / Update Staff Role</h3>
+            <div>
+              <label className="block font-label-sm mb-1 text-on-surface-variant">
+                Select User Account
+              </label>
+              <select
+                value={editingUserId}
+                onChange={(e) => setEditingUserId(e.target.value)}
+                className="w-full h-11 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                {allUsers.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.fullName} ({u.email})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-label-sm mb-1 text-on-surface-variant">Role</label>
+              <select
+                value={editingRoleId}
+                onChange={(e) => setEditingRoleId(Number(e.target.value))}
+                className="w-full h-11 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                {rolesList.length > 0 ? (
+                  rolesList.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} {r.description ? `— ${r.description}` : ''}
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value={1}>user</option>
+                    <option value={2}>moderator</option>
+                    <option value={3}>admin</option>
+                    <option value={4}>super_admin</option>
+                  </>
+                )}
+              </select>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAssignModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-surface-container text-on-surface font-label-md cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!editingUserId) return;
+                  try {
+                    await updateUserRole(editingUserId, editingRoleId);
+                    await loadRbacData();
+                    setAssignModalOpen(false);
+                    showToast('Staff role updated in Supabase.');
+                  } catch (err) {
+                    showToast(`Failed to update role: ${String(err)}`, 'error');
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-primary text-on-primary font-label-md cursor-pointer"
+              >
+                Update Role
               </button>
             </div>
           </div>

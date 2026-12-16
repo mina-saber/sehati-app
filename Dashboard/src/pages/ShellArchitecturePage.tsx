@@ -1,12 +1,48 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../context/ToastContext';
+import {
+  fetchAdminNotifications,
+  fetchFoodProducts,
+  fetchUsers,
+  fetchUserReports,
+  type LiveFoodProductRow,
+  type LiveReportRow,
+  type LiveUserRow,
+} from '../services/adminApi';
 
 export function ShellArchitecturePage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [viewMode, setViewMode] = useState<'grid' | 'tokens'>('grid');
   const [entityQuery, setEntityQuery] = useState('');
+  const [sampleFood, setSampleFood] = useState<LiveFoodProductRow | null>(null);
+  const [sampleUser, setSampleUser] = useState<LiveUserRow | null>(null);
+  const [sampleReport, setSampleReport] = useState<LiveReportRow | null>(null);
+  const [alertsCount, setAlertsCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetchFoodProducts(),
+      fetchUsers(),
+      fetchUserReports(),
+      fetchAdminNotifications(),
+    ])
+      .then(([foods, users, reports, alerts]) => {
+        if (!active) return;
+        setSampleFood(foods[0] ?? null);
+        setSampleUser(users[0] ?? null);
+        setSampleReport(reports[0] ?? null);
+        setAlertsCount(alerts.length);
+      })
+      .catch(() => {
+        // leave empty
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const rowVisible = (title: string) =>
     title.toLowerCase().includes(entityQuery.trim().toLowerCase());
@@ -319,23 +355,24 @@ export function ShellArchitecturePage() {
               </span>
               <button
                 type="button"
-                onClick={() => showToast('Advanced entity filters opened (Demo mode).', 'info')}
+                onClick={() => setEntityQuery('')}
                 className="w-10 h-10 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface-variant flex items-center justify-center cursor-pointer"
-                aria-label="Advanced filters"
+                aria-label="Reset filter"
+                title="Reset filter"
               >
-                <span className="material-symbols-outlined text-[18px]">filter_list</span>
+                <span className="material-symbols-outlined text-[18px]">filter_alt_off</span>
               </button>
             </div>
             <div className="px-space-md py-2.5 bg-surface-container-low/70 border-b border-[#E2E8F0] flex items-center justify-between text-body-sm text-[12px] text-on-surface-variant">
               <div className="flex items-center gap-1.5">
                 <span className="material-symbols-outlined text-primary text-[16px]">info</span>
                 <span>
-                  <strong>Navigation Pattern:</strong> Clicking a user row opens the contextual{' '}
-                  <strong>User Details</strong> view.
+                  <strong>Navigation Pattern:</strong> Clicking a row opens the contextual{' '}
+                  <strong>Live Supabase Record</strong> view.
                 </span>
               </div>
               <span className="font-mono text-[11px] bg-surface-container px-2 py-0.5 rounded text-on-surface font-medium">
-                Illustrative Sample Data
+                Live Supabase Records
               </span>
             </div>
             <div className="overflow-x-auto">
@@ -348,160 +385,141 @@ export function ShellArchitecturePage() {
                     <th className="py-3 px-space-md">Target Entity</th>
                     <th className="py-3 px-space-md">Module Scope</th>
                     <th className="py-3 px-space-md">Status</th>
-                    <th className="py-3 px-space-md">Confidence / Detail</th>
-                    <th className="py-3 px-space-md">Last Updated</th>
+                    <th className="py-3 px-space-md">Detail</th>
+                    <th className="py-3 px-space-md">Created / Updated</th>
                     <th className="py-3 px-space-md text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0] font-body-sm">
-                  <tr
-                    onClick={() => navigate('/admin/food-products')}
-                    className={`hover:bg-surface-container-low/50 cursor-pointer ${
-                      rowVisible('Organic Hass Avocado') ? '' : 'hidden'
-                    }`}
-                  >
-                    <td className="py-3.5 px-space-md" onClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" className="w-4 h-4 accent-[#006948] cursor-pointer" aria-label="Select row" />
-                    </td>
-                    <td className="py-3.5 px-space-md">
-                      <span className="font-body-md-medium text-on-surface block">
-                        Organic Hass Avocado (150g)
-                      </span>
-                      <span className="text-[11px] text-on-surface-variant">
-                        BARCODE: 8901030829141 • 240 kcal
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md">
-                      <span className="px-2 py-0.5 rounded-md bg-surface-container font-label-sm text-[11px]">
-                        Food &amp; Products
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary-container/40 text-secondary font-label-sm text-[11px] font-semibold">
-                        Verified Accurate
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md font-semibold text-tertiary">99.4%</td>
-                    <td className="py-3.5 px-space-md text-on-surface-variant">Today, 14:22</td>
-                    <td className="py-3.5 px-space-md text-right">
-                      <span className="text-primary font-label-sm">Inspect →</span>
-                    </td>
-                  </tr>
-                  <tr
-                    onClick={() => navigate('/admin/users?user=sarah')}
-                    className={`hover:bg-primary-fixed/10 cursor-pointer ${
-                      rowVisible('Sarah Jenkins') ? '' : 'hidden'
-                    }`}
-                  >
-                    <td className="py-3.5 px-space-md" onClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" className="w-4 h-4 accent-[#006948] cursor-pointer" aria-label="Select row" />
-                    </td>
-                    <td className="py-3.5 px-space-md">
-                      <span className="font-body-md-medium text-on-surface block font-semibold">
-                        Sarah Jenkins (Drill-down Demo)
-                      </span>
-                      <span className="text-[11px] text-on-surface-variant">
-                        sarah.wellness@sehati.app • Calorie Goal: 1,750 kcal
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md">
-                      <span className="px-2 py-0.5 rounded-md bg-surface-container font-label-sm text-[11px]">
-                        User Management
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-fixed/30 text-on-primary-fixed-variant font-label-sm text-[11px] font-semibold">
-                        Active Tracker
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md text-on-surface-variant">
-                      Logged 28 days • Streak 12d
-                    </td>
-                    <td className="py-3.5 px-space-md text-on-surface-variant">Yesterday, 09:10</td>
-                    <td className="py-3.5 px-space-md text-right">
-                      <span className="text-primary font-label-sm">View Details →</span>
-                    </td>
-                  </tr>
-                  <tr
-                    onClick={() => navigate('/admin/reports-management')}
-                    className={`hover:bg-error-container/10 cursor-pointer ${
-                      rowVisible('Incorrect Calorie Flag') ? '' : 'hidden'
-                    }`}
-                  >
-                    <td className="py-3.5 px-space-md" onClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" className="w-4 h-4 accent-[#006948] cursor-pointer" aria-label="Select row" />
-                    </td>
-                    <td className="py-3.5 px-space-md">
-                      <span className="font-body-md-medium text-error block font-semibold">
-                        Incorrect Calorie Flag: Almond Granola Bar
-                      </span>
-                      <span className="text-[11px] text-on-surface-variant">
-                        REPORT: REP-2024-881 • User report on inaccurate sugar content
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md">
-                      <span className="px-2 py-0.5 rounded-md bg-surface-container font-label-sm text-[11px]">
-                        Reports Management
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-error-container text-on-error-container font-label-sm text-[11px] font-semibold">
-                        Requires Review (3 pending)
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-space-md text-on-surface-variant">Reported by 2 users</td>
-                    <td className="py-3.5 px-space-md text-on-surface-variant">12 mins ago</td>
-                    <td className="py-3.5 px-space-md text-right">
-                      <span className="text-primary font-label-sm">Open Report →</span>
-                    </td>
-                  </tr>
+                  {sampleFood && (
+                    <tr
+                      onClick={() => navigate('/admin/food-products')}
+                      className={`hover:bg-surface-container-low/50 cursor-pointer ${
+                        rowVisible(sampleFood.name) ? '' : 'hidden'
+                      }`}
+                    >
+                      <td className="py-3.5 px-space-md" onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" className="w-4 h-4 accent-[#006948] cursor-pointer" aria-label="Select row" />
+                      </td>
+                      <td className="py-3.5 px-space-md">
+                        <span className="font-body-md-medium text-on-surface block">
+                          {sampleFood.name}
+                        </span>
+                        <span className="text-[11px] text-on-surface-variant">
+                          BARCODE: {sampleFood.barcode ?? 'N/A'} • {sampleFood.calories} kcal
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-space-md">
+                        <span className="px-2 py-0.5 rounded-md bg-surface-container font-label-sm text-[11px]">
+                          Food &amp; Products
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-space-md">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary-container/40 text-secondary font-label-sm text-[11px] font-semibold">
+                          {sampleFood.isVerified ? 'Verified' : 'Pending Review'}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-space-md font-semibold text-tertiary">
+                        {sampleFood.source ?? 'Supabase Catalog'}
+                      </td>
+                      <td className="py-3.5 px-space-md text-on-surface-variant">
+                        {new Date(sampleFood.updatedAt).toLocaleDateString()}
+                      </td>
+                      <td className="py-3.5 px-space-md text-right">
+                        <span className="text-primary font-label-sm">Inspect →</span>
+                      </td>
+                    </tr>
+                  )}
+                  {sampleUser && (
+                    <tr
+                      onClick={() => navigate('/admin/users')}
+                      className={`hover:bg-primary-fixed/10 cursor-pointer ${
+                        rowVisible(sampleUser.fullName) ? '' : 'hidden'
+                      }`}
+                    >
+                      <td className="py-3.5 px-space-md" onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" className="w-4 h-4 accent-[#006948] cursor-pointer" aria-label="Select row" />
+                      </td>
+                      <td className="py-3.5 px-space-md">
+                        <span className="font-body-md-medium text-on-surface block font-semibold">
+                          {sampleUser.fullName}
+                        </span>
+                        <span className="text-[11px] text-on-surface-variant">
+                          {sampleUser.email} • Calorie Goal: {(sampleUser.dailyCalorieTarget ?? 2000).toLocaleString()} kcal
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-space-md">
+                        <span className="px-2 py-0.5 rounded-md bg-surface-container font-label-sm text-[11px]">
+                          User Management
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-space-md">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-fixed/30 text-on-primary-fixed-variant font-label-sm text-[11px] font-semibold">
+                          {sampleUser.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-space-md text-on-surface-variant">
+                        Goal: {sampleUser.goalFocus ?? 'Balanced'} • {sampleUser.currentWeightKg} kg
+                      </td>
+                      <td className="py-3.5 px-space-md text-on-surface-variant">
+                        {new Date(sampleUser.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="py-3.5 px-space-md text-right">
+                        <span className="text-primary font-label-sm">View Details →</span>
+                      </td>
+                    </tr>
+                  )}
+                  {sampleReport && (
+                    <tr
+                      onClick={() => navigate('/admin/reports-management')}
+                      className={`hover:bg-error-container/10 cursor-pointer ${
+                        rowVisible(sampleReport.description) ? '' : 'hidden'
+                      }`}
+                    >
+                      <td className="py-3.5 px-space-md" onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" className="w-4 h-4 accent-[#006948] cursor-pointer" aria-label="Select row" />
+                      </td>
+                      <td className="py-3.5 px-space-md">
+                        <span className="font-body-md-medium text-error block font-semibold truncate max-w-[260px]">
+                          {sampleReport.description}
+                        </span>
+                        <span className="text-[11px] text-on-surface-variant">
+                          REPORT: #{sampleReport.id.slice(0, 6).toUpperCase()} • {sampleReport.reportType}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-space-md">
+                        <span className="px-2 py-0.5 rounded-md bg-surface-container font-label-sm text-[11px]">
+                          Reports Management
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-space-md">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-error-container text-on-error-container font-label-sm text-[11px] font-semibold">
+                          {sampleReport.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-space-md text-on-surface-variant">{sampleReport.severity} severity</td>
+                      <td className="py-3.5 px-space-md text-on-surface-variant">
+                        {new Date(sampleReport.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="py-3.5 px-space-md text-right">
+                        <span className="text-primary font-label-sm">Open Report →</span>
+                      </td>
+                    </tr>
+                  )}
+                  {!sampleFood && !sampleUser && !sampleReport && (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-on-surface-variant">
+                        No records loaded from Supabase yet.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
             <div className="flex items-center justify-between flex-wrap gap-2 px-space-md py-3 border-t border-[#E2E8F0]">
               <span className="font-body-sm text-on-surface-variant">
-                Showing 1 to 3 of 428 sample workspace records
+                Showing live preview rows directly from Supabase
               </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => showToast('You are already on page 1.', 'info')}
-                  className="w-8 h-8 rounded-lg bg-surface-container-low text-on-surface-variant flex items-center justify-center cursor-pointer"
-                  aria-label="First page"
-                >
-                  <span className="material-symbols-outlined text-[16px]">first_page</span>
-                </button>
-                {[1, 2, 3].map((pg) => (
-                  <button
-                    key={pg}
-                    type="button"
-                    onClick={() => showToast(`Page ${pg} is a demo placeholder.`, 'info')}
-                    className={`w-8 h-8 rounded-lg font-label-sm cursor-pointer ${
-                      pg === 1
-                        ? 'bg-primary text-on-primary font-semibold'
-                        : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
-                    }`}
-                  >
-                    {pg}
-                  </button>
-                ))}
-                <span className="px-1 font-label-sm text-outline">…</span>
-                <button
-                  type="button"
-                  onClick={() => showToast('Page 24 is a demo placeholder.', 'info')}
-                  className="w-8 h-8 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container font-label-sm cursor-pointer"
-                >
-                  24
-                </button>
-                <button
-                  type="button"
-                  onClick={() => showToast('Next page is a demo placeholder.', 'info')}
-                  className="w-8 h-8 rounded-lg bg-surface-container-low text-on-surface-variant flex items-center justify-center cursor-pointer"
-                  aria-label="Last page"
-                >
-                  <span className="material-symbols-outlined text-[16px]">last_page</span>
-                </button>
-              </div>
             </div>
           </div>
         )}
@@ -517,7 +535,7 @@ export function ShellArchitecturePage() {
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="font-title-md text-on-surface">System Notification Tray Integration</h3>
               <span className="px-2 py-0.5 rounded-full bg-surface-container-lowest text-on-surface-variant font-label-sm text-[10px]">
-                4 Illustrative Alerts
+                {alertsCount} Live Alert{alertsCount === 1 ? '' : 's'}
               </span>
             </div>
             <p className="font-body-sm text-on-surface-variant mt-0.5 max-w-2xl">
@@ -529,18 +547,11 @@ export function ShellArchitecturePage() {
         <div className="flex items-center gap-space-sm shrink-0">
           <button
             type="button"
-            onClick={() => showToast('Simulated alert push sent to the notification tray.', 'info')}
-            className="h-11 px-space-md rounded-xl bg-surface-container-lowest border border-[#E2E8F0] text-on-surface font-label-md hover:bg-surface-container cursor-pointer"
-          >
-            Simulate Alert Push
-          </button>
-          <button
-            type="button"
-            onClick={() => showToast('Notification rule configuration opened (Demo mode).', 'info')}
+            onClick={() => navigate('/admin/settings')}
             className="h-11 px-space-md rounded-xl bg-primary text-on-primary font-label-md hover:bg-primary/90 shadow-sm flex items-center gap-1.5 cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">tune</span>
-            Configure Rules
+            System Settings
           </button>
         </div>
       </section>

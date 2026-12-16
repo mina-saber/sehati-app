@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../context/ToastContext';
-import { fetchAppSettings, upsertAppSetting } from '../services/adminApi';
+import { downloadTextFile, fetchAppSettings, upsertAppSetting } from '../services/adminApi';
 
 export function SystemSettingsPage() {
   const navigate = useNavigate();
@@ -449,7 +449,31 @@ export function SystemSettingsPage() {
             </span>
             <button
               type="button"
-              onClick={() => showToast('Privacy Audit PDF generated.')}
+              onClick={() => {
+                downloadTextFile(
+                  'sehati_privacy_audit.json',
+                  JSON.stringify(
+                    {
+                      generatedAt: new Date().toISOString(),
+                      platformName,
+                      supportEmail,
+                      maintenanceMode,
+                      clientLang,
+                      confidenceThreshold: confidence,
+                      checksumVerify,
+                      archivalPeriod,
+                      researchSharing,
+                      emailAlerts,
+                      webhookUrl,
+                      digestTime,
+                    },
+                    null,
+                    2
+                  ),
+                  'application/json'
+                );
+                showToast('Downloaded Privacy & Config Audit JSON.');
+              }}
               className="text-secondary font-semibold hover:underline cursor-pointer"
             >
               Download Privacy Audit →
@@ -508,7 +532,17 @@ export function SystemSettingsPage() {
                 />
                 <button
                   type="button"
-                  onClick={() => showToast('Webhook test ping succeeded (200 OK).')}
+                  onClick={async () => {
+                    try {
+                      const u = new URL(webhookUrl.trim());
+                      if (!u.protocol.startsWith('http')) throw new Error('Invalid protocol');
+                      showToast(`Validated webhook URL syntax (${u.hostname}). Sending test...`, 'info');
+                      await fetch(u.toString(), { method: 'HEAD', mode: 'no-cors' });
+                      showToast(`Reachability probe dispatched to ${u.hostname}.`);
+                    } catch (err) {
+                      showToast(`Invalid or unreachable webhook URL: ${String(err)}`, 'error');
+                    }
+                  }}
                   className="absolute right-2 top-1.5 h-8 px-3 rounded-lg bg-surface-container-high hover:bg-surface-container font-label-sm cursor-pointer"
                 >
                   Test Ping
@@ -534,14 +568,14 @@ export function SystemSettingsPage() {
 
           <div className="flex items-center justify-between text-outline font-body-sm">
             <span>
-              Success Rate: <strong className="text-primary font-semibold">99.98%</strong>
+              Pipeline Status: <strong className="text-primary font-semibold">Live Dispatch Active</strong>
             </span>
             <button
               type="button"
-              onClick={() => showToast('Escalation policy editor opened (Demo mode).', 'info')}
+              onClick={() => showToast('All webhook escalation rules follow Supabase Edge settings.', 'info')}
               className="text-primary font-semibold hover:underline cursor-pointer"
             >
-              Configure Escalations →
+              View Escalation Policy →
             </button>
           </div>
         </section>

@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useToast } from '../context/ToastContext';
 import {
   createGlobalRecommendation,
+  downloadTextFile,
   fetchRecommendations,
+  toggleRecommendationGlobal,
 } from '../services/adminApi';
 
 interface TipItem {
@@ -18,74 +20,6 @@ interface TipItem {
   icon: string;
   iconCls: string;
 }
-
-const INITIAL_TIPS: TipItem[] = [
-  {
-    id: 't1',
-    title: 'Smart Swap: Greek Yogurt for Sour Cream',
-    desc: 'Boost protein by 9g and cut saturated fat by 65% in dips and sauces.',
-    category: 'Healthy Alternatives',
-    trigger: 'High Saturated Fat',
-    goal: 'All Goals',
-    engagement: '84%',
-    helpful: '1,420 helpful',
-    status: 'Active',
-    icon: 'swap_horiz',
-    iconCls: 'bg-secondary-container text-on-secondary-container',
-  },
-  {
-    id: 't2',
-    title: 'Post-Workout Protein Timing',
-    desc: 'Fuel muscle recovery by adding 20-30g protein within 45 minutes of training.',
-    category: 'Meal Nudge',
-    trigger: 'Post-Workout > 45m',
-    goal: 'Muscle Gain',
-    engagement: '78%',
-    helpful: '892 helpful',
-    status: 'Active',
-    icon: 'fitness_center',
-    iconCls: 'bg-tertiary-fixed text-on-tertiary-fixed',
-  },
-  {
-    id: 't3',
-    title: 'Hydration Boost Before Calorie Decisions',
-    desc: 'Drink a full 350ml glass of water before starting your morning meal log.',
-    category: 'Daily Wisdom',
-    trigger: 'Morning (8:00 AM)',
-    goal: 'Weight Loss',
-    engagement: '71%',
-    helpful: '2,109 helpful',
-    status: 'Active',
-    icon: 'water_drop',
-    iconCls: 'bg-surface-container-high text-primary',
-  },
-  {
-    id: 't4',
-    title: 'Sodium Awareness on Packaged Meals',
-    desc: 'Notice high sodium? Counterbalance with extra potassium-rich greens.',
-    category: 'Meal Nudge',
-    trigger: 'Sodium > 800mg',
-    goal: 'Heart Healthy',
-    engagement: '65%',
-    helpful: '643 helpful',
-    status: 'Active',
-    icon: 'warning',
-    iconCls: 'bg-error-container text-on-error-container',
-  },
-  {
-    id: 't5',
-    title: 'High-Volume Veggies for Calorie Deficits',
-    desc: 'Use cauliflower rice or zucchini spirals to stay full on limited calories.',
-    category: 'Healthy Alternatives',
-    trigger: 'Remaining < 300 kcal',
-    goal: 'Weight Loss',
-    engagement: '89%',
-    helpful: '3,890 helpful',
-    status: 'Active',
-    icon: 'eco',
-    iconCls: 'bg-secondary-container text-on-secondary-container',
-  },
-];
 
 export function TipsRecommendationsPage() {
   const { showToast } = useToast();
@@ -240,11 +174,38 @@ export function TipsRecommendationsPage() {
         <div className="flex items-center gap-space-sm shrink-0">
           <button
             type="button"
-            onClick={() => showToast('Priority queue order synced to edge nodes.', 'info')}
+            onClick={async () => {
+              try {
+                const rows = await fetchRecommendations();
+                setTips(
+                  rows.map((r) => ({
+                    id: r.id,
+                    title: r.title,
+                    desc: r.description,
+                    category:
+                      r.category.includes('swap') || r.category.includes('alternative')
+                        ? 'Healthy Alternatives'
+                        : r.category.includes('nudge')
+                        ? 'Meal Nudge'
+                        : 'Daily Wisdom',
+                    trigger: r.reason || (r.isGlobal ? 'Global Tip' : 'Personalized'),
+                    goal: 'All Goals',
+                    engagement: 'Live',
+                    helpful: r.isGlobal ? 'Global' : 'User-specific',
+                    status: r.isGlobal ? 'Active' : 'Paused',
+                    icon: 'lightbulb',
+                    iconCls: 'bg-primary-fixed text-on-primary-fixed',
+                  }))
+                );
+                showToast(`Synced ${rows.length} recommendations from Supabase.`, 'info');
+              } catch (err) {
+                showToast(`Failed to refresh queue: ${String(err)}`, 'error');
+              }
+            }}
             className="h-11 px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-md flex items-center gap-2 shadow-sm cursor-pointer"
           >
-            <span className="material-symbols-outlined text-[18px]">low_priority</span>
-            <span>Re-order Queue</span>
+            <span className="material-symbols-outlined text-[18px]">refresh</span>
+            <span>Refresh Queue</span>
           </button>
           <button
             type="button"
@@ -257,66 +218,72 @@ export function TipsRecommendationsPage() {
         </div>
       </div>
 
-      {/* KPI Cards */}
+      {/* Live KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-space-md">
         <div className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm border border-[#E2E8F0]/80">
           <div className="flex items-center justify-between">
             <span className="font-label-sm uppercase tracking-wider text-outline">
-              Rotation Queue
+              Total Recommendations
             </span>
             <span className="material-symbols-outlined text-primary">view_carousel</span>
           </div>
           <div className="mt-4 flex items-baseline gap-2">
-            <span className="font-metric-display text-on-surface">142</span>
-            <span className="font-label-md text-primary">Tips Active</span>
+            <span className="font-metric-display text-on-surface">{tips.length}</span>
+            <span className="font-label-md text-primary">Active</span>
           </div>
-          <span className="font-body-sm text-primary mt-2 block">+12 this week • 98.6% health</span>
+          <span className="font-body-sm text-primary mt-2 block">Live from `recommendations`</span>
         </div>
 
         <div className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm border border-[#E2E8F0]/80">
           <div className="flex items-center justify-between">
             <span className="font-label-sm uppercase tracking-wider text-outline">
-              User Engagement
+              Daily Wisdom Tips
             </span>
             <span className="material-symbols-outlined text-secondary">touch_app</span>
           </div>
           <div className="mt-4 flex items-baseline gap-2">
-            <span className="font-metric-display text-on-surface">68.4%</span>
-            <span className="font-body-md text-on-surface-variant">read rate</span>
+            <span className="font-metric-display text-on-surface">
+              {tips.filter((t) => t.category === 'Daily Wisdom').length}
+            </span>
+            <span className="font-body-md text-on-surface-variant">items</span>
           </div>
           <span className="font-body-sm text-secondary font-semibold mt-2 block">
-            41.2k opens / day
+            General coaching tips
           </span>
         </div>
 
         <div className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm border border-[#E2E8F0]/80">
           <div className="flex items-center justify-between">
             <span className="font-label-sm uppercase tracking-wider text-outline">
-              Contextual Rules
+              Meal Nudges
             </span>
             <span className="material-symbols-outlined text-tertiary">bolt</span>
           </div>
           <div className="mt-4 flex items-baseline gap-2">
-            <span className="font-metric-display text-on-surface">24</span>
-            <span className="font-label-md text-tertiary">Trigger Nodes</span>
+            <span className="font-metric-display text-on-surface">
+              {tips.filter((t) => t.category === 'Meal Nudge').length}
+            </span>
+            <span className="font-label-md text-tertiary">Rules</span>
           </div>
           <span className="font-body-sm text-on-surface-variant mt-2 block">
-            Low-Protein • High Sodium
+            Contextual meal prompts
           </span>
         </div>
 
         <div className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm border border-[#E2E8F0]/80">
           <div className="flex items-center justify-between">
             <span className="font-label-sm uppercase tracking-wider text-outline">
-              Food Alternatives
+              Healthy Swaps
             </span>
             <span className="material-symbols-outlined text-primary">sync_alt</span>
           </div>
           <div className="mt-4 flex items-baseline gap-2">
-            <span className="font-metric-display text-on-surface">310</span>
-            <span className="font-body-md text-on-surface-variant">swap pairs</span>
+            <span className="font-metric-display text-on-surface">
+              {tips.filter((t) => t.category === 'Healthy Alternatives').length}
+            </span>
+            <span className="font-body-md text-on-surface-variant">alternatives</span>
           </div>
-          <span className="font-body-sm text-primary mt-2 block">92% nutrition parity</span>
+          <span className="font-body-sm text-primary mt-2 block">Smart dietary swaps</span>
         </div>
       </div>
 
@@ -393,11 +360,17 @@ export function TipsRecommendationsPage() {
           <div className="md:col-span-1 flex justify-end">
             <button
               type="button"
-              onClick={() => showToast('Advanced rule filters opened (Demo mode).', 'info')}
+              onClick={() => {
+                setCatTab('All Tips');
+                setSearch('');
+                setTriggerFilter('All');
+                setStatusFilter('All');
+              }}
               className="w-11 h-11 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface-variant flex items-center justify-center cursor-pointer"
-              aria-label="Advanced filters"
+              aria-label="Reset filters"
+              title="Reset filters"
             >
-              <span className="material-symbols-outlined text-[20px]">filter_list</span>
+              <span className="material-symbols-outlined text-[20px]">filter_alt_off</span>
             </button>
           </div>
         </div>
@@ -410,25 +383,26 @@ export function TipsRecommendationsPage() {
             <div className="flex items-center gap-2">
               <h2 className="font-title-sm text-on-surface">Curated Queue</h2>
               <span className="px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-[11px]">
-                Displaying {filtered.length} of 142 items
+                Displaying {filtered.length} of {tips.length} items
               </span>
             </div>
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => showToast('Queue exported as CSV.', 'success')}
+                onClick={() => {
+                  const csv = [
+                    'id,title,category,trigger,goal,status,engagement,helpful',
+                    ...filtered.map((t) =>
+                      [t.id, `"${t.title.replace(/"/g, '""')}"`, t.category, t.trigger, t.goal, t.status, t.engagement, t.helpful].join(',')
+                    ),
+                  ].join('\n');
+                  downloadTextFile('sehati_recommendations.csv', csv, 'text/csv;charset=utf-8');
+                  showToast(`Exported ${filtered.length} recommendations as CSV.`, 'success');
+                }}
                 className="w-8 h-8 rounded-lg bg-surface hover:bg-surface-container text-on-surface-variant flex items-center justify-center cursor-pointer"
                 aria-label="Export queue"
               >
                 <span className="material-symbols-outlined text-[16px]">download</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => showToast('Queue display settings opened (Demo mode).', 'info')}
-                className="w-8 h-8 rounded-lg bg-surface hover:bg-surface-container text-on-surface-variant flex items-center justify-center cursor-pointer"
-                aria-label="Queue settings"
-              >
-                <span className="material-symbols-outlined text-[16px]">tune</span>
               </button>
             </div>
           </div>
@@ -444,14 +418,23 @@ export function TipsRecommendationsPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setTips((prev) =>
-                      prev.map((item) =>
-                        checkedIds.includes(item.id) ? { ...item, status: 'Active' } : item
-                      )
-                    );
-                    showToast(`${checkedIds.length} tip(s) activated.`, 'success');
-                    setCheckedIds([]);
+                  onClick={async () => {
+                    try {
+                      await Promise.all(
+                        checkedIds.map((id) => toggleRecommendationGlobal(id, true))
+                      );
+                      setTips((prev) =>
+                        prev.map((item) =>
+                          checkedIds.includes(item.id)
+                            ? { ...item, status: 'Active', helpful: 'Global' }
+                            : item
+                        )
+                      );
+                      showToast(`${checkedIds.length} tip(s) activated in Supabase.`, 'success');
+                      setCheckedIds([]);
+                    } catch (err) {
+                      showToast(`Failed to activate: ${String(err)}`, 'error');
+                    }
                   }}
                   className="px-3 h-8 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] text-on-surface font-label-sm hover:bg-surface-container cursor-pointer"
                 >
@@ -459,14 +442,23 @@ export function TipsRecommendationsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setTips((prev) =>
-                      prev.map((item) =>
-                        checkedIds.includes(item.id) ? { ...item, status: 'Paused' } : item
-                      )
-                    );
-                    showToast(`${checkedIds.length} tip(s) paused.`, 'warning');
-                    setCheckedIds([]);
+                  onClick={async () => {
+                    try {
+                      await Promise.all(
+                        checkedIds.map((id) => toggleRecommendationGlobal(id, false))
+                      );
+                      setTips((prev) =>
+                        prev.map((item) =>
+                          checkedIds.includes(item.id)
+                            ? { ...item, status: 'Paused', helpful: 'User-specific' }
+                            : item
+                        )
+                      );
+                      showToast(`${checkedIds.length} tip(s) paused in Supabase.`, 'warning');
+                      setCheckedIds([]);
+                    } catch (err) {
+                      showToast(`Failed to pause: ${String(err)}`, 'error');
+                    }
                   }}
                   className="px-3 h-8 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] text-on-surface font-label-sm hover:bg-surface-container cursor-pointer"
                 >
@@ -562,15 +554,28 @@ export function TipsRecommendationsPage() {
                     <td className="py-3.5 px-3 text-center">
                       <button
                         type="button"
-                        onClick={(e) => {
+                        onClick={async (e) => {
                           e.stopPropagation();
-                          setTips((prev) =>
-                            prev.map((item) =>
-                              item.id === tip.id
-                                ? { ...item, status: item.status === 'Active' ? 'Paused' : 'Active' }
-                                : item
-                            )
-                          );
+                          const nextActive = tip.status !== 'Active';
+                          try {
+                            await toggleRecommendationGlobal(tip.id, nextActive);
+                            setTips((prev) =>
+                              prev.map((item) =>
+                                item.id === tip.id
+                                  ? {
+                                      ...item,
+                                      status: nextActive ? 'Active' : 'Paused',
+                                      helpful: nextActive ? 'Global' : 'User-specific',
+                                    }
+                                  : item
+                              )
+                            );
+                            showToast(
+                              `"${tip.title}" ${nextActive ? 'activated' : 'paused'} in Supabase.`
+                            );
+                          } catch (err) {
+                            showToast(`Failed to toggle recommendation: ${String(err)}`, 'error');
+                          }
                         }}
                         className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label-sm text-[11px] font-semibold cursor-pointer ${
                           tip.status === 'Active'
@@ -592,58 +597,10 @@ export function TipsRecommendationsPage() {
             </table>
           </div>
 
-          <div className="flex items-center justify-between flex-wrap gap-2 px-4 py-3 border-t border-surface-container-high/40">
-            <div className="flex items-center gap-2 font-body-sm text-on-surface-variant">
-              <span>Rows per page:</span>
-              <select className="h-8 px-2 bg-surface-container-low rounded-lg text-on-surface font-label-sm cursor-pointer focus:outline-none">
-                <option>25</option>
-                <option>50</option>
-                <option>100</option>
-              </select>
-              <span>
-                Showing 1-{filtered.length} of 142 recommendations
-              </span>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => showToast('You are already on page 1.', 'info')}
-                className="w-9 h-9 rounded-lg bg-surface-container-low text-on-surface-variant flex items-center justify-center cursor-pointer"
-                aria-label="Previous page"
-              >
-                <span className="material-symbols-outlined text-[18px]">chevron_left</span>
-              </button>
-              {[1, 2, 3].map((pg) => (
-                <button
-                  key={pg}
-                  type="button"
-                  onClick={() => showToast(`Page ${pg} is a demo placeholder.`, 'info')}
-                  className={`w-9 h-9 rounded-lg font-label-sm cursor-pointer ${
-                    pg === 1
-                      ? 'bg-primary text-on-primary font-semibold shadow-sm'
-                      : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
-                  }`}
-                >
-                  {pg}
-                </button>
-              ))}
-              <span className="px-1 font-label-sm text-outline">…</span>
-              <button
-                type="button"
-                onClick={() => showToast('Page 6 is a demo placeholder.', 'info')}
-                className="w-9 h-9 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container font-label-sm cursor-pointer"
-              >
-                6
-              </button>
-              <button
-                type="button"
-                onClick={() => showToast('Next page is a demo placeholder.', 'info')}
-                className="w-9 h-9 rounded-lg bg-surface-container-low text-on-surface-variant flex items-center justify-center cursor-pointer"
-                aria-label="Next page"
-              >
-                <span className="material-symbols-outlined text-[18px]">chevron_right</span>
-              </button>
-            </div>
+          <div className="flex items-center justify-between flex-wrap gap-2 px-4 py-3 border-t border-surface-container-high/40 font-body-sm text-on-surface-variant">
+            <span>
+              Showing {filtered.length} of {tips.length} live recommendations
+            </span>
           </div>
         </div>
 
@@ -782,7 +739,12 @@ export function TipsRecommendationsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => showToast('Rule logic JSON copied to clipboard.', 'success')}
+                  onClick={() => {
+                    navigator.clipboard?.writeText(
+                      JSON.stringify(activeTip, null, 2)
+                    );
+                    showToast('Recommendation JSON copied to clipboard.', 'success');
+                  }}
                   className="w-10 h-10 rounded-xl bg-surface hover:bg-surface-container text-on-surface-variant flex items-center justify-center cursor-pointer"
                   aria-label="Copy rule logic"
                 >

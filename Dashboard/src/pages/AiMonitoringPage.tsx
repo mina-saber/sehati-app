@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
-import { fetchAiMonitoringData, formatRelativeTime } from '../services/adminApi';
+import {
+  downloadTextFile,
+  fetchAiMonitoringData,
+  formatRelativeTime,
+  type LiveAiScanRow,
+  type LiveWeightPredictionRow,
+} from '../services/adminApi';
 
 interface AiErrorRow {
   id: string;
@@ -19,131 +25,27 @@ interface AiErrorRow {
   jsonPayload: string;
 }
 
-const INITIAL_ERRORS: AiErrorRow[] = [
-  {
-    id: '#ERR-3091',
-    reqId: '#REQ-89410',
-    service: 'Food Recognition',
-    code: 'ERR_BLURRY_IMAGE / Low Confidence',
-    detail: 'Camera motion artifact (confidence score 0.28 < threshold 0.65)',
-    timestamp: 'Today, 14:22:04',
-    fallback: 'Handled (Fallback to Manual Prompt)',
-    resolved: false,
-    device: 'iPhone 15 Pro (iOS 17.5.1)',
-    confidence: '0.284',
-    latency: '264 ms',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCh_jNFe4VPEtcGYjTxgSEG5qNBNUENmPCc5Yh1zbClGEw2E_Dfqx1MguvI4fa2d_kRRf1x2ff2rXJzd5S1LLf8W_jwVTKHFinGXGGv7xJHuRHEw_Tlo-Ej9JBCh2y8uIdgo82QUCJIdMC7n71SIJuJCog_pxDL0fUY-1WvRSbAlcVkMQ9fe_A-f6Xi7fb-a2Ibc2kD5XNhyVpP7MfzoyIIBRvBMyob9gXV2ywrKbu5',
-    jsonPayload: `{
-  "error_id": "ERR-3091",
-  "request_id": "REQ-89410",
-  "service": "vision_classifier_v2.4",
-  "error_code": "ERR_BLURRY_IMAGE",
-  "severity": "LOW",
-  "metrics": {
-    "motion_blur_score": 0.742,
-    "confidence_top1": 0.284,
-    "suggested_candidates": ["Mixed Vegetable Curry", "Salona Stew"],
-    "client_device": "iPhone15,2",
-    "latency_ms": 264
-  },
-  "fallback_strategy": "MANUAL_CORRECTION_DIALOG",
-  "resolved": false
-}`,
-  },
-  {
-    id: '#ERR-3088',
-    reqId: '#REQ-89390',
-    service: 'Weight Prediction',
-    code: 'ERR_INPUT_OUT_OF_BOUNDS',
-    detail: 'Negative Caloric Target entered by client app sync payload',
-    timestamp: 'Today, 13:45:18',
-    fallback: 'Logged & Discarded',
-    resolved: false,
-    device: 'Samsung S24 (Android 14)',
-    confidence: 'N/A',
-    latency: '98 ms',
-    jsonPayload: `{
-  "error_id": "ERR-3088",
-  "request_id": "REQ-89390",
-  "service": "metabolic_forecaster_v1.9",
-  "error_code": "ERR_INPUT_OUT_OF_BOUNDS",
-  "severity": "MEDIUM",
-  "payload_field": "daily_kcal_target",
-  "value_received": -420,
-  "fallback_strategy": "DISCARD_AND_USE_PREVIOUS_BASELINE",
-  "resolved": false
-}`,
-  },
-  {
-    id: '#ERR-3082',
-    reqId: '#REQ-89355',
-    service: 'Food Recognition',
-    code: 'ERR_INFERENCE_TIMEOUT (>1200ms)',
-    detail: 'Network ingress delay on 4K uncompressed payload stream',
-    timestamp: 'Today, 11:12:30',
-    fallback: 'Retried Successfully',
-    resolved: true,
-    device: 'Pixel 8 Pro (Android 14)',
-    confidence: '0.941',
-    latency: '1,240 ms',
-    jsonPayload: `{
-  "error_id": "ERR-3082",
-  "request_id": "REQ-89355",
-  "service": "vision_classifier_v2.4",
-  "error_code": "ERR_INFERENCE_TIMEOUT",
-  "retry_attempt": 1,
-  "retry_status": "200 OK",
-  "resolved": true
-}`,
-  },
-  {
-    id: '#ERR-3075',
-    reqId: '#REQ-89312',
-    service: 'Food Recognition',
-    code: 'ERR_OCR_UNREADABLE_LABEL',
-    detail: 'Package glare obstructed sodium and macronutrient table',
-    timestamp: 'Today, 09:05:44',
-    fallback: 'Routed to Product Moderation Queue',
-    resolved: false,
-    device: 'iPhone 14 (iOS 17.4)',
-    confidence: '0.412',
-    latency: '310 ms',
-    jsonPayload: `{
-  "error_id": "ERR-3075",
-  "request_id": "REQ-89312",
-  "service": "ocr_nutrition_scanner_v2.0",
-  "error_code": "ERR_OCR_UNREADABLE_LABEL",
-  "glare_index": 0.89,
-  "routed_queue": "product_submissions",
-  "resolved": false
-}`,
-  },
-];
-
-const ACTIVITY_ROWS = [
-  { req: '#REQ-89410', service: 'Food Recognition', user: 'USR-41092', time: 'Today, 14:38:12', ms: '264ms', status: 'Completed 200 OK' },
-  { req: '#REQ-89409', service: 'Weight Prediction', user: 'USR-88219', time: 'Today, 14:37:45', ms: '138ms', status: 'Completed 200 OK' },
-  { req: '#REQ-89408', service: 'Food Recognition', user: 'USR-30914', time: 'Today, 14:36:10', ms: '312ms', status: 'Completed 200 OK' },
-  { req: '#REQ-89407', service: 'Weight Prediction', user: 'USR-19920', time: 'Today, 14:35:22', ms: '145ms', status: 'Completed 200 OK' },
-  { req: '#REQ-89406', service: 'Food Recognition', user: 'USR-76123', time: 'Today, 14:33:50', ms: '480ms', status: 'Completed 200 OK' },
-];
-
 export function AiMonitoringPage() {
   const { showToast } = useToast();
   const [timeRange, setTimeRange] = useState('24h');
   const [modelFilter, setModelFilter] = useState('all');
   const [activityFilter, setActivityFilter] = useState<'all' | 'Food Recognition' | 'Weight Prediction'>('all');
+  const [scansList, setScansList] = useState<LiveAiScanRow[]>([]);
+  const [predsList, setPredsList] = useState<LiveWeightPredictionRow[]>([]);
   const [errors, setErrors] = useState<AiErrorRow[]>([]);
   const [activityRows, setActivityRows] = useState<
-    { req: string; service: string; user: string; time: string; ms: string; status: string }[]
+    { req: string; service: string; user: string; time: string; ms: string; status: string; payload: AiErrorRow }[]
   >([]);
   const [inspectedErrorId, setInspectedErrorId] = useState<string | null>(null);
+  const [inspectedPayload, setInspectedPayload] = useState<AiErrorRow | null>(null);
 
   useEffect(() => {
     let active = true;
     fetchAiMonitoringData()
       .then(({ scans, predictions }) => {
         if (!active) return;
+        setScansList(scans);
+        setPredsList(predictions);
         const flaggedErrors: AiErrorRow[] = scans
           .filter((s) => s.status !== 'completed' || s.userCorrected || s.errorCode != null)
           .map((s) => ({
@@ -169,6 +71,21 @@ export function AiMonitoringPage() {
           time: formatRelativeTime(s.createdAt),
           ms: s.confidenceScore != null ? `${Math.round(s.confidenceScore * 100)}% conf` : 'N/A',
           status: s.status,
+          payload: {
+            id: `#SCN-${s.id.slice(0, 6).toUpperCase()}`,
+            reqId: s.id,
+            service: 'Food Recognition' as const,
+            code: s.errorCode || (s.userCorrected ? 'USER_CORRECTED' : 'SCAN_OK'),
+            detail: `${s.detectedTitle || 'Food scan'} • ${s.calories ?? 0} kcal`,
+            timestamp: formatRelativeTime(s.createdAt),
+            fallback: s.status,
+            resolved: true,
+            device: s.modelVersion || 'vision-v2',
+            confidence: s.confidenceScore != null ? s.confidenceScore.toFixed(2) : 'N/A',
+            latency: 'Live',
+            img: s.imageUrl ?? undefined,
+            jsonPayload: JSON.stringify(s, null, 2),
+          },
         }));
         const predActivity = predictions.map((p) => ({
           req: `#WGT-${p.id.slice(0, 6).toUpperCase()}`,
@@ -177,6 +94,20 @@ export function AiMonitoringPage() {
           time: formatRelativeTime(p.createdAt),
           ms: `${p.predictedWeightKg} kg (${p.horizonDays}d)`,
           status: 'Completed 200 OK',
+          payload: {
+            id: `#WGT-${p.id.slice(0, 6).toUpperCase()}`,
+            reqId: p.id,
+            service: 'Weight Prediction' as const,
+            code: 'WEIGHT_FORECAST_OK',
+            detail: `${p.startWeightKg} kg -> ${p.predictedWeightKg} kg (${p.horizonDays}d)`,
+            timestamp: formatRelativeTime(p.createdAt),
+            fallback: 'Calibrated',
+            resolved: true,
+            device: p.modelVersion || 'forecast-v1',
+            confidence: p.uncertaintyMarginKg != null ? `±${p.uncertaintyMarginKg} kg` : 'N/A',
+            latency: 'Live',
+            jsonPayload: JSON.stringify(p, null, 2),
+          },
         }));
 
         setErrors(flaggedErrors);
@@ -198,13 +129,40 @@ export function AiMonitoringPage() {
     [activityRows, activityFilter]
   );
 
-  const inspectedError = errors.find((e) => e.id === inspectedErrorId) ?? null;
+  const inspectedError =
+    errors.find((e) => e.id === inspectedErrorId) ?? inspectedPayload ?? null;
 
   const markResolved = (id: string) => {
     setErrors((prev) => prev.map((e) => (e.id === id ? { ...e, resolved: true } : e)));
     setInspectedErrorId(null);
-    showToast(`Inference error ${id} marked as resolved.`);
+    setInspectedPayload(null);
+    showToast(`Record ${id} acknowledged.`);
   };
+
+  const confScores = scansList
+    .map((s) => Number(s.confidenceScore))
+    .filter((v) => Number.isFinite(v) && v > 0);
+  const avgVisionConfPct =
+    confScores.length > 0
+      ? Math.round((confScores.reduce((a, b) => a + b, 0) / confScores.length) * 1000) / 10
+      : 0;
+  const completedScansCount = scansList.filter((s) => s.status === 'completed').length;
+  const correctedScansCount = scansList.filter((s) => s.userCorrected).length;
+  const totalRequests = scansList.length + predsList.length;
+  const totalSuccessful = completedScansCount + predsList.length;
+  const successRatePct =
+    totalRequests > 0 ? Math.round((totalSuccessful / totalRequests) * 1000) / 10 : 100;
+  const avgHorizonDays =
+    predsList.length > 0
+      ? Math.round(predsList.reduce((a, b) => a + b.horizonDays, 0) / predsList.length)
+      : 28;
+  const avgUncertaintyKg = (() => {
+    const vals = predsList
+      .map((p) => Number(p.uncertaintyMarginKg))
+      .filter((v) => Number.isFinite(v) && v > 0);
+    if (vals.length === 0) return 0;
+    return Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100;
+  })();
 
   return (
     <div className="p-4 lg:p-space-lg max-w-[1440px] mx-auto w-full flex flex-col gap-space-lg">
@@ -260,7 +218,16 @@ export function AiMonitoringPage() {
 
           <button
             type="button"
-            onClick={() => showToast(`Exported AI telemetry metrics (${timeRange}).`)}
+            onClick={() => {
+              const csv = [
+                'RequestID,Service,User,Timestamp,Metric,Status',
+                ...filteredActivity.map(
+                  (r) => `"${r.req}","${r.service}","${r.user}","${r.time}","${r.ms}","${r.status}"`
+                ),
+              ].join('\n');
+              downloadTextFile(`sehati_ai_telemetry_${timeRange}.csv`, csv);
+              showToast(`Exported ${filteredActivity.length} AI telemetry rows (${timeRange}) as CSV.`);
+            }}
             className="h-10 px-4 rounded-xl bg-primary text-on-primary hover:bg-primary-container font-label-md flex items-center gap-2 shadow-sm cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">download</span>
@@ -286,44 +253,45 @@ export function AiMonitoringPage() {
                       Food Recognition Engine
                     </h3>
                     <span className="px-2 py-0.5 rounded-full bg-surface-container font-label-sm text-[11px] text-outline">
-                      Vision Model v2.4
+                      ONNX EfficientNet-B0 (24 Classes)
                     </span>
                   </div>
                   <span className="font-body-sm text-on-surface-variant">
-                    Convolutional visual nutrient classification &amp; volumetrics
+                    On-device ONNX classification synced to `ai_scan_sessions`
                   </span>
                 </div>
               </div>
               <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary font-label-sm font-semibold">
                 <span className="w-2 h-2 rounded-full bg-primary" />
-                Operational
+                Active
               </span>
             </div>
             <div className="grid grid-cols-4 gap-2 mt-4 bg-surface-container-low rounded-xl p-3">
               <div>
-                <span className="font-body-sm text-outline block">24h Uptime</span>
-                <span className="font-title-sm font-bold">99.94%</span>
+                <span className="font-body-sm text-outline block">Total Scans</span>
+                <span className="font-title-sm font-bold">{scansList.length}</span>
               </div>
               <div>
-                <span className="font-body-sm text-outline block">Load / Today</span>
-                <span className="font-title-sm font-bold">18,420</span>
+                <span className="font-body-sm text-outline block">Completed</span>
+                <span className="font-title-sm font-bold">{completedScansCount}</span>
               </div>
               <div>
-                <span className="font-body-sm text-outline block">Avg Latency</span>
-                <span className="font-title-sm text-primary font-bold">285ms</span>
+                <span className="font-body-sm text-outline block">Corrected</span>
+                <span className="font-title-sm text-primary font-bold">{correctedScansCount}</span>
               </div>
               <div>
-                <span className="font-body-sm text-outline block">Accuracy</span>
-                <span className="font-title-sm font-bold">95.4%</span>
+                <span className="font-body-sm text-outline block">Mean Conf.</span>
+                <span className="font-title-sm font-bold">
+                  {avgVisionConfPct > 0 ? `${avgVisionConfPct}%` : '—'}
+                </span>
               </div>
             </div>
           </div>
           <div className="mt-4 flex items-center justify-between text-outline font-body-sm pt-2">
             <span className="text-primary flex items-center gap-1">
               <span className="material-symbols-outlined text-[16px]">verified</span>
-              Clinical Benchmark Certified (95.0% SLA)
+              Bundled Offline Model (`food_model.onnx`)
             </span>
-            <span className="font-label-sm text-[11px] uppercase">P95: 382ms</span>
           </div>
         </div>
 
@@ -340,56 +308,53 @@ export function AiMonitoringPage() {
                       Weight &amp; Metabolic Prediction Engine
                     </h3>
                     <span className="px-2 py-0.5 rounded-full bg-surface-container font-label-sm text-[11px] text-outline">
-                      Forecaster v1.9
+                      ONNX Weight Forecaster
                     </span>
                   </div>
                   <span className="font-body-sm text-on-surface-variant">
-                    Caloric burn, metabolic inertia, and longitudinal delta predictor
+                    Multi-horizon weight forecast synced to `weight_predictions`
                   </span>
                 </div>
               </div>
               <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary font-label-sm font-semibold">
                 <span className="w-2 h-2 rounded-full bg-primary" />
-                Operational
+                Active
               </span>
             </div>
-            <div className="grid grid-cols-4 gap-2 mt-4 bg-surface-container-low rounded-xl p-3">
+            <div className="grid grid-cols-3 gap-2 mt-4 bg-surface-container-low rounded-xl p-3">
               <div>
-                <span className="font-body-sm text-outline block">24h Uptime</span>
-                <span className="font-title-sm font-bold">99.88%</span>
+                <span className="font-body-sm text-outline block">Forecasts Logged</span>
+                <span className="font-title-sm font-bold">{predsList.length}</span>
               </div>
               <div>
-                <span className="font-body-sm text-outline block">Load / Today</span>
-                <span className="font-title-sm font-bold">6,210</span>
+                <span className="font-body-sm text-outline block">Avg Horizon</span>
+                <span className="font-title-sm text-secondary font-bold">{avgHorizonDays}d</span>
               </div>
               <div>
-                <span className="font-body-sm text-outline block">Avg Latency</span>
-                <span className="font-title-sm text-secondary font-bold">142ms</span>
-              </div>
-              <div>
-                <span className="font-body-sm text-outline block">Accuracy</span>
-                <span className="font-title-sm font-bold">92.1%</span>
+                <span className="font-body-sm text-outline block">Avg Uncertainty</span>
+                <span className="font-title-sm font-bold">
+                  {avgUncertaintyKg > 0 ? `±${avgUncertaintyKg} kg` : '—'}
+                </span>
               </div>
             </div>
           </div>
           <div className="mt-4 flex items-center justify-between text-outline font-body-sm pt-2">
             <span className="text-secondary flex items-center gap-1">
               <span className="material-symbols-outlined text-[16px]">tune</span>
-              Target Error Margin: ±0.5kg across 30d forecasts
+              Bundled Model (`weight_model.onnx`)
             </span>
-            <span className="font-label-sm text-[11px] uppercase">P95: 210ms</span>
           </div>
         </div>
       </div>
 
-      {/* Section 2: 5 Performance KPIs */}
+      {/* Section 2: 5 Live Performance KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-space-md">
         {[
-          { label: 'Total AI Requests', val: '24,630', sub: '+14.2% vs yesterday', icon: 'dynamic_feed', cls: 'text-primary' },
-          { label: 'Successful Requests', val: '24,574', sub: '99.77% success rate', icon: 'check_circle', cls: 'text-primary' },
-          { label: 'Failed Requests', val: '56', sub: '0.23% graceful fallback', icon: 'error', cls: 'text-error' },
-          { label: 'Avg Response Time', val: '248 ms', sub: 'P95: 390ms • SLA < 500ms', icon: 'speed', cls: 'text-secondary' },
-          { label: 'Recognition Accuracy', val: '94.8%', sub: 'Verified Nutrition DB', icon: 'nutrition', cls: 'text-primary' },
+          { label: 'Total AI Requests', val: totalRequests.toLocaleString(), sub: 'Scans + Forecasts', icon: 'dynamic_feed', cls: 'text-primary' },
+          { label: 'Completed Sessions', val: totalSuccessful.toLocaleString(), sub: `${successRatePct}% completion`, icon: 'check_circle', cls: 'text-primary' },
+          { label: 'Flagged / Fallback', val: errors.length.toLocaleString(), sub: `${errors.filter((e) => !e.resolved).length} unresolved`, icon: 'error', cls: 'text-error' },
+          { label: 'User Corrections', val: correctedScansCount.toLocaleString(), sub: 'Edited predictions', icon: 'edit_note', cls: 'text-secondary' },
+          { label: 'Mean Confidence', val: avgVisionConfPct > 0 ? `${avgVisionConfPct}%` : '—', sub: 'From ai_scan_sessions', icon: 'nutrition', cls: 'text-primary' },
         ].map((k) => (
           <div
             key={k.label}
@@ -496,7 +461,7 @@ export function AiMonitoringPage() {
                     <th className="py-3 px-4">AI Service</th>
                     <th className="py-3 px-4">User ID</th>
                     <th className="py-3 px-4">Date &amp; Time</th>
-                    <th className="py-3 px-4">Processing Time</th>
+                    <th className="py-3 px-4">Confidence / Output</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4 text-right">Quick Action</th>
                   </tr>
@@ -517,9 +482,10 @@ export function AiMonitoringPage() {
                       <td className="py-3 px-4 text-right">
                         <button
                           type="button"
-                          onClick={() =>
-                            showToast(`Inspecting payload for ${row.req} (${row.ms}, ${row.status}).`, 'info')
-                          }
+                          onClick={() => {
+                            setInspectedErrorId(null);
+                            setInspectedPayload(row.payload);
+                          }}
                           className="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm text-[11px] transition-colors cursor-pointer"
                         >
                           Inspect Payload
@@ -533,89 +499,61 @@ export function AiMonitoringPage() {
           </div>
         </div>
 
-        {/* Right Column: Misclassifications & Server Infra */}
+        {/* Right Column: Live Flagged Scans & Model Deployment */}
         <div className="flex flex-col gap-space-lg">
           <div className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm border border-[#E2E8F0]/80 flex flex-col gap-space-md">
             <div className="flex items-start justify-between">
               <div>
-                <h2 className="font-title-md text-on-surface">Flagged Misclassifications</h2>
+                <h2 className="font-title-md text-on-surface">Flagged / User-Corrected Scans</h2>
                 <p className="font-body-sm text-outline">
-                  Queued for human nutritionist annotation
+                  Live items from `ai_scan_sessions`
                 </p>
               </div>
-              <span className="w-2.5 h-2.5 rounded-full bg-error animate-ping" />
+              <span className="w-2.5 h-2.5 rounded-full bg-primary" />
             </div>
             <div className="flex flex-col gap-space-sm">
-              {[
-                { dish: 'Mixed Stew / Salona', vs: 'Curry Bowl', flags: '14 flags', conf: 72 },
-                { dish: 'Arabic Flatbread / Khubz', vs: 'Garlic Naan', flags: '9 flags', conf: 76 },
-                { dish: 'Date Smoothie', vs: 'Iced Latte', flags: '8 flags', conf: 74 },
-                { dish: 'Quinoa Salad', vs: 'Couscous Bowl', flags: '6 flags', conf: 79 },
-              ].map((m) => (
-                <div key={m.dish} className="p-space-sm rounded-xl bg-surface-container-low flex flex-col gap-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-body-md-medium text-on-surface">{m.dish}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-surface-container-highest font-label-sm text-[11px]">
-                      {m.flags}
-                    </span>
+              {errors.length === 0 ? (
+                <p className="font-body-sm text-outline py-4 text-center">
+                  No flagged or user-corrected scans recorded yet.
+                </p>
+              ) : (
+                errors.slice(0, 4).map((m) => (
+                  <div key={m.id} className="p-space-sm rounded-xl bg-surface-container-low flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-body-md-medium text-on-surface">{m.detail}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-surface-container-highest font-label-sm text-[11px]">
+                        {m.code}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-body-sm">
+                      <span className="text-outline">{m.timestamp}</span>
+                      <span className="font-label-sm text-outline">Conf: {m.confidence}</span>
+                    </div>
                   </div>
-                  <div className="flex justify-between text-body-sm">
-                    <span className="text-outline">
-                      Confused with: <strong className="text-on-surface">{m.vs}</strong>
-                    </span>
-                    <span className="font-label-sm text-outline">{m.conf}% conf</span>
-                  </div>
-                  <div className="w-full bg-surface-container-high h-1.5 rounded-full overflow-hidden">
-                    <div className="bg-tertiary h-full rounded-full" style={{ width: `${m.conf}%` }} />
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
-            <button
-              type="button"
-              onClick={() => showToast('Dispatched 37 flagged samples to retraining pipeline.')}
-              className="w-full py-3 rounded-xl bg-tertiary text-on-tertiary font-label-md hover:bg-tertiary-container flex items-center justify-center gap-2 shadow-sm cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[18px]">publish</span>
-              <span>Send Samples to Retraining Pipeline</span>
-            </button>
           </div>
 
           <div className="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm border border-[#E2E8F0]/80 flex flex-col gap-space-md">
             <div className="flex items-center justify-between">
-              <h2 className="font-title-md text-on-surface">Server Infrastructure</h2>
+              <h2 className="font-title-md text-on-surface">Model Runtime Architecture</h2>
               <span className="px-2 py-0.5 rounded bg-primary-fixed text-on-primary-fixed font-label-sm text-[11px]">
-                8/8 Pods Up
+                Live Stack
               </span>
             </div>
-            <div className="space-y-3">
-              <div>
-                <div className="flex justify-between text-body-sm mb-1">
-                  <span className="text-outline">NVIDIA A100 Compute Load</span>
-                  <span className="font-semibold">58%</span>
-                </div>
-                <div className="w-full h-2 rounded-full bg-surface-container-low overflow-hidden">
-                  <div className="bg-primary h-full rounded-full" style={{ width: '58%' }} />
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-body-sm mb-1">
-                  <span className="text-outline">GPU VRAM Allocation (80GB)</span>
-                  <span className="font-semibold">42% (33.6 GB)</span>
-                </div>
-                <div className="w-full h-2 rounded-full bg-surface-container-low overflow-hidden">
-                  <div className="bg-secondary h-full rounded-full" style={{ width: '42%' }} />
-                </div>
-              </div>
-            </div>
             <div className="flex flex-col gap-2 text-body-sm">
-              <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container-low">
-                <span>ME-South (Dubai Cluster)</span>
-                <span className="text-outline">Primary (82%)</span>
+              <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-container-low">
+                <span>Food Vision Classifier</span>
+                <span className="text-primary font-semibold">On-Device ONNX</span>
               </div>
-              <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container-low">
-                <span>EU-Central (Frankfurt)</span>
-                <span className="text-outline">Secondary (18%)</span>
+              <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-container-low">
+                <span>Weight Trajectory Predictor</span>
+                <span className="text-primary font-semibold">On-Device ONNX</span>
+              </div>
+              <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-container-low">
+                <span>AI Coach (Chat + Deepgram)</span>
+                <span className="text-secondary font-semibold">Supabase Edge</span>
               </div>
             </div>
           </div>
@@ -704,7 +642,10 @@ export function AiMonitoringPage() {
       {inspectedError && (
         <div
           className="fixed inset-0 z-50 bg-inverse-surface/40 backdrop-blur-sm flex justify-end"
-          onClick={() => setInspectedErrorId(null)}
+          onClick={() => {
+            setInspectedErrorId(null);
+            setInspectedPayload(null);
+          }}
         >
           <div
             className="w-full max-w-2xl bg-surface h-full shadow-2xl flex flex-col overflow-hidden"
@@ -723,7 +664,10 @@ export function AiMonitoringPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setInspectedErrorId(null)}
+                  onClick={() => {
+                    setInspectedErrorId(null);
+                    setInspectedPayload(null);
+                  }}
                   className="w-8 h-8 rounded-lg bg-surface-container-low hover:bg-surface-container-high flex items-center justify-center cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[20px]">close</span>
@@ -865,7 +809,14 @@ export function AiMonitoringPage() {
             <div className="px-space-lg py-space-md bg-surface-container-lowest border-t border-[#E2E8F0] flex items-center justify-between gap-space-md">
               <button
                 type="button"
-                onClick={() => showToast(`Exported ${inspectedError.id}.json`)}
+                onClick={() => {
+                  downloadTextFile(
+                    `${inspectedError.reqId}.json`,
+                    inspectedError.jsonPayload,
+                    'application/json'
+                  );
+                  showToast(`Exported ${inspectedError.reqId}.json`);
+                }}
                 className="px-4 py-2.5 rounded-lg bg-surface-container-low hover:bg-surface-container-high font-label-md text-on-surface cursor-pointer"
               >
                 Export Telemetry (.json)

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
 import {
+  createInternalReport,
   fetchUserReports,
   formatRelativeTime,
   updateReportStatus as updateLiveReportStatus,
@@ -24,80 +25,6 @@ interface ReportItem {
   userEvidence?: { kcal: number; sugar: string; carbs: string; protein: string; delta: string };
   evidenceImg?: string;
 }
-
-const INITIAL_REPORTS: ReportItem[] = [
-  {
-    id: '#REP-2024-881',
-    time: '12 mins ago',
-    category: 'Food Inaccuracy',
-    severity: 'High',
-    entityName: 'Almond Granola Bar',
-    entityMeta: 'NutriCrunch • Barcode: 08910472',
-    entityIcon: 'nutrition',
-    reporter: 'Sarah Jenkins',
-    reason: 'Sugar content reported as 2g on label, but actual packaging states 14g added sugar. Caloric discrepancy +85 kcal.',
-    status: 'Pending Triage',
-    assigned: 'Unassigned',
-    dbSpec: { kcal: 155, sugar: '2g', carbs: '18g', protein: '4g' },
-    userEvidence: { kcal: 240, sugar: '14g (+12g)', carbs: '32g (+14g)', protein: '5g', delta: '+85 kcal Delta' },
-    evidenceImg:
-      'https://lh3.googleusercontent.com/aida-public/AB6AXuCASP1X6r5WKiqvtNV-gH9_mnhK9FkOY67Dl2PraOwPxoCPpE47fGjdO5EZNX8SbndJkXIgnqp0uS671mk7AvwcJK0budup0aZYpCKRYwQ-augplDpVOGFU7vOgj8Wf_rtP22IjVrsg5KoRnatgh3DIamT1gxKS5ST38FSir1JWQFk3YHR4T4rPa1L5q9qld6rUfTjPgZ03jMXF0d5JFxJdthlPIaOANLFPW3_yPZLa',
-  },
-  {
-    id: '#REP-2024-879',
-    time: '45 mins ago',
-    category: 'Barcode Mismatch',
-    severity: 'Medium',
-    entityName: 'Greek 0% Yogurt Tub 500g',
-    entityMeta: 'Barcode: 400129481',
-    entityIcon: 'barcode_scanner',
-    reporter: 'Marcus Vance',
-    reason: 'Barcode scans as Plain Whole Milk Kefir instead of Greek Yogurt.',
-    status: 'Under Review',
-    assigned: 'Admin #01',
-    dbSpec: { kcal: 150, sugar: '11g', carbs: '12g', protein: '8g' },
-    userEvidence: { kcal: 90, sugar: '5g', carbs: '5g', protein: '18g', delta: 'SKU Mismatch' },
-  },
-  {
-    id: '#REP-2024-876',
-    time: '2 hrs ago',
-    category: 'Reported Account',
-    severity: 'High',
-    entityName: 'Tyler Brooks (#US-652011)',
-    entityMeta: 'Active since Jan 2024',
-    entityIcon: 'person_alert',
-    reporter: 'Auto Security Bot',
-    reason: 'Excessive automated API scan requests and spam submission flags.',
-    status: 'Pending Triage',
-    assigned: 'Admin #03',
-  },
-  {
-    id: '#REP-2024-870',
-    time: 'Yesterday, 16:30',
-    category: 'Vision AI Log',
-    severity: 'Low',
-    entityName: 'Grilled Salmon & Asparagus',
-    entityMeta: 'Vision Scan ID: #VS-901',
-    entityIcon: 'psychology',
-    reporter: 'Elena Rostova',
-    reason: 'AI recognized salmon as grilled chicken breast portion.',
-    status: 'Resolved',
-    assigned: 'AI QA Team',
-  },
-  {
-    id: '#REP-2024-868',
-    time: 'Yesterday, 11:15',
-    category: 'Food Inaccuracy',
-    severity: 'Medium',
-    entityName: 'Organic Hass Avocado',
-    entityMeta: '150g USDA Standard Spec',
-    entityIcon: 'eco',
-    reporter: 'Amira Al-Mansoor',
-    reason: 'Portion size grammage default was set to 50g instead of standard 150g whole fruit.',
-    status: 'Resolved',
-    assigned: 'Admin #02',
-  },
-];
 
 export function ReportsManagementPage() {
   const navigate = useNavigate();
@@ -167,6 +94,7 @@ export function ReportsManagementPage() {
     const q = search.trim().toLowerCase();
     return reports.filter((r) => {
       if (tab === 'Food & Nutrition Inaccuracies' && r.category !== 'Food Inaccuracy') return false;
+      if (tab === 'Vision AI & Feedback' && r.category !== 'Vision AI Log') return false;
       if (tab === 'Barcode Mismatch' && r.category !== 'Barcode Mismatch') return false;
       if (tab === 'Account & Abuse Flags' && r.category !== 'Reported Account') return false;
       if (tab === 'Resolved Archive' && r.status !== 'Resolved') return false;
@@ -228,7 +156,7 @@ export function ReportsManagementPage() {
         <div className="flex items-center gap-space-sm self-start md:self-auto">
           <button
             type="button"
-            onClick={() => showToast('Triage queue auto-assignment rules opened.', 'info')}
+            onClick={() => navigate('/admin/settings')}
             className="h-10 px-space-md rounded-xl bg-surface-container-low text-on-surface font-label-md text-label-md hover:bg-surface-container flex items-center gap-space-xs transition-colors shadow-sm cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px] text-outline">tune</span>
@@ -236,27 +164,34 @@ export function ReportsManagementPage() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              const newId = `#REP-2024-${Math.floor(885 + Math.random() * 100)}`;
-              setReports((prev) => [
-                {
-                  id: newId,
+            onClick={async () => {
+              try {
+                const created = await createInternalReport({
+                  reportType: 'food_inaccuracy',
+                  severity: 'medium',
+                  targetEntity: 'food_products',
+                  description: 'Internal nutritional label consistency verification requested.',
+                });
+                const mapped: ReportItem = {
+                  id: created.id,
                   time: 'Just now',
                   category: 'Food Inaccuracy',
                   severity: 'Medium',
-                  entityName: 'Internal QA Audit Item',
-                  entityMeta: 'Manual Admin Escalation',
+                  entityName: 'food_products',
+                  entityMeta: `ID #${created.id.slice(0, 6).toUpperCase()}`,
                   entityIcon: 'flag',
-                  reporter: 'System Admin',
-                  reason: 'Internal nutritional label consistency verification requested.',
+                  reporter: created.reporterName,
+                  reason: created.description,
                   status: 'Pending Triage',
-                  assigned: 'Admin #01',
-                },
-                ...prev,
-              ]);
-              setSelectedId(newId);
-              setDrawerOpen(true);
-              showToast(`Created internal incident ${newId}.`);
+                  assigned: 'Admin Team',
+                };
+                setReports((prev) => [mapped, ...prev]);
+                setSelectedId(created.id);
+                setDrawerOpen(true);
+                showToast(`Created internal incident #${created.id.slice(0, 6).toUpperCase()} in Supabase.`);
+              } catch (err) {
+                showToast(`Failed to create incident: ${String(err)}`, 'error');
+              }
             }}
             className="h-10 px-space-md rounded-xl bg-secondary text-on-secondary font-label-md text-label-md hover:bg-secondary/90 flex items-center gap-space-xs transition-colors shadow-sm cursor-pointer"
           >
@@ -276,19 +211,19 @@ export function ReportsManagementPage() {
               </span>
               <div className="flex items-baseline gap-2 mt-1">
                 <span className="font-metric-display text-metric-display text-on-surface">
-                  {reports.filter((r) => r.status === 'Pending Triage').length + 1}
+                  {reports.filter((r) => r.status === 'Pending Triage').length}
                 </span>
                 <span className="font-body-md text-on-surface-variant">Reports</span>
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-error animate-ping" />
-              Immediate Action
+              {reports.some((r) => r.status === 'Pending Triage') ? 'Needs Review' : 'Clear'}
             </span>
           </div>
           <div className="mt-4 pt-2 text-on-surface-variant font-body-sm flex items-center gap-1">
             <span className="material-symbols-outlined text-[16px] text-error">timer</span>
-            Avg response time: 24 mins
+            Live Supabase queue
           </div>
         </div>
 
@@ -296,20 +231,21 @@ export function ReportsManagementPage() {
           <div className="flex items-start justify-between">
             <div>
               <span className="font-label-sm text-label-sm uppercase tracking-wider text-outline">
-                In Progress
+                Under Review
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="font-metric-display text-metric-display text-on-surface">8</span>
+                <span className="font-metric-display text-metric-display text-on-surface">
+                  {reports.filter((r) => r.status === 'Under Review').length}
+                </span>
                 <span className="font-body-md text-on-surface-variant">Reports</span>
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm">
-              Assigned to Admins
+              In Progress
             </span>
           </div>
           <div className="mt-4 pt-2 text-on-surface-variant font-body-sm flex items-center justify-between">
-            <span>4 Staff actively reviewing</span>
-            <span className="text-tertiary font-medium">Stable</span>
+            <span>Synced with `user_reports`</span>
           </div>
         </div>
 
@@ -317,20 +253,21 @@ export function ReportsManagementPage() {
           <div className="flex items-start justify-between">
             <div>
               <span className="font-label-sm text-label-sm uppercase tracking-wider text-outline">
-                Resolved Today
+                Resolved
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="font-metric-display text-metric-display text-on-surface">24</span>
+                <span className="font-metric-display text-metric-display text-on-surface">
+                  {reports.filter((r) => r.status === 'Resolved').length}
+                </span>
                 <span className="font-body-md text-on-surface-variant">Reports</span>
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-primary-fixed text-on-primary-fixed-variant font-label-sm text-label-sm">
-              +14% speed
+              Completed
             </span>
           </div>
           <div className="mt-4 pt-2 text-on-surface-variant font-body-sm flex items-center justify-between">
-            <span>100% verified DB patches</span>
-            <span className="text-primary font-medium">Optimal</span>
+            <span>Verified resolutions</span>
           </div>
         </div>
 
@@ -338,20 +275,21 @@ export function ReportsManagementPage() {
           <div className="flex items-start justify-between">
             <div>
               <span className="font-label-sm text-label-sm uppercase tracking-wider text-outline">
-                Flagged Items (30d)
+                Total Reports
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="font-metric-display text-metric-display text-on-surface">182</span>
+                <span className="font-metric-display text-metric-display text-on-surface">
+                  {reports.length}
+                </span>
                 <span className="font-body-md text-on-surface-variant">Reports</span>
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm">
-              94% satisfaction
+              Live DB
             </span>
           </div>
           <div className="mt-4 pt-2 text-on-surface-variant font-body-sm flex items-center justify-between">
-            <span>128 foods revised</span>
-            <span className="font-medium">Audited</span>
+            <span>{reports.filter((r) => r.status === 'Dismissed').length} dismissed</span>
           </div>
         </div>
       </div>
@@ -361,6 +299,7 @@ export function ReportsManagementPage() {
         <div className="flex items-center gap-2 overflow-x-auto pb-space-sm mb-space-md">
           {[
             'All Reports',
+            'Vision AI & Feedback',
             'Food & Nutrition Inaccuracies',
             'Barcode Mismatch',
             'Account & Abuse Flags',
@@ -446,26 +385,45 @@ export function ReportsManagementPage() {
               <button
                 type="button"
                 disabled={checkedIds.length === 0}
-                onClick={() => {
-                  showToast(`Assigned ${checkedIds.length} report(s) to Admin #01.`);
-                  setCheckedIds([]);
+                onClick={async () => {
+                  try {
+                    await Promise.all(
+                      checkedIds.map((id) => updateLiveReportStatus(id, 'resolved'))
+                    );
+                    setReports((prev) =>
+                      prev.map((r) =>
+                        checkedIds.includes(r.id) ? { ...r, status: 'Resolved' } : r
+                      )
+                    );
+                    showToast(`Resolved ${checkedIds.length} report(s) in Supabase.`);
+                    setCheckedIds([]);
+                  } catch (err) {
+                    showToast(`Bulk resolve failed: ${String(err)}`, 'error');
+                  }
                 }}
                 className="h-9 px-3 rounded-xl bg-surface-container-lowest border border-[#E2E8F0] text-on-surface font-label-sm text-label-sm flex items-center gap-1.5 hover:bg-surface-container-high transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[16px]">assign_later</span>
-                <span>Assign Admin</span>
+                <span className="material-symbols-outlined text-[16px]">check_circle</span>
+                <span>Bulk Resolve</span>
               </button>
               <button
                 type="button"
                 disabled={checkedIds.length === 0}
-                onClick={() => {
-                  setReports((prev) =>
-                    prev.map((r) =>
-                      checkedIds.includes(r.id) ? { ...r, status: 'Dismissed' } : r
-                    )
-                  );
-                  showToast(`Dismissed ${checkedIds.length} report(s).`, 'warning');
-                  setCheckedIds([]);
+                onClick={async () => {
+                  try {
+                    await Promise.all(
+                      checkedIds.map((id) => updateLiveReportStatus(id, 'dismissed'))
+                    );
+                    setReports((prev) =>
+                      prev.map((r) =>
+                        checkedIds.includes(r.id) ? { ...r, status: 'Dismissed' } : r
+                      )
+                    );
+                    showToast(`Dismissed ${checkedIds.length} report(s) in Supabase.`, 'warning');
+                    setCheckedIds([]);
+                  } catch (err) {
+                    showToast(`Bulk dismiss failed: ${String(err)}`, 'error');
+                  }
                 }}
                 className="h-9 px-3 rounded-xl bg-surface-container-lowest border border-[#E2E8F0] text-on-surface font-label-sm text-label-sm flex items-center gap-1.5 hover:bg-surface-container-high transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
@@ -596,31 +554,9 @@ export function ReportsManagementPage() {
           </div>
           <div className="px-space-md py-3 flex flex-wrap items-center justify-between gap-space-md border-t border-[#E2E8F0]/80 bg-surface-container-low/50">
             <span className="font-body-sm text-body-sm text-on-surface-variant">
-              Showing <span className="font-semibold text-on-surface">1 to {filtered.length}</span> of{' '}
-              <span className="font-semibold text-on-surface">35</span> open reports
+              Showing <span className="font-semibold text-on-surface">{filtered.length}</span> of{' '}
+              <span className="font-semibold text-on-surface">{reports.length}</span> live reports
             </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                className="w-8 h-8 rounded-lg bg-primary text-on-primary font-label-sm font-semibold cursor-pointer"
-              >
-                1
-              </button>
-              <button
-                type="button"
-                onClick={() => showToast('Loaded page 2 of reports queue (Sample)', 'info')}
-                className="w-8 h-8 rounded-lg text-on-surface hover:bg-surface-container-high font-label-sm cursor-pointer"
-              >
-                2
-              </button>
-              <button
-                type="button"
-                onClick={() => showToast('Loaded page 3 of reports queue (Sample)', 'info')}
-                className="w-8 h-8 rounded-lg text-on-surface hover:bg-surface-container-high font-label-sm cursor-pointer"
-              >
-                3
-              </button>
-            </div>
           </div>
         </div>
 

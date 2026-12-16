@@ -3,64 +3,24 @@ import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import {
+  downloadTextFile,
+  fetchOverviewChartSeries,
   fetchOverviewDashboardData,
   formatRelativeTime,
   type LiveAuditRow,
   type LiveReportRow,
   type LiveSubmissionRow,
+  type OverviewChartSeries,
   type OverviewMetrics,
 } from '../services/adminApi';
 
 type RangeKey = '7 Days' | '30 Days' | '90 Days' | '12 Months';
 
-const RANGE_DATA: Record<
-  RangeKey,
-  {
-    aiRate: string;
-    aiPct: string;
-    manualRate: string;
-    manualPct: string;
-    labels: string[];
-    primaryPath: string;
-    secondaryPath: string;
-  }
-> = {
-  '7 Days': {
-    aiRate: '19,120 / day',
-    aiPct: '(60.4%)',
-    manualRate: '12,530 / day',
-    manualPct: '(39.6%)',
-    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'],
-    primaryPath: 'M0,145 C110,120 220,95 340,75 C460,55 580,45 800,22',
-    secondaryPath: 'M0,180 C120,175 240,160 360,140 C480,120 620,115 800,98',
-  },
-  '30 Days': {
-    aiRate: '18,420 / day',
-    aiPct: '(58.2%)',
-    manualRate: '13,220 / day',
-    manualPct: '(41.8%)',
-    labels: ['Oct 01', 'Oct 07', 'Oct 14', 'Oct 21', 'Oct 28 (Today)'],
-    primaryPath: 'M0,130 C80,110 160,85 260,70 C350,55 430,90 520,60 C610,30 700,50 800,25',
-    secondaryPath: 'M0,170 C90,165 170,185 260,150 C340,115 420,135 510,120 C600,105 680,125 800,90',
-  },
-  '90 Days': {
-    aiRate: '16,940 / day',
-    aiPct: '(55.8%)',
-    manualRate: '13,410 / day',
-    manualPct: '(44.2%)',
-    labels: ['Aug', 'Late Aug', 'Sep', 'Late Sep', 'Oct (Today)'],
-    primaryPath: 'M0,165 C100,150 200,125 320,105 C440,85 560,65 800,32',
-    secondaryPath: 'M0,185 C100,180 220,170 360,155 C480,140 620,120 800,105',
-  },
-  '12 Months': {
-    aiRate: '14,800 / day',
-    aiPct: '(52.9%)',
-    manualRate: '13,180 / day',
-    manualPct: '(47.1%)',
-    labels: ['Q1', 'Q2', 'Q3', 'Q4 (Current)'],
-    primaryPath: 'M0,210 C150,185 300,140 480,95 C620,65 720,42 800,20',
-    secondaryPath: 'M0,205 C160,190 320,175 480,150 C620,135 720,120 800,100',
-  },
+const RANGE_DAYS: Record<RangeKey, number> = {
+  '7 Days': 7,
+  '30 Days': 30,
+  '90 Days': 90,
+  '12 Months': 365,
 };
 
 export function AdminDashboardPage() {
@@ -83,6 +43,19 @@ export function AdminDashboardPage() {
   const [recentSubmissions, setRecentSubmissions] = useState<LiveSubmissionRow[]>([]);
   const [recentReports, setRecentReports] = useState<LiveReportRow[]>([]);
   const [recentLogs, setRecentLogs] = useState<LiveAuditRow[]>([]);
+  const [chart, setChart] = useState<OverviewChartSeries>({
+    aiTotal: 0,
+    manualTotal: 0,
+    aiRateLabel: '0 total',
+    aiPctLabel: '(0%)',
+    manualRateLabel: '0 total',
+    manualPctLabel: '(0%)',
+    labels: ['—', 'Today'],
+    primaryPath: 'M0,240 L800,240',
+    secondaryPath: 'M0,240 L800,240',
+    lastPointPrimary: { x: 800, y: 240 },
+    lastPointSecondary: { x: 800, y: 240 },
+  });
 
   useEffect(() => {
     let active = true;
@@ -105,8 +78,38 @@ export function AdminDashboardPage() {
     };
   }, [showToast]);
 
-  const chart = RANGE_DATA[range];
+  useEffect(() => {
+    let active = true;
+    fetchOverviewChartSeries(RANGE_DAYS[range])
+      .then((series) => {
+        if (active) setChart(series);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [range]);
+
   const pendingTotal = metrics.pendingSubmissions + metrics.pendingReports;
+
+  const handleExportSummary = () => {
+    const csv = [
+      'Metric,Value',
+      `Range,${range}`,
+      `Total Users,${metrics.totalUsers}`,
+      `Active Users,${metrics.activeUsers}`,
+      `Total Food Logs,${metrics.totalFoodLogs}`,
+      `Total AI Scans,${metrics.totalScans}`,
+      `Mean Vision Confidence %,${metrics.avgConfidencePct}`,
+      `Verified Products,${metrics.verifiedProducts}`,
+      `Pending Submissions,${metrics.pendingSubmissions}`,
+      `Pending Reports,${metrics.pendingReports}`,
+      `AI Scans in Range,${chart.aiTotal}`,
+      `Manual Logs in Range,${chart.manualTotal}`,
+    ].join('\n');
+    downloadTextFile(`sehati_admin_summary_${RANGE_DAYS[range]}d.csv`, csv);
+    showToast(`Exported live Admin Summary (${range}) as CSV.`);
+  };
 
   return (
     <div className="px-4 lg:px-space-lg py-space-lg flex flex-col w-full gap-space-lg max-w-[1600px] mx-auto">
@@ -155,7 +158,7 @@ export function AdminDashboardPage() {
           </div>
           <button
             type="button"
-            onClick={() => showToast(`Exported Admin Summary (${range}) as CSV.`)}
+            onClick={handleExportSummary}
             className="h-10 flex items-center gap-space-xs bg-surface-container-lowest hover:bg-surface-container-low text-on-surface px-space-md rounded-xl font-label-md text-label-md shadow-sm border border-[#E2E8F0] transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px] text-outline">download</span>
@@ -315,12 +318,12 @@ export function AdminDashboardPage() {
                   <span className="px-2 py-0.5 bg-surface-container text-on-surface-variant rounded text-[11px] font-label-sm">
                     Dual Stream
                   </span>
-                  <span className="px-2 py-0.5 bg-surface-container text-outline rounded text-[11px] font-label-sm">
-                    Illustrative Sample Data
+                  <span className="px-2 py-0.5 bg-primary-fixed text-on-primary-fixed rounded text-[11px] font-label-sm">
+                    {t('Live DB', 'مباشر')}
                   </span>
                 </div>
                 <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                  Automated visual AI detections vs manual nutrition input over selected period
+                  Automated visual AI detections vs non-AI nutrition entries from Supabase ({range})
                 </p>
               </div>
               <div className="flex items-center bg-surface-container-low p-1 rounded-xl">
@@ -348,21 +351,21 @@ export function AdminDashboardPage() {
                 <div className="flex items-baseline gap-1.5">
                   <span className="font-label-md text-label-md text-on-surface">AI Vision Scans</span>
                   <span className="font-body-sm text-body-sm text-primary font-semibold">
-                    {chart.aiRate}
+                    {chart.aiRateLabel}
                   </span>
-                  <span className="font-body-sm text-body-sm text-outline">{chart.aiPct}</span>
+                  <span className="font-body-sm text-body-sm text-outline">{chart.aiPctLabel}</span>
                 </div>
               </div>
               <div className="flex items-center gap-space-xs">
                 <span className="w-3 h-3 rounded-full bg-tertiary-container inline-block" />
                 <div className="flex items-baseline gap-1.5">
                   <span className="font-label-md text-label-md text-on-surface">
-                    Manual Food Entries
+                    Manual / Other Entries
                   </span>
                   <span className="font-body-sm text-body-sm text-tertiary font-semibold">
-                    {chart.manualRate}
+                    {chart.manualRateLabel}
                   </span>
-                  <span className="font-body-sm text-body-sm text-outline">{chart.manualPct}</span>
+                  <span className="font-body-sm text-body-sm text-outline">{chart.manualPctLabel}</span>
                 </div>
               </div>
             </div>
@@ -388,10 +391,10 @@ export function AdminDashboardPage() {
                 <line stroke="#eaedff" strokeDasharray="4 4" strokeWidth="1" x1="0" x2="800" y1="80" y2="80" />
                 <line stroke="#eaedff" strokeDasharray="4 4" strokeWidth="1" x1="0" x2="800" y1="140" y2="140" />
                 <line stroke="#eaedff" strokeDasharray="4 4" strokeWidth="1" x1="0" x2="800" y1="200" y2="200" />
-                <line stroke="#bccac0" strokeWidth="1" x1="0" x2="800" y1="250" y2="250" />
+                <line stroke="#bccac0" strokeWidth="1" x1="0" x2="800" y1="240" y2="240" />
 
                 <path
-                  d={`${chart.secondaryPath} L800,250 L0,250 Z`}
+                  d={`${chart.secondaryPath} L800,240 L0,240 Z`}
                   fill="url(#tertiaryAreaGrad)"
                 />
                 <path
@@ -402,7 +405,7 @@ export function AdminDashboardPage() {
                   strokeWidth="3"
                 />
                 <path
-                  d={`${chart.primaryPath} L800,250 L0,250 Z`}
+                  d={`${chart.primaryPath} L800,240 L0,240 Z`}
                   fill="url(#primaryAreaGrad)"
                 />
                 <path
@@ -412,13 +415,26 @@ export function AdminDashboardPage() {
                   strokeLinecap="round"
                   strokeWidth="3.5"
                 />
-                <circle cx="520" cy="60" fill="#006948" r="5" stroke="#ffffff" strokeWidth="2" />
-                <circle cx="520" cy="120" fill="#6063ee" r="5" stroke="#ffffff" strokeWidth="2" />
-                <circle cx="800" cy="25" fill="#006948" r="5" stroke="#ffffff" strokeWidth="2" />
+                <circle
+                  cx={chart.lastPointPrimary.x}
+                  cy={chart.lastPointPrimary.y}
+                  fill="#006948"
+                  r="5"
+                  stroke="#ffffff"
+                  strokeWidth="2"
+                />
+                <circle
+                  cx={chart.lastPointSecondary.x}
+                  cy={chart.lastPointSecondary.y}
+                  fill="#6063ee"
+                  r="5"
+                  stroke="#ffffff"
+                  strokeWidth="2"
+                />
               </svg>
               <div className="flex justify-between text-outline font-label-sm text-[11px] pt-2 px-1">
-                {chart.labels.map((lbl) => (
-                  <span key={lbl}>{lbl}</span>
+                {chart.labels.map((lbl, idx) => (
+                  <span key={`${lbl}-${idx}`}>{lbl}</span>
                 ))}
               </div>
             </div>
@@ -427,8 +443,8 @@ export function AdminDashboardPage() {
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="material-symbols-outlined text-primary text-[20px]">insights</span>
                 <span className="font-body-sm text-body-sm text-on-surface">
-                  AI recognition logs jumped <strong>+22.4%</strong> following the v2.4 mobile update
-                  release.
+                  Recorded <strong>{chart.aiTotal}</strong> AI vision scans and{' '}
+                  <strong>{chart.manualTotal}</strong> manual/barcode logs in the selected {range} window.
                 </span>
               </div>
               <button

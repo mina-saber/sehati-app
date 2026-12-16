@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { INITIAL_NOTIFICATIONS, SEARCHABLE_ENTITIES, type HeaderNotification } from '../data/mockData';
+import { SEARCHABLE_ENTITIES, type HeaderNotification } from '../data/mockData';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
-import { fetchSidebarBadgeCounts } from '../services/adminApi';
+import { fetchAdminNotifications, fetchSidebarBadgeCounts } from '../services/adminApi';
 
 interface NavItem {
   label: string;
@@ -101,7 +101,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [notifications, setNotifications] = useState<HeaderNotification[]>(INITIAL_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<HeaderNotification[]>([]);
   const [badgeCounts, setBadgeCounts] = useState({ pendingSubmissions: 0, pendingReports: 0 });
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -122,6 +122,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     setProfileOpen(false);
     void fetchSidebarBadgeCounts()
       .then((counts) => setBadgeCounts(counts))
+      .catch(() => {});
+    void fetchAdminNotifications()
+      .then((items) => setNotifications(items))
       .catch(() => {});
   }, [location.pathname]);
 

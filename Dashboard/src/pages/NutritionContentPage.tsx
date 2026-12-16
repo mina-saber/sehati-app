@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
-import { createMealWithRecipe, fetchMealsAndRecipes } from '../services/adminApi';
+import { createMealWithRecipe, fetchMealsAndRecipes, updateMealVisibility } from '../services/adminApi';
 
 interface ArticleItem {
   id: string;
@@ -19,148 +19,74 @@ interface ArticleItem {
   summary: string;
 }
 
-const INITIAL_ARTICLES: ArticleItem[] = [
-  {
-    id: 'a1',
-    title: 'Understanding Macronutrient Ratios for Sustainable Weight Loss',
-    pillar: 'Weight Management',
-    readTime: '5 min read',
-    lang: 'EN + AR',
-    author: 'SEHATI Clinical Team',
-    credential: 'Dietary Board Lead',
-    initials: 'SC',
-    reads: '48,210',
-    status: 'Published',
-    modified: 'Oct 12, 2024',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCPPRDGRL6xyKJXIzkldL1wbLhwsJAa3c3dTK-hmTYRz4b1ul40x6RfCIRuuCNt6k-iYaibM4FsCAkkHDimWhuA1YVm2PkHG-F4KCWYQoAROTmpLrAorumw3rjnAbfpbPj261B30XK_Gl0tjTITqxSgQzd9Io_MooDi2RhOyAteNg8z4dLBoGHu1HM6AgyYfKB7gtK3FUUNNZqJbqpOscpLWRBucKTr69UCtGK-Fero',
-    summary:
-      'Caloric restriction alone often leads to muscle catabolism and metabolic slowdown. By calibrating your macronutrient distribution, your body preserves lean tissue while mobilizing stored lipid reserves...',
-  },
-  {
-    id: 'a2',
-    title: 'The Definitive Guide to Dietary Fiber & Gut Health',
-    pillar: 'Macronutrients',
-    readTime: '7 min read',
-    lang: 'EN',
-    author: 'Dr. Reem Al-Fassi',
-    credential: 'Gastroenterologist MD',
-    initials: 'RA',
-    reads: '34,180',
-    status: 'Published',
-    modified: 'Oct 08, 2024',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBl5v-a1wVQG9O4EnBlcoPn-_LkNiqzPX2AwDTakfjgC3nNxnjEO9LSkatvHN0F78MKvSlbG-SRMkw-Bq8UZHN8pga2jVx_xBXpAdFK-xMapZTcYFGtyThWHzLNs42Mvir4uSNXaT80weV1gd8JI2lhsJVzdni1MsFzATYIgFd5qU_Q860zl_I50S3BhRM_GMjxPpauGrd1LGVW7sZ3_HILco4LcY99NThJOUo4TlDI',
-    summary:
-      'Soluble and insoluble fibers modulate glycemic response, support short-chain fatty acid production, and improve satiety signaling across daily meal windows.',
-  },
-  {
-    id: 'a3',
-    title: 'Optimizing Protein Intake Around Resistance Training',
-    pillar: 'Fitness & Muscle',
-    readTime: '4 min read',
-    lang: 'EN + AR',
-    author: 'Sports Nutrition Specialist',
-    credential: 'Performance Lead',
-    initials: 'SN',
-    reads: '29,400',
-    status: 'Published',
-    modified: 'Sep 28, 2024',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuD5k44iiPRrzp0Z3-Mq6o1JU1Q0dNVJ3sKY3r6i21XbxDyl75ONlQPvKpz8W8Aux5TqvCveWeZInjkpSkjZnea-HpFxHhahPfWHa1016b7R8dnxU7Z6tWuBe6ehFxVDlVQagl-dxGH828qMpQ3BdWwAXthSJOSMwiwOdW8d1euLTtlO3cg63kLnU1jut8yzyrgXYCeuRJba7fpq5S8LInl8MrA9xL2mLbQfgXSW4cXq',
-    summary:
-      'Distributing 25–40g of leucine-rich protein every 3–4 hours maximizes myofibrillar protein synthesis and speeds muscular recovery.',
-  },
-  {
-    id: 'a4',
-    title: 'Intermittent Fasting & Caloric Deficits: Myths vs Science',
-    pillar: 'Weight Management',
-    readTime: '8 min read',
-    lang: 'EN',
-    author: 'Nutrition Research Lead',
-    credential: 'Metabolic PhD',
-    initials: 'NL',
-    reads: '—',
-    status: 'Draft (Review)',
-    modified: 'Yesterday, 18:42',
-    summary:
-      'Time-restricted feeding aligns circadian insulin sensitivity, though total weekly energy balance remains the primary driver of fat mass reduction.',
-  },
-];
-
-const MEALS_CATALOG = [
-  {
-    name: 'Mediterranean Salmon Quinoa Bowl',
-    type: 'Clinical Meal • High Protein',
-    ingredients: 'Salmon fillet, quinoa, cucumber, cherry tomatoes, kalamata olives, feta',
-    serving: '380g / 1 bowl',
-    kcal: 520,
-    p: 42,
-    c: 38,
-    f: 18,
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCPPRDGRL6xyKJXIzkldL1wbLhwsJAa3c3dTK-hmTYRz4b1ul40x6RfCIRuuCNt6k-iYaibM4FsCAkkHDimWhuA1YVm2PkHG-F4KCWYQoAROTmpLrAorumw3rjnAbfpbPj261B30XK_Gl0tjTITqxSgQzd9Io_MooDi2RhOyAteNg8z4dLBoGHu1HM6AgyYfKB7gtK3FUUNNZqJbqpOscpLWRBucKTr69UCtGK-Fero',
-  },
-  {
-    name: 'Greek Grilled Chicken Salad',
-    type: 'Recipe • Keto / Low Carb',
-    ingredients: 'Herb grilled chicken breast, romaine lettuce, oregano, extra virgin olive oil',
-    serving: '320g / 1 plate',
-    kcal: 410,
-    p: 46,
-    c: 12,
-    f: 16,
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBl5v-a1wVQG9O4EnBlcoPn-_LkNiqzPX2AwDTakfjgC3nNxnjEO9LSkatvHN0F78MKvSlbG-SRMkw-Bq8UZHN8pga2jVx_xBXpAdFK-xMapZTcYFGtyThWHzLNs42Mvir4uSNXaT80weV1gd8JI2lhsJVzdni1MsFzATYIgFd5qU_Q860zl_I50S3BhRM_GMjxPpauGrd1LGVW7sZ3_HILco4LcY99NThJOUo4TlDI',
-  },
-  {
-    name: 'Avocado Poached Egg Toast',
-    type: 'Breakfast Meal • Heart Healthy',
-    ingredients: 'Sourdough rye bread, 2 free-range eggs, crushed hass avocado, chia seeds',
-    serving: '210g / 2 slices',
-    kcal: 360,
-    p: 18,
-    c: 28,
-    f: 20,
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDg4Fnx9PDwLROXIO4oH8yDMLDubcnWDlyYwpiEg_t5q_oZHk-aDKo_Madq7ixEKe2nrJz4Cyzfv-vmKoYvQQmLGxZ-9nb_wQl2K9CzFyO8T8TqNTbniU94d78x3NTdySbWE__NkbGweQIe7BJsJa6YTTdAD45MeqIuK1UKB_mkPUlrX7VSKQHe4ohOAyPO2PWhIzW5O_fPkQQDs9snvggDW8SFedwytO2WrYueF9wF',
-  },
-];
-
 export function NutritionContentPage() {
   const { showToast } = useToast();
-  const [articles, setArticles] = useState<ArticleItem[]>(INITIAL_ARTICLES);
-  const [activeCategory, setActiveCategory] = useState('Nutrition Articles');
+  const [articles, setArticles] = useState<ArticleItem[]>([]);
+  const [activeCategory, setActiveCategory] = useState('Meals');
   const [search, setSearch] = useState('');
-  const [selectedArticleId, setSelectedArticleId] = useState('a1');
+  const [selectedArticleId, setSelectedArticleId] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
 
-  const [formTitle, setFormTitle] = useState('Understanding Macronutrient Ratios for Sustainable Weight Loss');
+  const [formTitle, setFormTitle] = useState('');
   const [formPillar, setFormPillar] = useState('Weight Management');
   const [formAuthor, setFormAuthor] = useState('SEHATI Clinical Team');
-  const [formSummary, setFormSummary] = useState(
-    'Calibrating macronutrient distribution preserves lean tissue while optimizing lipid mobilization.'
-  );
+  const [formSummary, setFormSummary] = useState('');
   const [formType, setFormType] = useState<'Nutrition Article' | 'Clinical Guide'>('Nutrition Article');
   const [formReadTime, setFormReadTime] = useState('5 min read');
   const [formLangEn, setFormLangEn] = useState(true);
   const [formLangAr, setFormLangAr] = useState(true);
-  const [formGoal, setFormGoal] = useState('Fat Loss & Metabolic Conditioning');
-  const [formTags, setFormTags] = useState('#macros, #protein, #diet, #weightloss');
-  const [mealsCatalog, setMealsCatalog] = useState(MEALS_CATALOG);
+  const [formGoal, setFormGoal] = useState('Balanced Nutrition');
+  const [formTags, setFormTags] = useState('#nutrition, #macros');
+  const [mealsCatalog, setMealsCatalog] = useState<
+    {
+      name: string;
+      type: string;
+      ingredients: string;
+      serving: string;
+      kcal: number;
+      p: number;
+      c: number;
+      f: number;
+      img: string;
+    }[]
+  >([]);
 
   useEffect(() => {
     let active = true;
     fetchMealsAndRecipes()
       .then((rows) => {
-        if (!active || rows.length === 0) return;
-        setMealsCatalog(
-          rows.map((m) => ({
-            name: m.title,
-            type: `${m.slotType || 'Meal'} • ${m.dietaryTags.join(', ') || 'Balanced'}`,
-            ingredients: m.recipeInstructions || m.description || 'Verified SEHATI meal',
-            serving: m.prepTimeMinutes ? `${m.prepTimeMinutes} min prep` : '1 serving',
-            kcal: m.calories,
-            p: m.proteinG,
-            c: m.carbsG,
-            f: m.fatG,
-            img: m.imageUrl || MEALS_CATALOG[0].img,
-          }))
-        );
+        if (!active) return;
+        const mappedCatalog = rows.map((m) => ({
+          name: m.title,
+          type: `${m.slotType || 'Meal'} • ${m.dietaryTags.join(', ') || 'Balanced'}`,
+          ingredients: m.recipeInstructions || m.description || 'Verified SEHATI meal',
+          serving: m.prepTimeMinutes ? `${m.prepTimeMinutes} min prep` : '1 serving',
+          kcal: m.calories,
+          p: m.proteinG,
+          c: m.carbsG,
+          f: m.fatG,
+          img: m.imageUrl || '/sehati_logo.png',
+        }));
+        const mappedArticles: ArticleItem[] = rows.map((m) => ({
+          id: m.id,
+          title: m.title,
+          pillar: m.slotType || 'Balanced Nutrition',
+          readTime: m.prepTimeMinutes ? `${m.prepTimeMinutes} min prep` : '1 serving',
+          lang: 'EN + AR',
+          author: 'SEHATI Catalog',
+          credential: m.dietaryTags.join(', ') || 'Verified Meal',
+          initials: m.title.slice(0, 2).toUpperCase(),
+          reads: `${m.calories} kcal`,
+          status: m.isPublic ? 'Published' : 'Draft (Review)',
+          modified: new Date(m.createdAt).toLocaleDateString(),
+          img: m.imageUrl || undefined,
+          summary: m.recipeInstructions || m.description || 'Verified nutritional profile in Supabase.',
+        }));
+        setMealsCatalog(mappedCatalog);
+        setArticles(mappedArticles);
+        if (mappedArticles.length > 0) {
+          setSelectedArticleId((prev) => prev || mappedArticles[0].id);
+        }
       })
       .catch(() => {});
     return () => {
@@ -189,7 +115,7 @@ export function NutritionContentPage() {
       reads: asDraft ? '—' : '120',
       status: asDraft ? 'Draft (Review)' : 'Published',
       modified: 'Just now',
-      img: articles[0].img,
+      img: articles[0]?.img,
       summary: formSummary,
     };
     if (!asDraft) {
@@ -253,10 +179,9 @@ export function NutritionContentPage() {
       {/* Category Tabs */}
       <div className="flex items-center gap-2 p-1.5 bg-surface-container-low rounded-2xl w-full max-w-2xl border border-[#E2E8F0] shadow-sm overflow-x-auto">
         {[
-          { name: 'Meals', count: 42, icon: 'lunch_dining' },
-          { name: 'Recipes', count: 58, icon: 'skillet' },
-          { name: 'Nutrition Articles', count: 91, icon: 'article' },
-          { name: 'Nutrition Guides', count: 35, icon: 'menu_book' },
+          { name: 'Meals', count: mealsCatalog.length, icon: 'lunch_dining' },
+          { name: 'Published', count: articles.filter((a) => a.status === 'Published').length, icon: 'skillet' },
+          { name: 'Drafts', count: articles.filter((a) => a.status !== 'Published').length, icon: 'article' },
         ].map((tab) => {
           const isAct = activeCategory === tab.name;
           return (
@@ -284,17 +209,17 @@ export function NutritionContentPage() {
         })}
       </div>
 
-      {/* KPI Grid */}
+      {/* Live KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-space-md">
         <div className="p-space-lg rounded-2xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex flex-col justify-between">
           <div className="flex items-start justify-between">
             <div>
               <span className="font-label-sm uppercase tracking-wider text-outline block mb-1">
-                Published Guides &amp; Meals
+                Published Meals &amp; Guides
               </span>
               <div className="flex items-baseline gap-2">
                 <span className="font-metric-display text-metric-display text-on-surface font-bold">
-                  186
+                  {articles.filter((a) => a.status === 'Published').length}
                 </span>
                 <span className="font-label-sm text-primary font-semibold">Live in app</span>
               </div>
@@ -304,7 +229,7 @@ export function NutritionContentPage() {
             </div>
           </div>
           <span className="mt-4 font-body-sm text-on-surface-variant">
-            98.4% clinical validation score
+            Synced with Supabase `meals`
           </span>
         </div>
 
@@ -312,13 +237,13 @@ export function NutritionContentPage() {
           <div className="flex items-start justify-between">
             <div>
               <span className="font-label-sm uppercase tracking-wider text-outline block mb-1">
-                Drafts &amp; In-Review
+                Drafts / Hidden
               </span>
               <div className="flex items-baseline gap-2">
                 <span className="font-metric-display text-metric-display text-on-surface font-bold">
-                  5
+                  {articles.filter((a) => a.status !== 'Published').length}
                 </span>
-                <span className="font-label-sm text-tertiary font-semibold">Pending approval</span>
+                <span className="font-label-sm text-tertiary font-semibold">Not public</span>
               </div>
             </div>
             <div className="w-10 h-10 rounded-xl bg-tertiary-container/20 text-tertiary flex items-center justify-center">
@@ -326,7 +251,7 @@ export function NutritionContentPage() {
             </div>
           </div>
           <span className="mt-4 font-body-sm text-on-surface-variant">
-            2 scheduled for next release
+            Private / pending publish
           </span>
         </div>
 
@@ -334,21 +259,23 @@ export function NutritionContentPage() {
           <div className="flex items-start justify-between">
             <div>
               <span className="font-label-sm uppercase tracking-wider text-outline block mb-1">
-                Total Reader Views
+                Avg Meal Calories
               </span>
               <div className="flex items-baseline gap-2">
                 <span className="font-metric-display text-metric-display text-on-surface font-bold">
-                  420.5k
+                  {mealsCatalog.length > 0
+                    ? Math.round(mealsCatalog.reduce((a, b) => a + b.kcal, 0) / mealsCatalog.length)
+                    : 0}
                 </span>
-                <span className="font-label-sm text-secondary font-semibold">+18.4%</span>
+                <span className="font-label-sm text-secondary font-semibold">kcal</span>
               </div>
             </div>
             <div className="w-10 h-10 rounded-xl bg-secondary-container/30 text-secondary flex items-center justify-center">
-              <span className="material-symbols-outlined text-[22px]">visibility</span>
+              <span className="material-symbols-outlined text-[22px]">local_fire_department</span>
             </div>
           </div>
           <span className="mt-4 font-body-sm text-on-surface-variant">
-            Mobile impressions this month
+            Across {mealsCatalog.length} catalog recipes
           </span>
         </div>
 
@@ -356,22 +283,19 @@ export function NutritionContentPage() {
           <div className="flex items-start justify-between">
             <div>
               <span className="font-label-sm uppercase tracking-wider text-outline block mb-1">
-                Top Health Pillar
+                Avg Meal Protein
               </span>
-              <span className="font-title-sm text-on-surface font-bold block">
-                Weight &amp; High-Protein
+              <span className="font-metric-display text-metric-display text-on-surface font-bold block">
+                {mealsCatalog.length > 0
+                  ? `${Math.round(mealsCatalog.reduce((a, b) => a + b.p, 0) / mealsCatalog.length)}g`
+                  : '0g'}
               </span>
-              <span className="font-label-sm text-primary font-semibold">34% of read time</span>
             </div>
             <div className="w-10 h-10 rounded-xl bg-primary-fixed text-on-primary-fixed flex items-center justify-center">
               <span className="material-symbols-outlined text-[22px]">pie_chart</span>
             </div>
           </div>
-          <div className="w-full bg-surface-container h-2 rounded-full overflow-hidden flex mt-3">
-            <div className="bg-primary h-full" style={{ width: '34%' }} />
-            <div className="bg-secondary-container h-full" style={{ width: '28%' }} />
-            <div className="bg-tertiary-container h-full" style={{ width: '22%' }} />
-          </div>
+          <span className="mt-4 font-body-sm text-on-surface-variant">Verified macro balance</span>
         </div>
       </div>
 
@@ -386,11 +310,11 @@ export function NutritionContentPage() {
                   Meals &amp; Recipes Catalog
                 </h2>
                 <p className="font-body-sm text-on-surface-variant">
-                  Clinically approved whole meals and recipes with precise macro metrics.
+                  Clinically approved whole meals and recipes served in the mobile app.
                 </p>
               </div>
               <span className="px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-label-sm text-xs">
-                100 Active Items
+                {mealsCatalog.length} Active Items
               </span>
             </div>
             <div className="overflow-x-auto">
@@ -549,6 +473,7 @@ export function NutritionContentPage() {
         </div>
 
         {/* Right: Interactive Live Mobile Preview */}
+        {previewArticle && (
         <div className="2xl:col-span-4 flex flex-col gap-space-md">
           <div className="bg-surface-container-lowest rounded-3xl p-space-md shadow-md border border-[#E2E8F0] flex flex-col">
             <div className="flex items-center justify-between pb-3 mb-3">
@@ -627,13 +552,20 @@ export function NutritionContentPage() {
             <div className="flex items-center gap-2 mt-4">
               <button
                 type="button"
-                onClick={() => {
-                  setArticles((prev) =>
-                    prev.map((a) =>
-                      a.id === previewArticle.id ? { ...a, status: 'Draft (Review)' } : a
-                    )
-                  );
-                  showToast('Reverted article to Draft.', 'info');
+                onClick={async () => {
+                  try {
+                    if (!previewArticle.id.startsWith('a-')) {
+                      await updateMealVisibility(previewArticle.id, false);
+                    }
+                    setArticles((prev) =>
+                      prev.map((a) =>
+                        a.id === previewArticle.id ? { ...a, status: 'Draft (Review)' } : a
+                      )
+                    );
+                    showToast('Reverted item to Draft in Supabase.', 'info');
+                  } catch (err) {
+                    showToast(`Failed to revert: ${String(err)}`, 'error');
+                  }
                 }}
                 className="flex-1 py-2 rounded-xl bg-surface-container text-on-surface hover:bg-surface-container-high font-label-sm text-xs font-semibold cursor-pointer"
               >
@@ -641,13 +573,20 @@ export function NutritionContentPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setArticles((prev) =>
-                    prev.map((a) =>
-                      a.id === previewArticle.id ? { ...a, status: 'Published' } : a
-                    )
-                  );
-                  showToast(`Pushed mobile update for "${previewArticle.title}".`);
+                onClick={async () => {
+                  try {
+                    if (!previewArticle.id.startsWith('a-')) {
+                      await updateMealVisibility(previewArticle.id, true);
+                    }
+                    setArticles((prev) =>
+                      prev.map((a) =>
+                        a.id === previewArticle.id ? { ...a, status: 'Published' } : a
+                      )
+                    );
+                    showToast(`Pushed live update for "${previewArticle.title}" to SEHATI App.`);
+                  } catch (err) {
+                    showToast(`Failed to publish: ${String(err)}`, 'error');
+                  }
                 }}
                 className="flex-1 py-2 rounded-xl bg-primary text-on-primary hover:bg-primary-container font-label-sm text-xs font-semibold shadow-sm cursor-pointer"
               >
@@ -656,6 +595,7 @@ export function NutritionContentPage() {
             </div>
           </div>
         </div>
+        )}
       </div>
 
       {/* Create Article / Guide Modal */}
@@ -822,7 +762,7 @@ export function NutritionContentPage() {
                 <span className="font-label-sm text-on-surface">Cover / Header Image</span>
                 <button
                   type="button"
-                  onClick={() => showToast('Cover image picker opened (Demo mode).', 'info')}
+                  onClick={() => showToast('Default meal photography is assigned automatically from the Supabase catalog.', 'info')}
                   className="w-full py-6 px-4 rounded-xl border-2 border-dashed border-[#E2E8F0] bg-surface-container-low/60 hover:bg-surface-container flex flex-col items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[28px] text-primary">

@@ -80,7 +80,15 @@ export function UserManagementPage() {
       .catch((err) => {
         if (active) showToast(`Failed to load users: ${String(err)}`, 'error');
       });
-    return () => {
+    const totalUsersCount = users.length;
+  const activeUsersCount = users.filter((u) => u.status === 'Active').length;
+  const inactiveUsersCount = users.filter((u) => u.status === 'Inactive').length;
+  const suspendedUsersCount = users.filter((u) => u.status === 'Suspended').length;
+  const activePct = totalUsersCount > 0 ? Math.round((activeUsersCount / totalUsersCount) * 1000) / 10 : 0;
+  const inactivePct = totalUsersCount > 0 ? Math.round((inactiveUsersCount / totalUsersCount) * 1000) / 10 : 0;
+  const suspendedPct = totalUsersCount > 0 ? Math.round((suspendedUsersCount / totalUsersCount) * 1000) / 10 : 0;
+
+  return () => {
       active = false;
     };
   }, [showToast]);
@@ -179,6 +187,14 @@ export function UserManagementPage() {
     showToast('Filters reset.', 'info');
   };
 
+  const totalUsersCount = users.length;
+  const activeUsersCount = users.filter((u) => u.status === 'Active').length;
+  const inactiveUsersCount = users.filter((u) => u.status === 'Inactive').length;
+  const suspendedUsersCount = users.filter((u) => u.status === 'Suspended').length;
+  const activePct = totalUsersCount > 0 ? Math.round((activeUsersCount / totalUsersCount) * 1000) / 10 : 0;
+  const inactivePct = totalUsersCount > 0 ? Math.round((inactiveUsersCount / totalUsersCount) * 1000) / 10 : 0;
+  const suspendedPct = totalUsersCount > 0 ? Math.round((suspendedUsersCount / totalUsersCount) * 1000) / 10 : 0;
+
   return (
     <div className="px-4 lg:px-space-lg py-space-lg flex flex-col w-full max-w-[1600px] mx-auto">
       {/* Top Context Header */}
@@ -208,14 +224,14 @@ export function UserManagementPage() {
             </span>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="font-metric-display text-metric-display text-on-surface font-bold leading-none">
-                42,850
+                {totalUsersCount.toLocaleString()}
               </span>
               <span className="font-label-sm text-label-sm text-primary flex items-center">
-                <span className="material-symbols-outlined text-[14px]">arrow_upward</span> +4.2%
+                Live DB
               </span>
             </div>
             <span className="font-body-sm text-body-sm text-on-surface-variant mt-1">
-              Registered global accounts
+              Registered accounts
             </span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center text-primary">
@@ -226,16 +242,16 @@ export function UserManagementPage() {
         <div className="p-space-md rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex items-center justify-between">
           <div className="flex flex-col">
             <span className="font-label-sm text-label-sm uppercase tracking-wider text-outline">
-              Active Trackers
+              Active Accounts
             </span>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="font-metric-display text-metric-display text-on-surface font-bold leading-none">
-                38,210
+                {activeUsersCount.toLocaleString()}
               </span>
-              <span className="font-label-sm text-label-sm text-primary font-semibold">89.2%</span>
+              <span className="font-label-sm text-label-sm text-primary font-semibold">{activePct}%</span>
             </div>
             <span className="font-body-sm text-body-sm text-on-surface-variant mt-1">
-              Logged meals &lt; 7 days
+              Active in Supabase
             </span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-primary-fixed text-on-primary-fixed flex items-center justify-center">
@@ -246,16 +262,16 @@ export function UserManagementPage() {
         <div className="p-space-md rounded-xl bg-surface-container-lowest shadow-sm border border-[#E2E8F0]/80 flex items-center justify-between">
           <div className="flex flex-col">
             <span className="font-label-sm text-label-sm uppercase tracking-wider text-outline">
-              Inactive (&gt;30d)
+              Inactive Accounts
             </span>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="font-metric-display text-metric-display text-on-surface font-bold leading-none">
-                3,920
+                {inactiveUsersCount.toLocaleString()}
               </span>
-              <span className="font-label-sm text-label-sm text-outline font-semibold">9.1%</span>
+              <span className="font-label-sm text-label-sm text-outline font-semibold">{inactivePct}%</span>
             </div>
             <span className="font-body-sm text-body-sm text-on-surface-variant mt-1">
-              Eligible for re-engagement
+              Inactive user profiles
             </span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center">
@@ -270,9 +286,9 @@ export function UserManagementPage() {
             </span>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="font-metric-display text-metric-display text-error font-bold leading-none">
-                {720 + (users.filter((u) => u.status === 'Suspended').length - 1)}
+                {suspendedUsersCount.toLocaleString()}
               </span>
-              <span className="font-label-sm text-label-sm text-error font-semibold">1.6%</span>
+              <span className="font-label-sm text-label-sm text-error font-semibold">{suspendedPct}%</span>
             </div>
             <span className="font-body-sm text-body-sm text-on-surface-variant mt-1">
               Terms violation or security lock
@@ -297,7 +313,7 @@ export function UserManagementPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full h-11 pl-11 pr-4 bg-surface rounded-xl font-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary shadow-inner"
-                placeholder="Search users by name, email, or User ID (e.g. Sarah, US-904128)..."
+                placeholder="Search users by name, email, or User ID..."
                 type="text"
               />
             </div>
@@ -395,7 +411,15 @@ export function UserManagementPage() {
                 <tbody className="divide-y divide-surface-container">
                   {filteredUsers.map((u) => {
                     const isSelected = drawerUserId === u.id;
-                    return (
+                    const totalUsersCount = users.length;
+  const activeUsersCount = users.filter((u) => u.status === 'Active').length;
+  const inactiveUsersCount = users.filter((u) => u.status === 'Inactive').length;
+  const suspendedUsersCount = users.filter((u) => u.status === 'Suspended').length;
+  const activePct = totalUsersCount > 0 ? Math.round((activeUsersCount / totalUsersCount) * 1000) / 10 : 0;
+  const inactivePct = totalUsersCount > 0 ? Math.round((inactiveUsersCount / totalUsersCount) * 1000) / 10 : 0;
+  const suspendedPct = totalUsersCount > 0 ? Math.round((suspendedUsersCount / totalUsersCount) * 1000) / 10 : 0;
+
+  return (
                       <tr
                         key={u.id}
                         onClick={() => setDrawerUserId(u.id)}
@@ -583,30 +607,8 @@ export function UserManagementPage() {
 
             <div className="px-space-md py-4 bg-surface-container-lowest flex flex-col sm:flex-row items-center justify-between gap-space-md border-t border-surface-container">
               <div className="font-body-sm text-body-sm text-on-surface-variant">
-                Showing <span className="font-semibold text-on-surface">1 to {filteredUsers.length}</span>{' '}
-                of <span className="font-semibold text-on-surface">42,850</span> registered users
-              </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  className="w-8 h-8 rounded-lg bg-primary text-on-primary font-label-sm font-semibold"
-                >
-                  1
-                </button>
-                <button
-                  type="button"
-                  onClick={() => showToast('Loaded page 2 of user directory (Sample)', 'info')}
-                  className="w-8 h-8 rounded-lg text-on-surface hover:bg-surface-container-high font-label-sm cursor-pointer"
-                >
-                  2
-                </button>
-                <button
-                  type="button"
-                  onClick={() => showToast('Loaded page 3 of user directory (Sample)', 'info')}
-                  className="w-8 h-8 rounded-lg text-on-surface hover:bg-surface-container-high font-label-sm cursor-pointer"
-                >
-                  3
-                </button>
+                Showing <span className="font-semibold text-on-surface">{filteredUsers.length}</span>{' '}
+                of <span className="font-semibold text-on-surface">{users.length}</span> registered users
               </div>
             </div>
           </div>

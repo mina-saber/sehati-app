@@ -27,6 +27,7 @@ export interface LiveSubmissionRow {
   imageUrl: string | null;
   status: string;
   reviewNotes: string | null;
+  approvedProductId?: number | null;
   createdAt: string;
 }
 
@@ -458,7 +459,7 @@ export async function createFoodProduct(input: {
       fat_g: input.fatG,
       is_verified: input.isVerified ?? true,
       is_active: true,
-      source: 'admin_console',
+      source: 'official',
       created_by: user?.id ?? null,
     })
     .select()
@@ -489,7 +490,7 @@ export async function createFoodProduct(input: {
     imageUrl: null,
     isVerified: Boolean(data.is_verified),
     isActive: true,
-    source: 'admin_console',
+    source: 'official',
     updatedAt: String(data.updated_at ?? data.created_at),
   };
 }
@@ -542,12 +543,13 @@ export async function approveProductSubmission(
     image_url: sub.imageUrl,
     is_verified: true,
     is_active: true,
-    source: 'user_submission_approved',
+    source: 'official',
   };
 
   let targetProductId: number;
-  let existingProduct: { id: number } | null = null;
-  if (cleanBarcode) {
+  let existingProduct: { id: number } | null =
+    sub.approvedProductId != null ? { id: sub.approvedProductId } : null;
+  if (!existingProduct && cleanBarcode) {
     const { data: found } = await supabase
       .from('food_products')
       .select('id')
@@ -1031,6 +1033,8 @@ function mapSubmissionRow(row: Record<string, unknown>): LiveSubmissionRow {
     imageUrl: (row.image_url as string | null) ?? null,
     status: String(row.status ?? 'pending'),
     reviewNotes: (row.review_notes as string | null) ?? null,
+    approvedProductId:
+      row.approved_product_id != null ? Number(row.approved_product_id) : null,
     createdAt: String(row.created_at ?? new Date().toISOString()),
   };
 }
@@ -1064,5 +1068,536 @@ function mapAuditRow(row: Record<string, unknown>): LiveAuditRow {
     targetId: (row.target_id as string | null) ?? null,
     metadata: (row.metadata as Record<string, unknown> | null) ?? null,
     createdAt: String(row.created_at ?? new Date().toISOString()),
+  };
+}
+
+export function downloadTextFile(filename: string, content: string, mimeType = 'text/csv;charset=utf-8'): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export interface LiveHeaderNotification {
+  id: string;
+  title: string;
+  detail: string;
+  time: string;
+  type: 'report' | 'submission' | 'ai' | 'system';
+  route: string;
+  unread: boolean;
+}
+
+export async function fetchAdminNotifications(): Promise<LiveHeaderNotification[]> {
+  const [subsRes, repsRes, aiRes, auditRes] = await Promise.all([
+    supabase
+      .from('product_submissions')
+      .select('id, product_name, brand, ocr_confidence, created_at')
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false })
+      .limit(3),
+    supabase
+      .from('user_reports')
+      .select('id, report_type, target_entity, description, created_at')
+      .in('status', ['pending', 'open', 'in_progress'])
+      .order('created_at', { ascending: false })
+      .limit(3),
+    supabase
+      .from('ai_scan_sessions')
+      .select('id, detected_title, confidence_score, error_code, status, user_corrected, created_at')
+      .or('status.neq.completed,user_corrected.eq.true')
+      .order('created_at', { ascending: false })
+      .limit(3),
+    supabase
+      .from('activity_audit_logs')
+      .select('id, action_type, target_entity, actor_role, created_at')
+      .order('created_at', { ascending: false })
+      .limit(2),
+  ]);
+
+  const items: LiveHeaderNotification[] = [];
+
+  for (const r of repsRes.data ?? []) {
+    items.push({
+      id: `rep-${r.id}`,
+      title: `Pending Report (${String(r.report_type || 'flag').replace(/_/g, ' ')})`,
+      detail: String(r.description || r.target_entity || 'User report awaiting triage'),
+      time: formatRelativeTime(String(r.created_at)),
+      type: 'report',
+      route: '/admin/reports-management',
+      unread: true,
+    });
+  }
+
+  for (const s of subsRes.data ?? []) {
+    items.push({
+      id: `sub-${s.id}`,
+      title: `Product Submission: ${String(s.product_name)}`,
+      detail: `${String(s.brand || 'Packaged item')} • OCR ${Math.round(Number(s.ocr_confidence ?? 0.9) * 100)}%`,
+      time: formatRelativeTime(String(s.created_at)),
+      type: 'submission',
+      route: '/admin/product-submissions',
+      unread: true,
+    });
+  }
+
+  for (const a of aiRes.data ?? []) {
+    items.push({
+      id: `ai-${a.id}`,
+      title: `AI Scan Notice: ${String(a.detected_title || 'Meal Scan')}`,
+      detail: a.error_code
+        ? String(a.error_code)
+        : a.user_corrected
+        ? 'Corrected by mobile user'
+        : `Status: ${String(a.status)}`,
+      time: formatRelativeTime(String(a.created_at)),
+      type: 'ai',
+      route: '/admin/ai-monitoring',
+      unread: true,
+    });
+  }
+
+  for (const l of auditRes.data ?? []) {
+    items.push({
+      id: `log-${l.id}`,
+      title: `${String(l.actor_role || 'Admin')}: ${String(l.action_type).replace(/_/g, ' ')}`,
+      detail: `Target: ${String(l.target_entity)}`,
+      time: formatRelativeTime(String(l.created_at)),
+      type: 'system',
+      route: '/admin/activity-logs',
+      unread: false,
+    });
+  }
+
+  return items;
+}
+
+export interface OverviewChartSeries {
+  aiTotal: number;
+  manualTotal: number;
+  aiRateLabel: string;
+  aiPctLabel: string;
+  manualRateLabel: string;
+  manualPctLabel: string;
+  labels: string[];
+  primaryPath: string;
+  secondaryPath: string;
+  lastPointPrimary: { x: number; y: number };
+  lastPointSecondary: { x: number; y: number };
+}
+
+function buildSvgPolylinePath(values: number[], width = 800, base = 240, height = 210): {
+  path: string;
+  lastPoint: { x: number; y: number };
+} {
+  const maxVal = Math.max(1, ...values);
+  const count = Math.max(2, values.length);
+  const pts = values.map((v, i) => {
+    const x = Math.round((i / (count - 1)) * width);
+    const y = Math.round(base - (v / maxVal) * height);
+    return { x, y };
+  });
+  const path = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
+  return { path, lastPoint: pts[pts.length - 1] };
+}
+
+export async function fetchOverviewChartSeries(days: number): Promise<OverviewChartSeries> {
+  const since = new Date();
+  since.setDate(since.getDate() - (days - 1));
+  const sinceIso = since.toISOString();
+
+  const [scansRes, logsRes] = await Promise.all([
+    supabase.from('ai_scan_sessions').select('created_at').gte('created_at', sinceIso),
+    supabase.from('food_logs').select('created_at, source_type').gte('created_at', sinceIso),
+  ]);
+
+  const bucketCount = days <= 7 ? 7 : days <= 30 ? 6 : 6;
+  const aiBuckets = new Array<number>(bucketCount).fill(0);
+  const manualBuckets = new Array<number>(bucketCount).fill(0);
+  const labels: string[] = [];
+
+  const startMs = since.getTime();
+  const spanMs = Math.max(1, Date.now() - startMs);
+
+  for (let i = 0; i < bucketCount; i++) {
+    const d = new Date(startMs + (i / (bucketCount - 1)) * spanMs);
+    labels.push(
+      i === bucketCount - 1
+        ? 'Today'
+        : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    );
+  }
+
+  for (const row of scansRes.data ?? []) {
+    const t = new Date(String(row.created_at)).getTime();
+    if (!Number.isFinite(t)) continue;
+    const idx = Math.min(bucketCount - 1, Math.max(0, Math.floor(((t - startMs) / spanMs) * bucketCount)));
+    aiBuckets[idx]++;
+  }
+
+  let manualTotal = 0;
+  for (const row of logsRes.data ?? []) {
+    if (String(row.source_type) === 'ai_scan') continue;
+    manualTotal++;
+    const t = new Date(String(row.created_at)).getTime();
+    if (!Number.isFinite(t)) continue;
+    const idx = Math.min(bucketCount - 1, Math.max(0, Math.floor(((t - startMs) / spanMs) * bucketCount)));
+    manualBuckets[idx]++;
+  }
+
+  const aiTotal = (scansRes.data ?? []).length;
+  const combined = Math.max(1, aiTotal + manualTotal);
+  const aiPct = Math.round((aiTotal / combined) * 1000) / 10;
+  const manualPct = Math.round((manualTotal / combined) * 1000) / 10;
+  const aiPerDay = (aiTotal / days).toFixed(1);
+  const manualPerDay = (manualTotal / days).toFixed(1);
+
+  const primary = buildSvgPolylinePath(aiBuckets);
+  const secondary = buildSvgPolylinePath(manualBuckets);
+
+  return {
+    aiTotal,
+    manualTotal,
+    aiRateLabel: `${aiTotal} total (${aiPerDay}/day)`,
+    aiPctLabel: `(${aiPct}%)`,
+    manualRateLabel: `${manualTotal} total (${manualPerDay}/day)`,
+    manualPctLabel: `(${manualPct}%)`,
+    labels,
+    primaryPath: primary.path,
+    secondaryPath: secondary.path,
+    lastPointPrimary: primary.lastPoint,
+    lastPointSecondary: secondary.lastPoint,
+  };
+}
+
+export interface LiveReportsAnalytics {
+  totalUsers: number;
+  activeUsers: number;
+  totalFoodLogs: number;
+  totalScans: number;
+  mealsPerUser: string;
+  aiScanSharePct: number;
+  cohorts: {
+    name: string;
+    usersCount: number;
+    pct: number;
+    targetKcal: string;
+    actualKcal: string;
+  }[];
+  sourceBreakdown: { label: string; count: number; pct: number; color: string }[];
+  popularMeals: {
+    rank: number;
+    name: string;
+    kcal: string;
+    macros: string;
+    logsCount: number;
+  }[];
+  primaryPath: string;
+  secondaryPath: string;
+  chartLabels: string[];
+}
+
+export async function fetchLiveReportsAnalytics(days: number): Promise<LiveReportsAnalytics> {
+  const since = new Date();
+  since.setDate(since.getDate() - Math.max(1, days - 1));
+  const sinceDate = since.toISOString().split('T')[0];
+
+  const [profilesRes, goalsRes, logsRes, scansRes] = await Promise.all([
+    supabase.from('user_profiles').select('id, status'),
+    supabase.from('user_goals').select('user_id, goal_focus, daily_calorie_target').eq('is_active', true),
+    supabase
+      .from('food_logs')
+      .select('user_id, logged_date, custom_name, calories, protein_g, carbs_g, fat_g, source_type, food_products(name), meals(title)')
+      .gte('logged_date', sinceDate)
+      .limit(1000),
+    supabase.from('ai_scan_sessions').select('created_at').gte('created_at', since.toISOString()),
+  ]);
+
+  const profiles = profilesRes.data ?? [];
+  const totalUsers = profiles.length;
+  const activeUsers = profiles.filter((p) => String(p.status ?? 'active').toLowerCase() === 'active').length;
+  const logs = logsRes.data ?? [];
+  const scans = scansRes.data ?? [];
+
+  const totalFoodLogs = logs.length;
+  const totalScans = scans.length;
+  const mealsPerUser = activeUsers > 0 ? (totalFoodLogs / activeUsers).toFixed(1) : '0.0';
+  const aiLogsCount = logs.filter((l) => String(l.source_type) === 'ai_scan').length;
+  const barcodeLogsCount = logs.filter((l) => String(l.source_type) === 'barcode').length;
+  const mealPlanLogsCount = logs.filter((l) => String(l.source_type) === 'meal_plan').length;
+  const manualLogsCount = totalFoodLogs - aiLogsCount - barcodeLogsCount - mealPlanLogsCount;
+  const aiScanSharePct = totalFoodLogs > 0 ? Math.round((aiLogsCount / totalFoodLogs) * 1000) / 10 : 0;
+
+  const sourceBreakdown = [
+    { label: 'Manual & Search Logs', count: manualLogsCount, color: 'bg-primary' },
+    { label: 'AI Food Scanner', count: aiLogsCount, color: 'bg-secondary' },
+    { label: 'Barcode Scanner', count: barcodeLogsCount, color: 'bg-tertiary' },
+    { label: 'Meal Planner', count: mealPlanLogsCount, color: 'bg-secondary-fixed-dim' },
+  ].map((s) => ({
+    ...s,
+    pct: totalFoodLogs > 0 ? Math.round((s.count / totalFoodLogs) * 100) : 0,
+  }));
+
+  // Aggregate logs per user per day for cohort adherence
+  const userDailyTotals = new Map<string, Map<string, number>>();
+  const dishAgg = new Map<string, { count: number; calSum: number; pSum: number; cSum: number; fSum: number }>();
+
+  for (const row of logs as Record<string, unknown>[]) {
+    const uid = String(row.user_id ?? '');
+    const d = String(row.logged_date ?? '');
+    const cal = Number(row.calories ?? 0);
+    if (uid && d) {
+      if (!userDailyTotals.has(uid)) userDailyTotals.set(uid, new Map());
+      const byDay = userDailyTotals.get(uid)!;
+      byDay.set(d, (byDay.get(d) ?? 0) + cal);
+    }
+
+    const fp = row.food_products as { name?: string } | null;
+    const ml = row.meals as { title?: string } | null;
+    const dishName =
+      (typeof row.custom_name === 'string' && row.custom_name.trim()) ||
+      fp?.name ||
+      ml?.title ||
+      'Logged Food';
+    const prev = dishAgg.get(dishName) ?? { count: 0, calSum: 0, pSum: 0, cSum: 0, fSum: 0 };
+    dishAgg.set(dishName, {
+      count: prev.count + 1,
+      calSum: prev.calSum + cal,
+      pSum: prev.pSum + Number(row.protein_g ?? 0),
+      cSum: prev.cSum + Number(row.carbs_g ?? 0),
+      fSum: prev.fSum + Number(row.fat_g ?? 0),
+    });
+  }
+
+  const popularMeals = Array.from(dishAgg.entries())
+    .sort((a, b) => b[1].count - a[1].count)
+    .slice(0, 5)
+    .map(([name, agg], i) => ({
+      rank: i + 1,
+      name,
+      kcal: `${Math.round(agg.calSum / agg.count)} kcal`,
+      macros: `${Math.round(agg.pSum / agg.count)}P / ${Math.round(agg.cSum / agg.count)}C / ${Math.round(agg.fSum / agg.count)}F`,
+      logsCount: agg.count,
+    }));
+
+  const cohortMap: Record<string, { users: number; targetSum: number; actualSum: number; actualDays: number }> = {
+    'Weight Loss': { users: 0, targetSum: 0, actualSum: 0, actualDays: 0 },
+    'Muscle Gain': { users: 0, targetSum: 0, actualSum: 0, actualDays: 0 },
+    'Maintenance': { users: 0, targetSum: 0, actualSum: 0, actualDays: 0 },
+  };
+  for (const g of goalsRes.data ?? []) {
+    const focus = String(g.goal_focus ?? 'maintain').toLowerCase();
+    const key = focus === 'lose' ? 'Weight Loss' : focus === 'gain' ? 'Muscle Gain' : 'Maintenance';
+    const bucket = cohortMap[key];
+    bucket.users++;
+    bucket.targetSum += Number(g.daily_calorie_target ?? 2000);
+    const uid = String(g.user_id ?? '');
+    const daysMap = userDailyTotals.get(uid);
+    if (daysMap) {
+      for (const total of daysMap.values()) {
+        bucket.actualSum += total;
+        bucket.actualDays++;
+      }
+    }
+  }
+
+  const cohorts = Object.entries(cohortMap).map(([name, c]) => {
+    const avgTarget = c.users > 0 ? Math.round(c.targetSum / c.users) : 0;
+    const avgActual = c.actualDays > 0 ? Math.round(c.actualSum / c.actualDays) : 0;
+    const pct =
+      avgTarget > 0 && avgActual > 0
+        ? Math.max(0, Math.min(100, Math.round((1 - Math.abs(avgTarget - avgActual) / avgTarget) * 100)))
+        : 0;
+    return {
+      name,
+      usersCount: c.users,
+      pct,
+      targetKcal: avgTarget > 0 ? `${avgTarget.toLocaleString()} kcal` : '—',
+      actualKcal: avgActual > 0 ? `${avgActual.toLocaleString()} kcal` : 'No logs yet',
+    };
+  });
+
+  const series = await fetchOverviewChartSeries(days);
+
+  return {
+    totalUsers,
+    activeUsers,
+    totalFoodLogs,
+    totalScans,
+    mealsPerUser,
+    aiScanSharePct,
+    cohorts,
+    sourceBreakdown,
+    popularMeals,
+    primaryPath: series.primaryPath,
+    secondaryPath: series.secondaryPath,
+    chartLabels: series.labels,
+  };
+}
+
+export async function updateFoodProductsBulk(
+  productIds: string[],
+  patch: { isVerified?: boolean; isActive?: boolean }
+): Promise<void> {
+  if (productIds.length === 0) return;
+  const payload: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (patch.isVerified !== undefined) payload.is_verified = patch.isVerified;
+  if (patch.isActive !== undefined) payload.is_active = patch.isActive;
+
+  const { error } = await supabase
+    .from('food_products')
+    .update(payload)
+    .in('id', productIds);
+  if (error) throw new Error(error.message);
+
+  await logAdminAction({
+    actionType:
+      patch.isActive === false
+        ? 'food_products_archived'
+        : patch.isVerified === true
+        ? 'food_products_verified'
+        : 'food_products_flagged',
+    targetEntity: 'food_products',
+    targetId: productIds[0],
+    metadata: { count: productIds.length, ...patch },
+  });
+}
+
+export async function recalculateFoodCalories(
+  items: { id: string; proteinG: number; carbsG: number; fatG: number }[]
+): Promise<{ id: string; calories: number }[]> {
+  const results: { id: string; calories: number }[] = [];
+  for (const item of items) {
+    const kcal = Math.max(0, Math.round(item.proteinG * 4 + item.carbsG * 4 + item.fatG * 9));
+    const { error } = await supabase
+      .from('food_products')
+      .update({ calories: kcal, updated_at: new Date().toISOString() })
+      .eq('id', item.id);
+    if (error) throw new Error(error.message);
+    results.push({ id: item.id, calories: kcal });
+  }
+  await logAdminAction({
+    actionType: 'food_products_calories_recalculated',
+    targetEntity: 'food_products',
+    targetId: items[0]?.id ?? null,
+    metadata: { count: items.length },
+  });
+  return results;
+}
+
+export async function updateMealVisibility(mealId: string, isPublic: boolean): Promise<void> {
+  const { error } = await supabase
+    .from('meals')
+    .update({ is_public: isPublic })
+    .eq('id', mealId);
+  if (error) throw new Error(error.message);
+  await logAdminAction({
+    actionType: isPublic ? 'meal_published' : 'meal_reverted_draft',
+    targetEntity: 'meals',
+    targetId: mealId,
+    metadata: { is_public: isPublic },
+  });
+}
+
+export async function updateMealPlanTemplate(
+  id: string,
+  input: { title: string; dailyCalorieTarget: number; description?: string }
+): Promise<void> {
+  const { error } = await supabase
+    .from('meal_plans')
+    .update({
+      title: input.title.trim(),
+      daily_calorie_target: input.dailyCalorieTarget,
+      description: input.description?.trim() || null,
+    })
+    .eq('id', id);
+  if (error) throw new Error(error.message);
+  await logAdminAction({
+    actionType: 'meal_plan_template_updated',
+    targetEntity: 'meal_plans',
+    targetId: id,
+    metadata: { title: input.title, daily_calorie_target: input.dailyCalorieTarget },
+  });
+}
+
+export async function createInternalReport(input: {
+  reportType: string;
+  severity: string;
+  targetEntity: string;
+  description: string;
+}): Promise<LiveReportRow> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const { data, error } = await supabase
+    .from('user_reports')
+    .insert({
+      reporter_user_id: user?.id ?? null,
+      report_type: input.reportType,
+      severity: input.severity,
+      target_entity: input.targetEntity,
+      description: input.description.trim(),
+      status: 'pending',
+    })
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+  await logAdminAction({
+    actionType: 'internal_report_created',
+    targetEntity: 'user_reports',
+    targetId: String(data.id),
+    metadata: { report_type: input.reportType, severity: input.severity },
+  });
+  return mapReportRow(data);
+}
+
+export async function toggleRecommendationGlobal(id: string, isGlobal: boolean): Promise<void> {
+  const { error } = await supabase
+    .from('recommendations')
+    .update({ is_global: isGlobal })
+    .eq('id', id);
+  if (error) throw new Error(error.message);
+  await logAdminAction({
+    actionType: isGlobal ? 'recommendation_activated' : 'recommendation_paused',
+    targetEntity: 'recommendations',
+    targetId: id,
+    metadata: { is_global: isGlobal },
+  });
+}
+
+export async function createCustomRole(name: string, description?: string): Promise<LiveRoleRow> {
+  const clean = name.trim();
+  const slug = clean
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '') || `role_${Date.now()}`;
+  const { data, error } = await supabase
+    .from('roles')
+    .insert({
+      slug,
+      name: clean,
+      description: description?.trim() || clean,
+    })
+    .select('id, slug, name, description')
+    .single();
+  if (error) throw new Error(error.message);
+  await logAdminAction({
+    actionType: 'role_created',
+    targetEntity: 'roles',
+    targetId: String(data.id),
+    metadata: { slug, name: clean, description: description || clean },
+  });
+  return {
+    id: Number(data.id),
+    slug: String(data.slug),
+    name: String(data.name),
+    description: (data.description as string | null) ?? null,
   };
 }

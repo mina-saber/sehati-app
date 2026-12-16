@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SmartImage } from '../components/SmartImage';
 import { useToast } from '../context/ToastContext';
+import { fetchUsers, type LiveUserRow } from '../services/adminApi';
 
 export function MobileProfilePreviewPage() {
   const { showToast } = useToast();
+  const [liveUser, setLiveUser] = useState<LiveUserRow | null>(null);
   const [language, setLanguage] = useState('English (US)');
   const [appearance, setAppearance] = useState('Light Mode');
   const [units, setUnits] = useState('Metric (kg, kcal)');
@@ -16,6 +18,30 @@ export function MobileProfilePreviewPage() {
     milestones: true,
     coach: true,
   });
+
+  useEffect(() => {
+    let active = true;
+    fetchUsers()
+      .then((users) => {
+        if (active && users.length > 0) setLiveUser(users[0]);
+      })
+      .catch(() => {
+        // leave liveUser null if no users yet
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const displayName = liveUser?.fullName ?? 'SEHATI Member';
+  const displayEmail = liveUser?.email ?? 'member@sehati.app';
+  const displayInitials = displayName
+    .split(' ')
+    .map((p) => p[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase() || 'SM';
 
   const flipToggle = (key: keyof typeof toggles) => {
     setToggles((prev) => {
@@ -49,9 +75,9 @@ export function MobileProfilePreviewPage() {
           <div className="flex items-start gap-3.5">
             <div className="relative flex-shrink-0">
               <SmartImage
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuBcb5uhCM8asLRr-drsBhJd2Rp7PlQzYqf27Yik4aPHApDyD3Y4WxkHrAqp3J79OjTIZRT3kaKQ_PeCK0iTSkp1YOKCiGzNZ289KLVZtPjrsmNecaCpc-CfOhDiDGIiDTL5xIHXKhUcMOEfHeJHIk0Q_MW3FWWVnnstdaB85FFMN9kzpIkVMQN9LDNKg_5qkyvHZF6XuCgTvfhXaaCMtJVSSb9Ar05lIR3k61m5-4RZ"
-                alt="Sarah Al-Mansoor"
-                fallbackText="SA"
+                src={liveUser?.avatarUrl ?? ''}
+                alt={displayName}
+                fallbackText={displayInitials}
                 className="w-16 h-16 rounded-2xl object-cover shadow-sm"
               />
               <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-primary flex items-center justify-center shadow-sm">
@@ -61,18 +87,22 @@ export function MobileProfilePreviewPage() {
               </div>
             </div>
             <div className="flex-1 min-w-0">
-              <h2 className="text-[18px] font-bold text-on-surface truncate">Sarah Al-Mansoor</h2>
-              <p className="text-[12px] text-outline truncate">sarah.mansoor@example.com</p>
+              <h2 className="text-[18px] font-bold text-on-surface truncate">{displayName}</h2>
+              <p className="text-[12px] text-outline truncate">{displayEmail}</p>
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary mt-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-                <span className="text-[11px] font-semibold">SEHATI Pro • AI Active</span>
+                <span className="text-[11px] font-semibold">
+                  {liveUser
+                    ? `Goal: ${liveUser.goalFocus ?? 'Balanced'} • ${(liveUser.dailyCalorieTarget ?? 2000).toLocaleString()} kcal`
+                    : 'SEHATI Live Sync'}
+                </span>
               </div>
             </div>
           </div>
 
           <div className="flex items-center justify-between pt-3 mt-3.5 bg-surface-container-low/60 rounded-xl px-3 py-2">
             <span className="text-[11px] font-semibold text-outline">
-              ID: <strong className="text-on-surface">#SH-88421</strong>
+              ID: <strong className="text-on-surface">{liveUser ? `#${liveUser.id.slice(0, 6).toUpperCase()}` : 'N/A'}</strong>
             </span>
             <button
               type="button"
@@ -97,9 +127,23 @@ export function MobileProfilePreviewPage() {
           </div>
           <div className="bg-surface-container-lowest rounded-2xl shadow-sm overflow-hidden divide-y divide-surface-container">
             {[
-              { icon: 'person', title: 'Personal Information', sub: 'Age 32 • Female • 168 cm • 63.4 kg', cls: 'bg-primary/10 text-primary' },
-              { icon: 'restaurant_menu', title: 'Health & Dietary Profile', sub: 'Weight Loss • Halal • Keto-friendly', cls: 'bg-secondary-fixed text-on-secondary-fixed' },
-              { icon: 'security', title: 'Password & Security', sub: 'Biometrics • 2-Factor Authentication', cls: 'bg-tertiary-fixed text-on-tertiary-fixed' },
+              {
+                icon: 'person',
+                title: 'Personal Information',
+                sub: liveUser
+                  ? `${liveUser.biologicalSex} • ${liveUser.heightCm} cm • ${liveUser.currentWeightKg} kg • ${liveUser.activityLevel}`
+                  : 'Profile measurements synced from user account',
+                cls: 'bg-primary/10 text-primary',
+              },
+              {
+                icon: 'restaurant_menu',
+                title: 'Health & Dietary Profile',
+                sub: liveUser
+                  ? `${liveUser.goalFocus ?? 'Balanced'} • ${(liveUser.dailyCalorieTarget ?? 2000).toLocaleString()} kcal/day target`
+                  : 'Caloric & macro preferences synced from DB',
+                cls: 'bg-secondary-fixed text-on-secondary-fixed',
+              },
+              { icon: 'security', title: 'Password & Security', sub: 'Supabase Auth • Session Protected', cls: 'bg-tertiary-fixed text-on-tertiary-fixed' },
             ].map((row) => (
               <button
                 key={row.title}
