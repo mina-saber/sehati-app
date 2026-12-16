@@ -22,7 +22,6 @@ import '../services/on_device_food_classifier.dart';
 import '../widgets/barcode_live_scanner_sheet.dart';
 import '../widgets/food_analysis_header.dart';
 import '../widgets/scanner_capture_controls.dart';
-import '../widgets/scanner_preset_selector.dart';
 import '../widgets/scanner_viewfinder.dart';
 
 /// Screen 10: AI Food Scanner with live camera feed, direct gallery import,
@@ -46,7 +45,7 @@ class FoodScannerScreen extends StatefulWidget {
 class _FoodScannerScreenState extends State<FoodScannerScreen>
     with WidgetsBindingObserver {
   final ImagePicker _imagePicker = ImagePicker();
-  ScannerPresetMeal _activeMeal = FoodScannerMockData.presetMeals.first;
+  final ScannerPresetMeal _activeMeal = FoodScannerMockData.presetMeals.first;
   Uint8List? _capturedImageBytes;
 
   CameraController? _cameraController;
@@ -102,8 +101,8 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
       if (cameras.isEmpty) {
         setState(() {
           _cameraError = context.tr(
-            'No camera detected on this device. Use Gallery or Demo presets below.',
-            'لم يتم العثور على كاميرا. يمكنك استخدام المعرض أو الوجبات التجريبية بالأسفل.',
+            'No camera detected on this device. Use Gallery or Barcode below.',
+            'لم يتم العثور على كاميرا. يمكنك استخدام المعرض أو الباركود بالأسفل.',
           );
         });
         return;
@@ -171,15 +170,6 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
         next ? FlashMode.torch : FlashMode.off,
       );
     } catch (_) {}
-  }
-
-  void _selectPreset(ScannerPresetMeal meal) {
-    if (_isScanning) return;
-    setState(() {
-      _isCameraMode = false;
-      _capturedImageBytes = null;
-      _activeMeal = meal;
-    });
   }
 
   void _returnToLiveCamera() {
@@ -526,15 +516,6 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    ScannerPresetSelector(
-                      presets: FoodScannerMockData.presetMeals,
-                      selectedMealId:
-                          (!_isCameraMode && _capturedImageBytes == null)
-                              ? _activeMeal.id
-                              : '',
-                      onSelectPreset: _selectPreset,
-                    ),
-                    const SizedBox(height: AppSpacing.space16),
                     ScannerCaptureControls(
                       onGalleryTap: _pickFromGalleryDirect,
                       onShutterTap: _handleGreenShutterTap,

@@ -440,7 +440,7 @@ abstract final class AppRoutes {
               );
             },
             onAccountDeleted: () async {
-              await AuthRepository.signOut();
+              await AuthRepository.deleteCurrentUserAccount();
               if (!context.mounted) return;
               Navigator.of(context).pushNamedAndRemoveUntil(
                 splash,

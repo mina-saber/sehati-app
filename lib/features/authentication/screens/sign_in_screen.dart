@@ -106,14 +106,6 @@ class _SignInScreenState extends State<SignInScreen> {
     });
   }
 
-  void _autofillDemoCredentials() {
-    setState(() {
-      _emailController.text = AuthMockData.demoUser.email;
-      _passwordController.text = AuthMockData.demoUser.password;
-      _isEmailValid = true;
-    });
-  }
-
   Future<void> _handleSignIn() async {
     if (_isSubmitting) return;
     if (!(_formKey.currentState?.validate() ?? false)) {
@@ -309,11 +301,6 @@ class _SignInScreenState extends State<SignInScreen> {
               const SizedBox(height: AppSpacing.space8),
               const SignInBrandHeader(),
               const SizedBox(height: AppSpacing.space24),
-              QuickDemoProfileBanner(
-                user: AuthMockData.demoUser,
-                onAutofillTap: _autofillDemoCredentials,
-              ),
-              const SizedBox(height: AppSpacing.space20),
               Form(
                 key: _formKey,
                 child: Column(

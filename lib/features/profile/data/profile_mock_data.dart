@@ -268,9 +268,9 @@ abstract final class ProfileMockData {
     dietaryTags: <String>['Balanced', 'Gluten-Free'],
     allergenTags: <String>['Nut Exclusion'],
     unitSystem: MeasurementUnitSystem.metric,
-    connectedEcosystem: 'Apple Health & Google Fit',
+    connectedEcosystem: 'Phone Step & Activity Sensor',
     ecosystemSynced: true,
-    privacyLevel: '256-bit AES Biometric Encrypted',
+    privacyLevel: 'Supabase Auth & RLS Protected',
     appVersionLabel: 'SEHATI Core Engine v3.4.1 (Build 2024.11)',
   );
 

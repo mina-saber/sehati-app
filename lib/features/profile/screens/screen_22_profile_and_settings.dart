@@ -13,6 +13,7 @@ import '../../../core/widgets/custom_text_field.dart';
 import '../../../core/widgets/disposables_scope.dart';
 import '../../../shared/repositories/auth_repository.dart';
 import '../../../shared/repositories/user_profile_repository.dart';
+import '../../../shared/services/phone_step_tracker_service.dart';
 import '../data/profile_mock_data.dart';
 import '../widgets/biological_blueprint_card.dart';
 import '../widgets/health_export_sheet.dart';
@@ -660,66 +661,113 @@ class _Screen22ProfileAndSettingsState
   }
 
   Future<void> _openEcosystemSheet() async {
+    PhoneStepStatus stepStatus = await PhoneStepTrackerService.getStatus();
+    if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
       builder: (BuildContext sheetContext) {
-        return SettingsSheetContainer(
-          title: 'Connected Ecosystem',
-          subtitle: 'Manage local sync status with wearable health hubs',
-          leadingIcon: Icons.sync_rounded,
-          leadingBackground: AppColors.primaryContainer,
-          leadingColor: AppColors.primaryDark,
-          child: Column(
-            children: <Widget>[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(
-                  Icons.favorite_rounded,
-                  color: AppColors.error,
-                ),
-                title: Text(
-                  'Apple Health & Google Fit',
-                  style: AppTextStyles.titleSmall,
-                ),
-                subtitle: Text(
-                  _profile.ecosystemSynced
-                      ? 'Syncing steps, active energy & sleep'
-                      : 'Sync currently paused',
-                  style: AppTextStyles.bodySmall,
-                ),
-                trailing: Switch(
-                  value: _profile.ecosystemSynced,
-                  activeThumbColor: AppColors.primary,
-                  onChanged: (bool value) {
-                    setState(() {
-                      _profile = _profile.copyWith(ecosystemSynced: value);
-                    });
-                    Navigator.of(sheetContext).pop();
-                    showProfileToast(
-                      context,
-                      value
-                          ? 'Health ecosystem sync active'
-                          : 'Health ecosystem sync paused',
-                    );
-                  },
-                ),
+        return StatefulBuilder(
+          builder: (BuildContext innerContext, StateSetter setSheetState) {
+            return SettingsSheetContainer(
+              title: innerContext.tr('Phone Activity Sensor', 'حساس نشاط الهاتف'),
+              subtitle: innerContext.tr(
+                'Hardware step counter & activity recognition on this device',
+                'عداد الخطوات المدمج في الجهاز ومزامنة النشاط البدني',
               ),
-              const SizedBox(height: AppSpacing.space12),
-              CustomButton(
-                text: 'Sync Now',
-                onPressed: () {
-                  setState(() {
-                    _profile = _profile.copyWith(ecosystemSynced: true);
-                  });
-                  Navigator.of(sheetContext).pop();
-                  showProfileToast(
-                    context,
-                    'Synced with Apple Health & Google Fit',
-                  );
-                },
+              leadingIcon: Icons.directions_walk_rounded,
+              leadingBackground: AppColors.primaryContainer,
+              leadingColor: AppColors.primaryDark,
+              child: Column(
+                children: <Widget>[
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      stepStatus.permissionGranted
+                          ? Icons.sensors_rounded
+                          : Icons.sensors_off_rounded,
+                      color: stepStatus.permissionGranted
+                          ? AppColors.primary
+                          : AppColors.textSecondary,
+                    ),
+                    title: Text(
+                      innerContext.tr(
+                        'Device Step Counter',
+                        'مستشعر خطوات الهاتف',
+                      ),
+                      style: AppTextStyles.titleSmall,
+                    ),
+                    subtitle: Text(
+                      stepStatus.available
+                          ? (stepStatus.permissionGranted
+                              ? innerContext.tr(
+                                  'Today: ${stepStatus.todaySteps} steps synced',
+                                  'اليوم: ${stepStatus.todaySteps} خطوة مسجلة',
+                                )
+                              : innerContext.tr(
+                                  'Tap Sync Now to grant Activity permission',
+                                  'اضغط مزامنة لمنح صلاحية تتبع النشاط',
+                                ))
+                          : innerContext.tr(
+                              'Step sensor not available on this device',
+                              'مستشعر الخطوات غير متاح على هذا الجهاز',
+                            ),
+                      style: AppTextStyles.bodySmall,
+                    ),
+                    trailing: Switch(
+                      value: _profile.ecosystemSynced && stepStatus.permissionGranted,
+                      activeThumbColor: AppColors.primary,
+                      onChanged: (bool value) {
+                        setState(() {
+                          _profile = _profile.copyWith(ecosystemSynced: value);
+                        });
+                        Navigator.of(sheetContext).pop();
+                        showProfileToast(
+                          context,
+                          value
+                              ? context.tr(
+                                  'Phone activity sensor enabled',
+                                  'تم تفعيل حساس نشاط الهاتف',
+                                )
+                              : context.tr(
+                                  'Phone activity sensor paused',
+                                  'تم إيقاف حساس نشاط الهاتف مؤقتاً',
+                                ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.space12),
+                  CustomButton(
+                    text: innerContext.tr('Sync Device Steps Now', 'مزامنة خطوات الهاتف الآن'),
+                    onPressed: () async {
+                      final PhoneStepStatus synced =
+                          await PhoneStepTrackerService.requestPermissionAndSync();
+                      if (!sheetContext.mounted || !mounted) return;
+                      setState(() {
+                        _profile = _profile.copyWith(
+                          ecosystemSynced: synced.permissionGranted,
+                        );
+                      });
+                      setSheetState(() => stepStatus = synced);
+                      Navigator.of(sheetContext).pop();
+                      showProfileToast(
+                        context,
+                        synced.permissionGranted
+                            ? context.tr(
+                                'Synced ${synced.todaySteps} steps from phone sensor',
+                                'تمت مزامنة ${synced.todaySteps} خطوة من الهاتف',
+                              )
+                            : context.tr(
+                                'Enable Activity permission in system settings',
+                                'يرجى تفعيل صلاحية النشاط من إعدادات الجهاز',
+                              ),
+                      );
+                    },
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -730,16 +778,24 @@ class _Screen22ProfileAndSettingsState
       context: context,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
-          title: const Text('Data Privacy & Vault'),
-          content: const Text(
-            'Your biometric metrics, calorie targets, and meal logs are '
-            'protected using 256-bit AES encryption inside your SEHATI '
-            'private health vault.',
+          title: Text(dialogContext.tr('Data Privacy & Security', 'خصوصية البيانات والأمان')),
+          content: Text(
+            dialogContext.tr(
+              'Your account is isolated in Supabase via Row-Level Security (RLS) so only your authenticated session can read or modify your nutrition, weight, and activity records. You can export your full history anytime in PDF or CSV.',
+              'بياناتك محمية في Supabase عبر سياسات أمان الصفوف (RLS) بحيث لا يطلع على سجلات تغذيتك ووزنك سوى حسابك فقط، ويمكنك تصدير بياناتك في أي وقت بصيغة PDF أو CSV.',
+            ),
           ),
           actions: <Widget>[
             TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _openExportDataSheet();
+              },
+              child: Text(dialogContext.tr('Export Data', 'تصدير البيانات')),
+            ),
+            TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Done'),
+              child: Text(dialogContext.tr('Done', 'تم')),
             ),
           ],
         );
@@ -754,8 +810,11 @@ class _Screen22ProfileAndSettingsState
       context: context,
       builder: (BuildContext sheetContext) {
         return SettingsSheetContainer(
-          title: 'Sign Out of SEHATI?',
-          subtitle: 'Your daily macro targets and logs remain saved locally.',
+          title: sheetContext.tr('Sign Out of SEHATI?', 'تسجيل الخروج من SEHATI؟'),
+          subtitle: sheetContext.tr(
+            'Your logged meals and goals remain safely saved in your SEHATI cloud account.',
+            'ستبقى وجباتك وأهدافك محفوظة بأمان في حسابك السحابي.',
+          ),
           leadingIcon: Icons.logout_rounded,
           leadingBackground: AppColors.surfaceVariant,
           leadingColor: AppColors.textPrimary,
@@ -793,32 +852,60 @@ class _Screen22ProfileAndSettingsState
   }
 
   Future<void> _openDeleteAccountDialog() async {
+    bool isDeleting = false;
     await showDialog<void>(
       context: context,
       builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: const Text('Delete Biometric Data?'),
-          content: const Text(
-            'Are you sure you want to permanently request deletion of all '
-            'biometric records and nutrition history?',
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                showProfileToast(
-                  context,
-                  'Account deletion request initiated.',
-                );
-              },
-              style: TextButton.styleFrom(foregroundColor: AppColors.error),
-              child: const Text('Delete'),
-            ),
-          ],
+        return StatefulBuilder(
+          builder: (BuildContext innerContext, StateSetter setDialogState) {
+            return AlertDialog(
+              title: Text(innerContext.tr('Delete Account & Data?', 'حذف الحساب والبيانات؟')),
+              content: Text(
+                innerContext.tr(
+                  'This will permanently delete your SEHATI account, nutrition logs, weights, and activity records from the cloud. This action cannot be undone.',
+                  'سيؤدي هذا إلى حذف حسابك وكل سجلات التغذية والوزن والنشاط نهائياً ولا يمكن التراجع عنه.',
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: isDeleting ? null : () => Navigator.of(dialogContext).pop(),
+                  child: Text(innerContext.tr('Cancel', 'إلغاء')),
+                ),
+                TextButton(
+                  onPressed: isDeleting
+                      ? null
+                      : () async {
+                          setDialogState(() => isDeleting = true);
+                          try {
+                            await AuthRepository.deleteCurrentUserAccount();
+                            if (!dialogContext.mounted || !mounted) return;
+                            Navigator.of(dialogContext).pop();
+                            Navigator.of(context).pushNamedAndRemoveUntil(
+                              '/',
+                              (Route<dynamic> _) => false,
+                            );
+                          } catch (error) {
+                            setDialogState(() => isDeleting = false);
+                            if (!mounted) return;
+                            showProfileToast(
+                              context,
+                              context.tr(
+                                'Could not complete deletion: $error',
+                                'تعذر إتمام الحذف: $error',
+                              ),
+                            );
+                          }
+                        },
+                  style: TextButton.styleFrom(foregroundColor: AppColors.error),
+                  child: Text(
+                    isDeleting
+                        ? innerContext.tr('Deleting...', 'جاري الحذف...')
+                        : innerContext.tr('Delete Permanently', 'حذف نهائياً'),
+                  ),
+                ),
+              ],
+            );
+          },
         );
       },
     );

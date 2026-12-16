@@ -268,7 +268,7 @@ abstract final class AiScannerRepository {
             'meal_title': expectedMealName.trim(),
           'calories': ?expectedCalories,
         },
-      'status': 'open',
+      'status': 'pending',
     });
   }
 

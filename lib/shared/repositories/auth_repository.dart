@@ -185,6 +185,34 @@ abstract final class AuthRepository {
     }
   }
 
+  /// Permanently deletes the signed-in user's account and data via RPC,
+  /// falling back to row cleanup if the RPC hasn't been deployed yet, then signs out.
+  static Future<void> deleteCurrentUserAccount() async {
+    final SupabaseClient? client = SupabaseService.clientOrNull;
+    final User? user = client?.auth.currentUser;
+    if (client != null && user != null) {
+      try {
+        await client.rpc('delete_my_account');
+      } catch (error) {
+        debugPrint('delete_my_account RPC unavailable, cleaning user rows: $error');
+        for (final ({String table, String col}) entry in const <({String table, String col})>[
+          (table: 'food_logs', col: 'user_id'),
+          (table: 'weight_records', col: 'user_id'),
+          (table: 'physical_activity_logs', col: 'user_id'),
+          (table: 'daily_nutrition_summaries', col: 'user_id'),
+          (table: 'chat_messages', col: 'user_id'),
+          (table: 'user_goals', col: 'user_id'),
+          (table: 'user_profiles', col: 'id'),
+        ]) {
+          try {
+            await client.from(entry.table).delete().eq(entry.col, user.id);
+          } catch (_) {}
+        }
+      }
+    }
+    await signOut();
+  }
+
   /// Checks whether the signed-in user already has an active `user_goals` row.
   static Future<bool> hasCompletedSetup([String? userId]) async {
     final SupabaseClient? client = SupabaseService.clientOrNull;

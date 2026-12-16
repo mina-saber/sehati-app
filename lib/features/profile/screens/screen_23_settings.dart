@@ -172,11 +172,11 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                           iconColor: AppColors.accentAI,
                           title: context.tr('Password & Security', 'كلمة المرور والأمان'),
                           subtitle: context.tr(
-                            'Biometrics • 2-Factor Authentication',
-                            'البصمة • التحقق بخطوتين',
+                            'Supabase Auth • Password Reset',
+                            'توثيق Supabase • تغيير كلمة المرور',
                           ),
-                          badgeText: _user.securityBadge,
-                          badgeIcon: Icons.face_rounded,
+                          badgeText: context.tr('Protected', 'محمي'),
+                          badgeIcon: Icons.verified_user_rounded,
                           onTap: _openSecuritySheet,
                         ),
                       ],
@@ -655,62 +655,81 @@ class _Screen23SettingsState extends State<Screen23Settings> {
   }
 
   Future<void> _openSecuritySheet() async {
+    final String? email = AuthRepository.currentUser?.email;
+    bool sendingReset = false;
     await showModalBottomSheet<void>(
       context: context,
       builder: (BuildContext sheetContext) {
-        return SettingsSheetContainer(
-          title: 'Password & Security',
-          subtitle: 'Biometrics and 2-Factor Authentication status',
-          leadingIcon: Icons.security_rounded,
-          leadingBackground: AppColors.accentAIContainer,
-          leadingColor: AppColors.accentAI,
-          child: Column(
-            children: <Widget>[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(
-                  Icons.face_rounded,
-                  color: AppColors.primary,
-                ),
-                title: Text(
-                  'Face ID / Biometric Unlock',
-                  style: AppTextStyles.titleSmall,
-                ),
-                subtitle: Text(
-                  'Enabled for SEHATI Health Vault access',
-                  style: AppTextStyles.bodySmall,
-                ),
-                trailing: const Icon(
-                  Icons.check_circle_rounded,
-                  color: AppColors.primary,
-                ),
+        return StatefulBuilder(
+          builder: (BuildContext innerContext, StateSetter setSheetState) {
+            return SettingsSheetContainer(
+              title: innerContext.tr('Password & Security', 'كلمة المرور والأمان'),
+              subtitle: innerContext.tr(
+                'Manage your Supabase Auth credentials',
+                'إدارة بيانات تسجيل الدخول وإعادة تعيين كلمة المرور',
               ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(
-                  Icons.verified_user_outlined,
-                  color: AppColors.accentAI,
-                ),
-                title: Text(
-                  'Two-Factor Authentication',
-                  style: AppTextStyles.titleSmall,
-                ),
-                subtitle: Text(
-                  'Active via verified authenticator',
-                  style: AppTextStyles.bodySmall,
-                ),
-                trailing: const Icon(
-                  Icons.check_circle_rounded,
-                  color: AppColors.primary,
-                ),
+              leadingIcon: Icons.security_rounded,
+              leadingBackground: AppColors.accentAIContainer,
+              leadingColor: AppColors.accentAI,
+              child: Column(
+                children: <Widget>[
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.verified_user_rounded,
+                      color: AppColors.primary,
+                    ),
+                    title: Text(
+                      innerContext.tr('Active Auth Session', 'جلسة دخول موثقة'),
+                      style: AppTextStyles.titleSmall,
+                    ),
+                    subtitle: Text(
+                      email ?? innerContext.tr('Signed in via Supabase', 'مسجل الدخول عبر Supabase'),
+                      style: AppTextStyles.bodySmall,
+                    ),
+                    trailing: const Icon(
+                      Icons.check_circle_rounded,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.space12),
+                  CustomButton(
+                    text: sendingReset
+                        ? innerContext.tr('Sending Reset Link...', 'جاري إرسال الرابط...')
+                        : innerContext.tr('Send Password Reset Email', 'إرسال رابط تغيير كلمة المرور'),
+                    isLoading: sendingReset,
+                    onPressed: (sendingReset || email == null || email.isEmpty)
+                        ? null
+                        : () async {
+                            setSheetState(() => sendingReset = true);
+                            try {
+                              await AuthRepository.sendPasswordReset(email);
+                              if (!sheetContext.mounted || !mounted) return;
+                              Navigator.of(sheetContext).pop();
+                              showProfileToast(
+                                context,
+                                context.tr(
+                                  'Password reset link sent to $email',
+                                  'تم إرسال رابط تغيير كلمة المرور إلى $email',
+                                ),
+                              );
+                            } catch (error) {
+                              setSheetState(() => sendingReset = false);
+                              if (!mounted) return;
+                              showProfileToast(
+                                context,
+                                context.tr(
+                                  'Failed to send reset email: $error',
+                                  'تعذر إرسال رابط التغيير: $error',
+                                ),
+                              );
+                            }
+                          },
+                  ),
+                ],
               ),
-              const SizedBox(height: AppSpacing.space12),
-              CustomButton(
-                text: 'Done',
-                onPressed: () => Navigator.of(sheetContext).pop(),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -987,16 +1006,17 @@ class _Screen23SettingsState extends State<Screen23Settings> {
     final GlobalKey<FormState> formKey = GlobalKey<FormState>();
     final TextEditingController feedbackCtrl = TextEditingController();
     bool isSubmitting = false;
+    String? inlineError;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (BuildContext sheetContext) {
-        return StatefulBuilder(
-          builder: (BuildContext innerContext, StateSetter setSheetState) {
-            return DisposablesScope(
-              disposables: <ChangeNotifier>[feedbackCtrl],
-              child: SettingsSheetContainer(
+        return DisposablesScope(
+          disposables: <ChangeNotifier>[feedbackCtrl],
+          child: StatefulBuilder(
+            builder: (BuildContext innerContext, StateSetter setSheetState) {
+              return SettingsSheetContainer(
                 title: innerContext.tr('Send Feedback', 'إرسال ملاحظات'),
                 subtitle: innerContext.tr(
                   'Help improve SEHATI food AI detection',
@@ -1006,6 +1026,7 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                 child: Form(
                   key: formKey,
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       CustomTextField(
                         label: innerContext.tr(
@@ -1029,6 +1050,22 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                           return null;
                         },
                       ),
+                      if (inlineError != null) ...<Widget>[
+                        const SizedBox(height: AppSpacing.space12),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.errorContainer,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            inlineError!,
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: AppColors.error,
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.space16),
                       CustomButton(
                         text: isSubmitting
@@ -1044,25 +1081,44 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                                 final client = SupabaseService.clientOrNull;
                                 final user = client?.auth.currentUser;
                                 if (client == null || user == null) {
-                                  showProfileToast(
-                                    context,
-                                    context.tr(
+                                  setSheetState(() {
+                                    inlineError = innerContext.tr(
                                       'Please sign in first to submit feedback.',
                                       'يرجى تسجيل الدخول أولاً لإرسال الملاحظة.',
-                                    ),
-                                  );
+                                    );
+                                  });
                                   return;
                                 }
-                                setSheetState(() => isSubmitting = true);
+                                setSheetState(() {
+                                  isSubmitting = true;
+                                  inlineError = null;
+                                });
                                 try {
-                                  await client.from('user_reports').insert(<String, dynamic>{
-                                    'reporter_user_id': user.id,
-                                    'report_type': 'ai_food_inaccuracy',
-                                    'severity': 'low',
-                                    'target_entity': 'app_feedback',
-                                    'description': feedbackCtrl.text.trim(),
-                                    'status': 'open',
-                                  });
+                                  final String text = feedbackCtrl.text.trim();
+                                  try {
+                                    await client.from('user_reports').insert(<String, dynamic>{
+                                      'reporter_user_id': user.id,
+                                      'report_type': 'ai_food_inaccuracy',
+                                      'severity': 'low',
+                                      'target_entity': 'app_feedback',
+                                      'description': text,
+                                      'status': 'pending',
+                                    });
+                                  } catch (firstErr) {
+                                    final String msg = firstErr.toString().toLowerCase();
+                                    if (msg.contains('check constraint') || msg.contains('23514')) {
+                                      await client.from('user_reports').insert(<String, dynamic>{
+                                        'reporter_user_id': user.id,
+                                        'report_type': 'food_inaccuracy',
+                                        'severity': 'medium',
+                                        'target_entity': 'food_products',
+                                        'description': '[App Feedback] $text',
+                                        'status': 'pending',
+                                      });
+                                    } else {
+                                      rethrow;
+                                    }
+                                  }
                                   if (!sheetContext.mounted || !mounted) return;
                                   Navigator.of(sheetContext).pop();
                                   showProfileToast(
@@ -1073,24 +1129,23 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                                     ),
                                   );
                                 } catch (e) {
-                                  setSheetState(() => isSubmitting = false);
-                                  if (!mounted) return;
-                                  showProfileToast(
-                                    context,
-                                    context.tr(
+                                  if (!sheetContext.mounted) return;
+                                  setSheetState(() {
+                                    isSubmitting = false;
+                                    inlineError = innerContext.tr(
                                       'Failed to send feedback: $e',
                                       'تعذر إرسال الملاحظة: $e',
-                                    ),
-                                  );
+                                    );
+                                  });
                                 }
                               },
                       ),
                     ],
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         );
       },
     );
@@ -1207,12 +1262,17 @@ class _Screen23SettingsState extends State<Screen23Settings> {
                 color: AppColors.error,
                 borderRadius: BorderRadius.circular(AppRadius.sm),
                 child: InkWell(
-                  onTap: () {
+                  onTap: () async {
                     Navigator.of(sheetContext).pop();
                     if (widget.onAccountDeleted != null) {
                       widget.onAccountDeleted!();
                     } else {
-                      showProfileToast(context, 'Account purge requested.');
+                      await AuthRepository.deleteCurrentUserAccount();
+                      if (!mounted) return;
+                      Navigator.of(context).pushNamedAndRemoveUntil(
+                        '/',
+                        (Route<dynamic> _) => false,
+                      );
                     }
                   },
                   borderRadius: BorderRadius.circular(AppRadius.sm),
