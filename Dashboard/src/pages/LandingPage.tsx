@@ -75,6 +75,10 @@ const FEATURES = [
   },
 ];
 
+const APK_DOWNLOAD_URL =
+  ((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_APK_DOWNLOAD_URL)?.trim() ||
+  '/downloads/sehati-android-arm64.apk';
+
 export function LandingPage() {
   const { isAdmin } = useAuth();
   const { lang, toggleLang, t } = useLanguage();
@@ -82,12 +86,22 @@ export function LandingPage() {
   const [showApkModal, setShowApkModal] = useState(false);
   const [activePillar, setActivePillar] = useState<PillarKey>('vision');
 
-  const handleDownloadPlaceholder = () => {
+  const triggerApkFileDownload = () => {
+    const link = document.createElement('a');
+    link.href = APK_DOWNLOAD_URL;
+    link.setAttribute('download', 'SEHATI-v1.0.0-arm64.apk');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
+  const handleDownloadApk = () => {
     setShowApkModal(true);
+    triggerApkFileDownload();
     showToast(
       t(
-        'Android APK release will be linked once final testing is complete.',
-        'سيتم ربط ملف APK النهائي فور اكتمال الاختبارات الأخيرة.'
+        'Starting SEHATI Android APK (v1.0.0 • 90.2 MB) download...',
+        'جاري تحميل تطبيق SEHATI أندرويد (الإصدار 1.0.0 • 90.2 ميجا)...'
       )
     );
   };
@@ -215,7 +229,7 @@ export function LandingPage() {
             </a>
             <button
               type="button"
-              onClick={handleDownloadPlaceholder}
+              onClick={handleDownloadApk}
               className="hover:text-[#105c38] transition-colors cursor-pointer"
             >
               {t('Mobile', 'التطبيق')}
@@ -288,13 +302,12 @@ export function LandingPage() {
 
                 <button
                   type="button"
-                  onClick={handleDownloadPlaceholder}
+                  onClick={handleDownloadApk}
                   className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full border border-[#111712]/40 hover:border-[#111712] hover:bg-black/5 text-[#111712] text-body-sm font-semibold transition-all cursor-pointer"
                 >
+                  <span className="material-symbols-outlined text-[18px]">download</span>
                   <span>{t('Download Android APK', 'تحميل تطبيق الأندرويد APK')}</span>
-                  <span className="text-[11px] opacity-75">
-                    • {t('Soon', 'قريباً')}
-                  </span>
+                  <span className="text-[11px] opacity-75">• v1.0.0</span>
                 </button>
               </div>
             </div>
@@ -509,7 +522,7 @@ export function LandingPage() {
             </a>
             <button
               type="button"
-              onClick={handleDownloadPlaceholder}
+              onClick={handleDownloadApk}
               className="hover:underline cursor-pointer"
             >
               {t('Download Android APK', 'تحميل تطبيق الأندرويد APK')}
@@ -533,7 +546,7 @@ export function LandingPage() {
         </div>
       </footer>
 
-      {/* Download APK Placeholder Modal */}
+      {/* Download Release APK Modal */}
       {showApkModal && (
         <div
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
@@ -550,10 +563,10 @@ export function LandingPage() {
                 </div>
                 <div>
                   <h3 className="text-title-md font-bold text-[#111712]">
-                    {t('SEHATI Android APK', 'نسخة أندرويد SEHATI APK')}
+                    {t('SEHATI Android APK (v1.0.0)', 'تطبيق أندرويد SEHATI APK')}
                   </h3>
                   <p className="text-body-sm text-[#4a554c]">
-                    {t('Direct release package', 'النسخة المباشرة للتثبيت')}
+                    {t('Release build • arm64-v8a • 90.2 MB', 'نسخة الإصدار الرسمي • arm64-v8a • 90.2 ميجا')}
                   </p>
                 </div>
               </div>
@@ -567,21 +580,37 @@ export function LandingPage() {
               </button>
             </div>
 
-            <div className="rounded-2xl bg-[#f4f7f1] p-4 text-body-md text-[#344036] leading-relaxed">
-              {t(
-                'The final release APK is currently being prepared while the remaining mobile, AI model, and cloud integrations are completed. Once finalized, this button will start the direct Android APK download.',
-                'يتم حالياً تجهيز نسخة الـ APK النهائية لحين الانتهاء من ربط باقي خدمات الذكاء الاصطناعي والاختبارات. بمجرد الانتهاء سيتم إرفاق ملف التحميل المباشر هنا.'
-              )}
+            <div className="rounded-2xl bg-[#f4f7f1] p-4 text-body-md text-[#344036] leading-relaxed space-y-2">
+              <p>
+                {t(
+                  'Your download has started automatically. Includes on-device Egyptian food AI vision, weight forecast, barcode scanner, and Arabic/English voice coach.',
+                  'بدأ التحميل تلقائياً. تتضمن النسخة نموذج الذكاء الاصطناعي للتعرف على الأكلات المصرية، توقع الوزن، ماسح الباركود، والمساعد الصوتي بالعربي والإنجليزي.'
+                )}
+              </p>
+              <p className="text-body-sm text-[#4a554c]">
+                {t(
+                  'Tip: If Android prompts you, enable "Install from unknown sources" to complete installation.',
+                  'ملاحظة: عند التثبيت على أندرويد، فعّل خيار السماح بالتثبيت من مصادر غير معروفة إذا طُلب منك.'
+                )}
+              </p>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowApkModal(false)}
-                className="px-5 py-2.5 rounded-full bg-[#111712] text-white text-body-sm font-semibold hover:bg-[#232b24] transition-colors cursor-pointer"
+                className="px-4 py-2.5 rounded-full bg-black/5 text-[#111712] text-body-sm font-semibold hover:bg-black/10 transition-colors cursor-pointer"
               >
-                {t('Got it', 'حسناً')}
+                {t('Close', 'إغلاق')}
               </button>
+              <a
+                href={APK_DOWNLOAD_URL}
+                download="SEHATI-v1.0.0-arm64.apk"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#111712] text-white text-body-sm font-semibold hover:bg-[#232b24] transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">download</span>
+                <span>{t('Download APK', 'تحميل الـ APK')}</span>
+              </a>
             </div>
           </div>
         </div>
