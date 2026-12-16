@@ -50,17 +50,32 @@ class _FeaturedAlternativeCard extends StatelessWidget {
           Stack(
             alignment: Alignment.bottomLeft,
             children: <Widget>[
-              Image.asset(
-                alternative.imagePath,
-                height: 184,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                errorBuilder: (
-                  BuildContext context,
-                  Object error,
-                  StackTrace? stackTrace,
-                ) => const _FoodImageFallback(height: 184),
-              ),
+              (alternative.imagePath.startsWith('http://') ||
+                      alternative.imagePath.startsWith('https://'))
+                  ? Image.network(
+                      alternative.imagePath,
+                      height: 184,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (
+                        BuildContext context,
+                        Object error,
+                        StackTrace? stackTrace,
+                      ) =>
+                          const _FoodImageFallback(height: 184),
+                    )
+                  : Image.asset(
+                      alternative.imagePath,
+                      height: 184,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (
+                        BuildContext context,
+                        Object error,
+                        StackTrace? stackTrace,
+                      ) =>
+                          const _FoodImageFallback(height: 184),
+                    ),
               Container(
                 height: 74,
                 padding: const EdgeInsets.all(AppSpacing.space12),

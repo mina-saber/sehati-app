@@ -29,17 +29,18 @@ class SignInBrandHeader extends StatelessWidget {
             alignment: Alignment.center,
             children: <Widget>[
               Container(
-                width: 56.0,
-                height: 56.0,
+                width: 60.0,
+                height: 60.0,
                 decoration: BoxDecoration(
-                  color: AppColors.primary,
                   borderRadius: AppRadius.cardBorderRadius,
                   boxShadow: AppShadows.level1,
                 ),
-                child: const Icon(
-                  Icons.spa_rounded,
-                  size: 30.0,
-                  color: AppColors.onPrimary,
+                child: ClipRRect(
+                  borderRadius: AppRadius.cardBorderRadius,
+                  child: Image.asset(
+                    AppConstants.sehatiLogoPath,
+                    fit: BoxFit.cover,
+                  ),
                 ),
               ),
               Positioned(

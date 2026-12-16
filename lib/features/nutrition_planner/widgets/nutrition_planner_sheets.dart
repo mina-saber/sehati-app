@@ -534,10 +534,16 @@ abstract final class NutritionPlannerSheets {
                                 child: SizedBox(
                                   width: 60,
                                   height: 60,
-                                  child: Image.asset(
-                                    option.imagePath,
-                                    fit: BoxFit.cover,
-                                  ),
+                                  child: (option.imagePath.startsWith('http://') ||
+                                          option.imagePath.startsWith('https://'))
+                                      ? Image.network(
+                                          option.imagePath,
+                                          fit: BoxFit.cover,
+                                        )
+                                      : Image.asset(
+                                          option.imagePath,
+                                          fit: BoxFit.cover,
+                                        ),
                                 ),
                               ),
                               const SizedBox(width: AppSpacing.space12),

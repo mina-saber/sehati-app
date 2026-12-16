@@ -164,22 +164,40 @@ class PlannedMealCard extends StatelessWidget {
                         child: SizedBox(
                           width: 80,
                           height: 80,
-                          child: Image.asset(
-                            meal.imagePath,
-                            fit: BoxFit.cover,
-                            errorBuilder: (
-                              BuildContext context,
-                              Object error,
-                              StackTrace? stackTrace,
-                            ) =>
-                                Container(
-                              color: AppColors.surfaceVariant,
-                              child: const Icon(
-                                Icons.restaurant_rounded,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                          ),
+                          child: (meal.imagePath.startsWith('http://') ||
+                                  meal.imagePath.startsWith('https://'))
+                              ? Image.network(
+                                  meal.imagePath,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (
+                                    BuildContext context,
+                                    Object error,
+                                    StackTrace? stackTrace,
+                                  ) =>
+                                      Container(
+                                    color: AppColors.surfaceVariant,
+                                    child: const Icon(
+                                      Icons.restaurant_rounded,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                                )
+                              : Image.asset(
+                                  meal.imagePath,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (
+                                    BuildContext context,
+                                    Object error,
+                                    StackTrace? stackTrace,
+                                  ) =>
+                                      Container(
+                                    color: AppColors.surfaceVariant,
+                                    child: const Icon(
+                                      Icons.restaurant_rounded,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                                ),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.space12),

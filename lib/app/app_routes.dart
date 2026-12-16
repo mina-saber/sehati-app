@@ -170,13 +170,8 @@ abstract final class AppRoutes {
               personalProfileSetup,
               (Route<dynamic> route) => false,
             ),
-            onSignInTap: () {
-              if (Navigator.of(context).canPop()) {
-                Navigator.of(context).pop();
-              } else {
-                Navigator.of(context).pushReplacementNamed(signIn);
-              }
-            },
+            onSignInTap: () =>
+                Navigator.of(context).pushReplacementNamed(signIn),
           ),
         );
 

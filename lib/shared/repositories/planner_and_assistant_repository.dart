@@ -604,7 +604,7 @@ abstract final class PlannerAndAssistantRepository {
                 (row['description'] as String?)?.trim().isNotEmpty == true
                     ? (row['description'] as String).trim()
                     : (isAr ? 'بديل معتمد من SEHATI' : 'Verified SEHATI Meal'),
-            imagePath: _imageForSlot(_slotFromDb(slot)),
+            imagePath: _imageForCatalogMeal(row, _slotFromDb(slot)),
             calories: cal,
             protein: prot,
             carbs: carbs,
@@ -1254,7 +1254,7 @@ abstract final class PlannerAndAssistantRepository {
       badgeLabel: badge,
       badgeTone:
           isHighProtein ? MealBadgeTone.primary : MealBadgeTone.secondary,
-      imagePath: _imageForSlot(slot),
+      imagePath: _imageForCatalogMeal(row, slot),
       prepTime: '$prepMins min',
       detailedIngredients: <String>[
         '$title ($servingG g)',
@@ -1364,6 +1364,113 @@ abstract final class PlannerAndAssistantRepository {
       chosen.add(pool[pickIdx].copyWith(isAddedToDiary: false));
     }
     return chosen;
+  }
+
+  static String _imageForCatalogMeal(
+    Map<String, dynamic> row,
+    MealSlotType slot,
+  ) {
+    final String? dbImageUrl = (row['image_url'] as String?)?.trim();
+    if (dbImageUrl != null && dbImageUrl.isNotEmpty) {
+      return dbImageUrl;
+    }
+
+    final String label =
+        ((row['model_label'] as String?) ?? '').trim().toLowerCase();
+    final String title = ((row['title'] as String?) ?? '').trim().toLowerCase();
+    final String key = '$label $title';
+
+    if (key.contains('shakshuka')) {
+      return 'assets/images/nutrition_planner/shakshuka.jpg';
+    }
+    if (key.contains('feteer')) {
+      return 'assets/images/nutrition_planner/feteer_meshaltet.jpg';
+    }
+    if (key.contains('ful_medames') || key.contains('ful medames')) {
+      return 'assets/images/ai_assistant/dinner_bowl_thumb.jpg';
+    }
+    if (key.contains('taameya') || key.contains('falafel')) {
+      return 'assets/images/food_diary/hass_avocado.jpg';
+    }
+    if (key.contains('oatmeal') || key.contains('chia')) {
+      return 'assets/images/dashboard/meal_oatmeal_bowl.jpg';
+    }
+    if (key.contains('avocado') || key.contains('poached egg')) {
+      return NutritionPlannerMockData.avocadoEggToastImage;
+    }
+    if (key.contains('hamam') || key.contains('pigeon')) {
+      return 'assets/images/nutrition_planner/hamam_mahshi.jpg';
+    }
+    if (key.contains('kofta')) {
+      return 'assets/images/nutrition_planner/kofta.jpg';
+    }
+    if (key.contains('shorbet_ads') || key.contains('lentil')) {
+      return 'assets/images/nutrition_planner/shorbet_ads.jpg';
+    }
+    if (key.contains('kebda') || key.contains('liver')) {
+      return 'assets/images/food_diary/grilled_chicken_breast.jpg';
+    }
+    if (key.contains('samak') || key.contains('fish') || key.contains('renga')) {
+      return 'assets/images/health_tracking/grilled_salmon.jpg';
+    }
+    if (key.contains('mediterranean salmon')) {
+      return NutritionPlannerMockData.mediterraneanSalmonImage;
+    }
+    if (key.contains('salmon')) {
+      return NutritionPlannerMockData.searedSalmonBowlImage;
+    }
+    if (key.contains('koshari')) {
+      return 'assets/images/nutrition_planner/koshari.jpg';
+    }
+    if (key.contains('molokhia')) {
+      return 'assets/images/nutrition_planner/seared_salmon_bowl.jpg';
+    }
+    if (key.contains('macaroni') || key.contains('bechamel')) {
+      return 'assets/images/health_tracking/chicken_spaghetti.jpg';
+    }
+    if (key.contains('bamia') || key.contains('okra')) {
+      return 'assets/images/dashboard/meal_quinoa_chicken.jpg';
+    }
+    if (key.contains('fatta')) {
+      return 'assets/images/food_scanner/grilled_chicken_quinoa_bowl.jpg';
+    }
+    if (key.contains('hawawshi')) {
+      return 'assets/images/food_diary/steamed_jasmine_rice.jpg';
+    }
+    if (key.contains('mahshi_koromb') || key.contains('cabbage')) {
+      return 'assets/images/food_scanner/mediterranean_salmon_salad.jpg';
+    }
+    if (key.contains('warak') || key.contains('grape')) {
+      return 'assets/images/ai_assistant/lemon_herb_salmon.jpg';
+    }
+    if (key.contains('moussaka')) {
+      return 'assets/images/food_diary/chicken_quinoa_bowl.jpg';
+    }
+    if (key.contains('chicken')) {
+      return NutritionPlannerMockData.herbChickenBroccoliImage;
+    }
+    if (key.contains('basbousa')) {
+      return 'assets/images/nutrition_planner/basbousa.jpg';
+    }
+    if (key.contains('hommos') || key.contains('chickpea')) {
+      return 'assets/images/nutrition_planner/shorbet_ads.jpg';
+    }
+    if (key.contains('roz_be_laban') || key.contains('rice pudding')) {
+      return 'assets/images/food_diary/greek_yogurt.jpg';
+    }
+    if (key.contains('qatayef')) {
+      return 'assets/images/dashboard/meal_greek_yogurt.jpg';
+    }
+    if (key.contains('zalabia')) {
+      return 'assets/images/nutrition_planner/feteer_meshaltet.jpg';
+    }
+    if (key.contains('yogurt') || key.contains('walnut')) {
+      return 'assets/images/food_diary/greek_yogurt_walnuts.jpg';
+    }
+    if (key.contains('berries') || key.contains('skyr')) {
+      return NutritionPlannerMockData.mixedBerriesSkyrImage;
+    }
+    return _imageForSlot(slot);
   }
 
   static String _imageForSlot(MealSlotType slot) => switch (slot) {

@@ -165,17 +165,13 @@ class _Screen02OnboardingState extends State<Screen02Onboarding> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                          ),
-                          child: const Icon(
-                            Icons.spa,
-                            size: 20,
-                            color: AppColors.onPrimary,
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          child: Image.asset(
+                            AppConstants.sehatiLogoPath,
+                            width: 34,
+                            height: 34,
+                            fit: BoxFit.cover,
                           ),
                         ),
                         const SizedBox(width: AppSpacing.space8),
