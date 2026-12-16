@@ -570,6 +570,7 @@ abstract final class DailyTrackingRepository {
     final double protein = _asDouble(row['protein_g']) ?? 0.0;
     final double carbs = _asDouble(row['carbs_g']) ?? 0.0;
     final double fat = _asDouble(row['fat_g']) ?? 0.0;
+    final String? rawImageUrl = (row['image_url'] as String?)?.trim();
     return FoodCatalogItem(
       id: 'prod_${row['id']}',
       foodProductId: _asInt(row['id']),
@@ -582,6 +583,8 @@ abstract final class DailyTrackingRepository {
       carbsGrams: carbs,
       fatGrams: fat,
       emoji: '🥗',
+      imageAssetPath:
+          (rawImageUrl != null && rawImageUrl.isNotEmpty) ? rawImageUrl : null,
       isVerified: (row['is_verified'] as bool?) ?? false,
       isHighProtein: protein >= 15.0,
       isLowCarb: carbs <= 12.0,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 
 /// Glowing centerpiece brand icon card shown on the Splash screen.
@@ -106,23 +107,24 @@ class _SplashGlowingIconState extends State<SplashGlowingIcon>
                 ),
                 child: Center(
                   child: Container(
-                    width: 64,
-                    height: 64,
+                    width: 82,
+                    height: 82,
                     decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(18),
                       boxShadow: <BoxShadow>[
                         BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.30),
-                          blurRadius: 12,
+                          color: AppColors.primary.withValues(alpha: 0.28),
+                          blurRadius: 14,
                           offset: const Offset(0, 4),
                         ),
                       ],
                     ),
-                    child: const Icon(
-                      Icons.eco,
-                      color: AppColors.onPrimary,
-                      size: 36,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Image.asset(
+                        AppConstants.sehatiLogoPath,
+                        fit: BoxFit.cover,
+                      ),
                     ),
                   ),
                 ),

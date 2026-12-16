@@ -235,48 +235,74 @@ class _MealImagePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Widget fallbackPreview() {
+      return Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[
+              AppColors.primaryContainer,
+              AppColors.secondaryContainer,
+            ],
+          ),
+        ),
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Icon(
+              Icons.lunch_dining_rounded,
+              size: 48.0,
+              color: AppColors.primaryDark,
+            ),
+            SizedBox(height: AppSpacing.space8),
+            Text(
+              'Scanned Meal Preview',
+              style: AppTextStyles.labelChip,
+            ),
+          ],
+        ),
+      );
+    }
+
+    final bool isNetworkImage = imageAssetPath.startsWith('http://') ||
+        imageAssetPath.startsWith('https://');
     final Widget imageWidget = capturedImageBytes != null
         ? Image.memory(
             capturedImageBytes!,
             fit: BoxFit.cover,
           )
-        : Image.asset(
-            imageAssetPath,
-            fit: BoxFit.cover,
-            errorBuilder: (
-              BuildContext context,
-              Object error,
-              StackTrace? stackTrace,
-            ) {
-              return Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: <Color>[
-                      AppColors.primaryContainer,
-                      AppColors.secondaryContainer,
-                    ],
-                  ),
-                ),
-                child: const Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Icon(
-                      Icons.lunch_dining_rounded,
-                      size: 48.0,
-                      color: AppColors.primaryDark,
-                    ),
-                    SizedBox(height: AppSpacing.space8),
-                    Text(
-                      'Scanned Meal Preview',
-                      style: AppTextStyles.labelChip,
-                    ),
-                  ],
-                ),
+        : isNetworkImage
+            ? Image.network(
+                imageAssetPath,
+                fit: BoxFit.cover,
+                loadingBuilder: (
+                  BuildContext context,
+                  Widget child,
+                  ImageChunkEvent? loadingProgress,
+                ) {
+                  if (loadingProgress == null) return child;
+                  return const Center(
+                    child: CircularProgressIndicator(strokeWidth: 2.2),
+                  );
+                },
+                errorBuilder: (
+                  BuildContext context,
+                  Object error,
+                  StackTrace? stackTrace,
+                ) =>
+                    fallbackPreview(),
+              )
+            : Image.asset(
+                imageAssetPath,
+                fit: BoxFit.cover,
+                errorBuilder: (
+                  BuildContext context,
+                  Object error,
+                  StackTrace? stackTrace,
+                ) =>
+                    fallbackPreview(),
               );
-            },
-          );
 
     return ClipRRect(
       borderRadius: AppRadius.thumbnailBorderRadius,

@@ -404,6 +404,10 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
 
     if (found != null) {
       final FoodCatalogItem item = found.item;
+      final String resolvedImage =
+          (item.imageAssetPath != null && item.imageAssetPath!.trim().isNotEmpty)
+              ? item.imageAssetPath!.trim()
+              : FoodAnalysisMockData.wellnessBowlImagePath;
       final FoodAnalysisResult result = FoodAnalysisResult(
         mealTitle: item.name,
         mealCategory: found.subtitle.toUpperCase(),
@@ -411,7 +415,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen>
         confidencePercent: item.isVerified ? 99 : 92,
         visionModelVersion: 'Barcode Lookup (${found.upc})',
         isUsdaLinked: item.isVerified,
-        imageAssetPath: FoodAnalysisMockData.wellnessBowlImagePath,
+        imageAssetPath: resolvedImage,
         baseGrams: item.servingGrams.round(),
         baseCalories: item.calories,
         baseProteinGrams: item.proteinGrams.round(),

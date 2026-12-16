@@ -430,6 +430,19 @@ export async function fetchFoodProducts(): Promise<LiveFoodProductRow[]> {
   }));
 }
 
+export async function uploadProductImage(file: File): Promise<string> {
+  const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+  const safeExt = ['png', 'jpg', 'jpeg', 'webp'].includes(ext) ? ext : 'jpg';
+  const path = `catalog/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+  const { error } = await supabase.storage.from('product-images').upload(path, file, {
+    contentType: file.type || 'image/jpeg',
+    upsert: false,
+  });
+  if (error) throw new Error(error.message);
+  const { data } = supabase.storage.from('product-images').getPublicUrl(path);
+  return data.publicUrl;
+}
+
 export async function createFoodProduct(input: {
   name: string;
   brand?: string;
@@ -440,6 +453,10 @@ export async function createFoodProduct(input: {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  fiberG?: number | null;
+  sugarG?: number | null;
+  sodiumMg?: number | null;
+  imageUrl?: string | null;
   isVerified?: boolean;
 }): Promise<LiveFoodProductRow> {
   const {
@@ -457,6 +474,10 @@ export async function createFoodProduct(input: {
       protein_g: input.proteinG,
       carbs_g: input.carbsG,
       fat_g: input.fatG,
+      fiber_g: input.fiberG ?? null,
+      sugar_g: input.sugarG ?? null,
+      sodium_mg: input.sodiumMg ?? null,
+      image_url: input.imageUrl?.trim() || null,
       is_verified: input.isVerified ?? true,
       is_active: true,
       source: 'official',
@@ -484,13 +505,85 @@ export async function createFoodProduct(input: {
     proteinG: Number(data.protein_g ?? 0),
     carbsG: Number(data.carbs_g ?? 0),
     fatG: Number(data.fat_g ?? 0),
-    fiberG: null,
-    sugarG: null,
-    sodiumMg: null,
-    imageUrl: null,
+    fiberG: data.fiber_g != null ? Number(data.fiber_g) : null,
+    sugarG: data.sugar_g != null ? Number(data.sugar_g) : null,
+    sodiumMg: data.sodium_mg != null ? Number(data.sodium_mg) : null,
+    imageUrl: (data.image_url as string | null) ?? null,
     isVerified: Boolean(data.is_verified),
     isActive: true,
     source: 'official',
+    updatedAt: String(data.updated_at ?? data.created_at),
+  };
+}
+
+export async function updateFoodProduct(
+  productId: string,
+  input: {
+    name: string;
+    brand?: string;
+    barcode?: string;
+    servingDescription?: string;
+    servingGrams?: number;
+    calories: number;
+    proteinG: number;
+    carbsG: number;
+    fatG: number;
+    fiberG?: number | null;
+    sugarG?: number | null;
+    sodiumMg?: number | null;
+    imageUrl?: string | null;
+    isVerified?: boolean;
+  }
+): Promise<LiveFoodProductRow> {
+  const { data, error } = await supabase
+    .from('food_products')
+    .update({
+      name: input.name.trim(),
+      brand: input.brand?.trim() || null,
+      barcode: input.barcode?.trim() || null,
+      serving_description: input.servingDescription?.trim() || '100g',
+      serving_grams: input.servingGrams ?? 100,
+      calories: input.calories,
+      protein_g: input.proteinG,
+      carbs_g: input.carbsG,
+      fat_g: input.fatG,
+      fiber_g: input.fiberG ?? null,
+      sugar_g: input.sugarG ?? null,
+      sodium_mg: input.sodiumMg ?? null,
+      image_url: input.imageUrl?.trim() || null,
+      is_verified: input.isVerified ?? true,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', productId)
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+
+  await logAdminAction({
+    actionType: 'food_product_updated',
+    targetEntity: 'food_products',
+    targetId: String(data.id),
+    metadata: { name: input.name, calories: input.calories },
+  });
+
+  return {
+    id: String(data.id),
+    name: String(data.name),
+    brand: (data.brand as string | null) ?? null,
+    barcode: (data.barcode as string | null) ?? null,
+    servingDescription: (data.serving_description as string | null) ?? null,
+    servingGrams: data.serving_grams != null ? Number(data.serving_grams) : null,
+    calories: Number(data.calories ?? 0),
+    proteinG: Number(data.protein_g ?? 0),
+    carbsG: Number(data.carbs_g ?? 0),
+    fatG: Number(data.fat_g ?? 0),
+    fiberG: data.fiber_g != null ? Number(data.fiber_g) : null,
+    sugarG: data.sugar_g != null ? Number(data.sugar_g) : null,
+    sodiumMg: data.sodium_mg != null ? Number(data.sodium_mg) : null,
+    imageUrl: (data.image_url as string | null) ?? null,
+    isVerified: Boolean(data.is_verified),
+    isActive: data.is_active !== false,
+    source: (data.source as string | null) ?? 'official',
     updatedAt: String(data.updated_at ?? data.created_at),
   };
 }

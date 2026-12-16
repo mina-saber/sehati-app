@@ -9,8 +9,27 @@ import {
   fetchSidebarBadgeCounts,
   formatRelativeTime,
   recalculateFoodCalories,
+  updateFoodProduct,
   updateFoodProductsBulk,
+  uploadProductImage,
+  type LiveFoodProductRow,
 } from '../services/adminApi';
+
+function resolveFoodPhoto(name: string, dbImageUrl?: string | null): string | undefined {
+  if (dbImageUrl && dbImageUrl.trim().length > 0) return dbImageUrl.trim();
+  const n = name.toLowerCase();
+  if (n.includes('yogurt') || n.includes('زبادي')) return '/foods/greek_yogurt.jpg';
+  if (n.includes('chicken') || n.includes('دجاج') || n.includes('فراخ'))
+    return '/foods/grilled_chicken_breast.jpg';
+  if (n.includes('avocado') || n.includes('أفوكادو')) return '/foods/hass_avocado.jpg';
+  if (n.includes('oat') || n.includes('chia') || n.includes('شوفان'))
+    return '/foods/oatmeal_bowl.jpg';
+  if (n.includes('rice') || n.includes('أرز') || n.includes('رز'))
+    return '/foods/steamed_jasmine_rice.jpg';
+  if (n.includes('granola') || n.includes('almond') || n.includes('bar') || n.includes('nut'))
+    return '/foods/greek_yogurt_walnuts.jpg';
+  return undefined;
+}
 
 interface FoodItem {
   id: string;
@@ -20,6 +39,7 @@ interface FoodItem {
   category: string;
   barcode: string;
   serving: string;
+  servingGrams: number;
   servingDetail: string;
   kcal: number;
   protein: number;
@@ -27,12 +47,50 @@ interface FoodItem {
   netCarbs?: number;
   fats: number;
   fiber?: string;
+  fiberG: number;
+  sugarG: number;
+  sodiumMg: number;
+  rawImageUrl: string;
   status: 'Verified' | 'Needs Review' | 'Community';
   img?: string;
   icon?: string;
   verifiedBy: string;
   lastAudit: string;
   micros: { label: string; value: string }[];
+}
+
+function mapFoodRowToItem(row: LiveFoodProductRow): FoodItem {
+  const grams = row.servingGrams ?? 100;
+  return {
+    id: row.id,
+    sku: `#PRD-${row.id.slice(0, 6).toUpperCase()}`,
+    name: row.name,
+    brand: row.brand || 'SEHATI Catalog',
+    category: row.isVerified ? 'Verified Partner' : 'Community Verified',
+    barcode: row.barcode || 'N/A',
+    serving: row.servingDescription || '100g',
+    servingGrams: grams,
+    servingDetail: `${grams}g standard portion`,
+    kcal: row.calories,
+    protein: row.proteinG,
+    carbs: row.carbsG,
+    fats: row.fatG,
+    fiber: row.fiberG != null ? `${row.fiberG}g` : undefined,
+    fiberG: row.fiberG ?? 0,
+    sugarG: row.sugarG ?? 0,
+    sodiumMg: row.sodiumMg ?? 0,
+    rawImageUrl: row.imageUrl ?? '',
+    status: row.isVerified ? 'Verified' : 'Needs Review',
+    img: resolveFoodPhoto(row.name, row.imageUrl),
+    icon: 'restaurant',
+    verifiedBy: row.source || 'SEHATI Admin',
+    lastAudit: formatRelativeTime(row.updatedAt),
+    micros: [
+      { label: 'Fiber', value: `${row.fiberG ?? 0} g` },
+      { label: 'Sugar', value: `${row.sugarG ?? 0} g` },
+      { label: 'Sodium', value: `${row.sodiumMg ?? 0} mg` },
+    ],
+  };
 }
 
 export function FoodProductsPage() {
@@ -45,10 +103,24 @@ export function FoodProductsPage() {
   const [statusFilter, setStatusFilter] = useState('All Statuses');
   const [selectedId, setSelectedId] = useState('');
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
-  const [addModalOpen, setAddModalOpen] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newBrand, setNewBrand] = useState('');
-  const [newKcal, setNewKcal] = useState('210');
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [savingFood, setSavingFood] = useState(false);
+  const [uploadingImg, setUploadingImg] = useState(false);
+  const [formName, setFormName] = useState('');
+  const [formBrand, setFormBrand] = useState('');
+  const [formBarcode, setFormBarcode] = useState('');
+  const [formServing, setFormServing] = useState('1 serving');
+  const [formGrams, setFormGrams] = useState('100');
+  const [formKcal, setFormKcal] = useState('210');
+  const [formProtein, setFormProtein] = useState('12');
+  const [formCarbs, setFormCarbs] = useState('22');
+  const [formFats, setFormFats] = useState('7');
+  const [formFiber, setFormFiber] = useState('0');
+  const [formSugar, setFormSugar] = useState('0');
+  const [formSodium, setFormSodium] = useState('0');
+  const [formImageUrl, setFormImageUrl] = useState('');
+  const [formVerified, setFormVerified] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -56,31 +128,7 @@ export function FoodProductsPage() {
       .then(([rows, counts]) => {
         if (!active) return;
         setPendingSubmissionsCount(counts.pendingSubmissions);
-        const mapped: FoodItem[] = rows.map((row) => ({
-          id: row.id,
-          sku: `#PRD-${row.id.slice(0, 6).toUpperCase()}`,
-          name: row.name,
-          brand: row.brand || 'SEHATI Catalog',
-          category: row.isVerified ? 'Verified Partner' : 'Community Verified',
-          barcode: row.barcode || 'N/A',
-          serving: `${row.servingDescription || '100g'}`,
-          servingDetail: `${row.servingGrams ?? 100}g standard portion`,
-          kcal: row.calories,
-          protein: row.proteinG,
-          carbs: row.carbsG,
-          fats: row.fatG,
-          fiber: row.fiberG != null ? `${row.fiberG}g` : undefined,
-          status: row.isVerified ? 'Verified' : 'Needs Review',
-          img: row.imageUrl ?? undefined,
-          icon: 'restaurant',
-          verifiedBy: row.source || 'SEHATI Admin',
-          lastAudit: formatRelativeTime(row.updatedAt),
-          micros: [
-            { label: 'Fiber', value: `${row.fiberG ?? 0} g` },
-            { label: 'Sugar', value: `${row.sugarG ?? 0} g` },
-            { label: 'Sodium', value: `${row.sodiumMg ?? 0} mg` },
-          ],
-        }));
+        const mapped = rows.map(mapFoodRowToItem);
         setFoods(mapped);
         if (mapped.length > 0) setSelectedId((prev) => prev || mapped[0].id);
       })
@@ -117,48 +165,99 @@ export function FoodProductsPage() {
     setCheckedIds((prev) => (prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]));
   };
 
-  const handleCreateFood = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newName.trim()) return;
+  const openAddModal = () => {
+    setEditingId(null);
+    setFormName('');
+    setFormBrand('');
+    setFormBarcode('');
+    setFormServing('100g');
+    setFormGrams('100');
+    setFormKcal('210');
+    setFormProtein('12');
+    setFormCarbs('22');
+    setFormFats('7');
+    setFormFiber('0');
+    setFormSugar('0');
+    setFormSodium('0');
+    setFormImageUrl('');
+    setFormVerified(true);
+    setEditorOpen(true);
+  };
+
+  const openEditModal = (food: FoodItem) => {
+    setEditingId(food.id);
+    setFormName(food.name);
+    setFormBrand(food.brand);
+    setFormBarcode(food.barcode === 'N/A' ? '' : food.barcode);
+    setFormServing(food.serving);
+    setFormGrams(String(food.servingGrams || 100));
+    setFormKcal(String(food.kcal));
+    setFormProtein(String(food.protein));
+    setFormCarbs(String(food.carbs));
+    setFormFats(String(food.fats));
+    setFormFiber(String(food.fiberG ?? 0));
+    setFormSugar(String(food.sugarG ?? 0));
+    setFormSodium(String(food.sodiumMg ?? 0));
+    setFormImageUrl(food.rawImageUrl);
+    setFormVerified(food.status === 'Verified');
+    setEditorOpen(true);
+  };
+
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImg(true);
     try {
-      const created = await createFoodProduct({
-        name: newName.trim(),
-        brand: newBrand.trim() || 'SEHATI Verified Partner',
-        calories: Number(newKcal) || 200,
-        proteinG: 12,
-        carbsG: 22,
-        fatG: 7,
-      });
-      const item: FoodItem = {
-        id: created.id,
-        sku: `#PRD-${created.id.slice(0, 6).toUpperCase()}`,
-        name: created.name,
-        brand: created.brand || 'SEHATI Verified Partner',
-        category: 'Verified Partner',
-        barcode: created.barcode || 'N/A',
-        serving: created.servingDescription || '100g',
-        servingDetail: '100 grams standard portion',
-        kcal: created.calories,
-        protein: created.proteinG,
-        carbs: created.carbsG,
-        fats: created.fatG,
-        status: 'Verified',
-        icon: 'restaurant',
-        verifiedBy: 'System Admin',
-        lastAudit: 'Just now',
-        micros: [
-          { label: 'Fiber', value: '0 g' },
-          { label: 'Sodium', value: '0 mg' },
-        ],
-      };
-      setFoods((prev) => [item, ...prev]);
-      setSelectedId(item.id);
-      setNewName('');
-      setNewBrand('');
-      setAddModalOpen(false);
-      showToast(`Saved "${item.name}" to Supabase Food Catalog.`);
+      const publicUrl = await uploadProductImage(file);
+      setFormImageUrl(publicUrl);
+      showToast('Uploaded food photo to Supabase Storage.');
     } catch (err) {
-      showToast(`Unable to add food item: ${String(err)}`, 'error');
+      showToast(`Image upload failed: ${String(err)}`, 'error');
+    } finally {
+      setUploadingImg(false);
+    }
+  };
+
+  const handleSaveFood = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formName.trim() || savingFood) return;
+    setSavingFood(true);
+    const payload = {
+      name: formName.trim(),
+      brand: formBrand.trim() || 'SEHATI Catalog',
+      barcode: formBarcode.trim() || undefined,
+      servingDescription: formServing.trim() || '100g',
+      servingGrams: Number(formGrams) || 100,
+      calories: Math.max(0, Math.round(Number(formKcal) || 0)),
+      proteinG: Math.max(0, Number(formProtein) || 0),
+      carbsG: Math.max(0, Number(formCarbs) || 0),
+      fatG: Math.max(0, Number(formFats) || 0),
+      fiberG: Number(formFiber) || 0,
+      sugarG: Number(formSugar) || 0,
+      sodiumMg: Number(formSodium) || 0,
+      imageUrl: formImageUrl.trim() || null,
+      isVerified: formVerified,
+    };
+
+    try {
+      if (editingId) {
+        const updatedRow = await updateFoodProduct(editingId, payload);
+        const mapped = mapFoodRowToItem(updatedRow);
+        setFoods((prev) => prev.map((f) => (f.id === editingId ? mapped : f)));
+        setSelectedId(mapped.id);
+        showToast(`Updated "${mapped.name}" in Supabase Food Catalog.`);
+      } else {
+        const createdRow = await createFoodProduct(payload);
+        const mapped = mapFoodRowToItem(createdRow);
+        setFoods((prev) => [mapped, ...prev]);
+        setSelectedId(mapped.id);
+        showToast(`Saved "${mapped.name}" to Supabase Food Catalog.`);
+      }
+      setEditorOpen(false);
+    } catch (err) {
+      showToast(`Unable to save food item: ${String(err)}`, 'error');
+    } finally {
+      setSavingFood(false);
     }
   };
 
@@ -210,7 +309,7 @@ export function FoodProductsPage() {
           </button>
           <button
             type="button"
-            onClick={() => setAddModalOpen(true)}
+            onClick={openAddModal}
             className="flex items-center gap-space-xs px-4 py-2.5 rounded-xl bg-primary text-on-primary hover:bg-primary-container font-label-md shadow-md transition-all cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">add_circle</span>
@@ -648,43 +747,45 @@ export function FoodProductsPage() {
             <div className="grid grid-cols-2 gap-space-sm">
               <button
                 type="button"
-                onClick={async () => {
-                  try {
-                    await updateFoodProductsBulk([activeFood.id], { isVerified: true });
-                    setFoods((prev) =>
-                      prev.map((f) =>
-                        f.id === activeFood.id ? { ...f, status: 'Verified', lastAudit: 'Just now' } : f
-                      )
-                    );
-                    showToast(`Marked "${activeFood.name}" as Clinically Verified.`);
-                  } catch (err) {
-                    showToast(`Failed to verify item: ${String(err)}`, 'error');
-                  }
-                }}
+                onClick={() => openEditModal(activeFood)}
                 className="w-full py-2.5 px-3 rounded-xl bg-primary text-on-primary font-label-md hover:bg-primary-container shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[18px]">verified</span>
-                <span>Verify Item</span>
+                <span className="material-symbols-outlined text-[18px]">edit</span>
+                <span>Edit Item</span>
               </button>
               <button
                 type="button"
                 onClick={async () => {
+                  const nextVerified = activeFood.status !== 'Verified';
                   try {
-                    await updateFoodProductsBulk([activeFood.id], { isVerified: false });
+                    await updateFoodProductsBulk([activeFood.id], { isVerified: nextVerified });
                     setFoods((prev) =>
                       prev.map((f) =>
-                        f.id === activeFood.id ? { ...f, status: 'Needs Review', lastAudit: 'Just now' } : f
+                        f.id === activeFood.id
+                          ? {
+                              ...f,
+                              status: nextVerified ? 'Verified' : 'Needs Review',
+                              lastAudit: 'Just now',
+                            }
+                          : f
                       )
                     );
-                    showToast(`Flagged "${activeFood.name}" for nutritionist review.`, 'warning');
+                    showToast(
+                      nextVerified
+                        ? `Marked "${activeFood.name}" as Verified.`
+                        : `Flagged "${activeFood.name}" for review.`,
+                      nextVerified ? 'success' : 'warning'
+                    );
                   } catch (err) {
-                    showToast(`Failed to flag item: ${String(err)}`, 'error');
+                    showToast(`Failed to update verification: ${String(err)}`, 'error');
                   }
                 }}
                 className="w-full py-2.5 px-3 rounded-xl bg-surface-container text-on-surface font-label-md hover:bg-surface-container-high flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[18px]">flag</span>
-                <span>Flag Review</span>
+                <span className="material-symbols-outlined text-[18px]">
+                  {activeFood.status === 'Verified' ? 'flag' : 'verified'}
+                </span>
+                <span>{activeFood.status === 'Verified' ? 'Flag Review' : 'Verify Item'}</span>
               </button>
             </div>
 
@@ -700,68 +801,216 @@ export function FoodProductsPage() {
         )}
       </div>
 
-      {/* Add Food Modal */}
-      {addModalOpen && (
+      {/* Add / Edit Food Modal */}
+      {editorOpen && (
         <div
-          className="fixed inset-0 z-50 bg-inverse-surface/40 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setAddModalOpen(false)}
+          className="fixed inset-0 z-50 bg-inverse-surface/40 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setEditorOpen(false)}
         >
           <form
-            onSubmit={handleCreateFood}
+            onSubmit={handleSaveFood}
             onClick={(e) => e.stopPropagation()}
-            className="bg-surface-container-lowest rounded-2xl shadow-2xl border border-[#E2E8F0] w-full max-w-md p-space-lg flex flex-col gap-space-md"
+            className="bg-surface-container-lowest rounded-2xl shadow-2xl border border-[#E2E8F0] w-full max-w-2xl p-space-lg flex flex-col gap-space-md max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-headline-sm text-on-surface">Add New Food Item</h3>
+              <h3 className="font-headline-sm text-on-surface">
+                {editingId ? 'Edit Food Item' : 'Add New Food Item'}
+              </h3>
               <button
                 type="button"
-                onClick={() => setAddModalOpen(false)}
+                onClick={() => setEditorOpen(false)}
                 className="p-1 rounded-lg text-outline hover:bg-surface-container cursor-pointer"
               >
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
-            <div>
-              <label className="block font-label-sm mb-1">Food Item Name *</label>
-              <input
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g. Organic Chia Pudding"
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+
+            {/* Image Preview & Upload */}
+            <div className="flex flex-col sm:flex-row items-center gap-space-md p-3 rounded-xl bg-surface-container-low border border-[#E2E8F0]/70">
+              <SmartImage
+                src={formImageUrl.trim() || resolveFoodPhoto(formName) || ''}
+                alt={formName || 'Food preview'}
+                fallbackIcon="restaurant"
+                className="w-20 h-20 rounded-xl object-cover shrink-0 bg-surface-container"
               />
+              <div className="flex-1 w-full flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="font-label-sm text-on-surface">Product Photo</span>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 font-label-sm cursor-pointer">
+                    <span className="material-symbols-outlined text-[16px]">upload</span>
+                    <span>{uploadingImg ? 'Uploading...' : 'Upload Image'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      disabled={uploadingImg}
+                      onChange={handleImageFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <input
+                  value={formImageUrl}
+                  onChange={(e) => setFormImageUrl(e.target.value)}
+                  placeholder="https://... (auto-filled after upload, or paste URL)"
+                  className="w-full h-9 px-3 rounded-lg bg-surface-container-lowest border border-[#E2E8F0] font-body-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block font-label-sm mb-1">Brand / Source</label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-label-sm mb-1">Food Item Name *</label>
+                <input
+                  required
+                  value={formName}
+                  onChange={(e) => setFormName(e.target.value)}
+                  placeholder="e.g. Greek Yogurt Plain 0%"
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div>
+                <label className="block font-label-sm mb-1">Brand / Source</label>
+                <input
+                  value={formBrand}
+                  onChange={(e) => setFormBrand(e.target.value)}
+                  placeholder="e.g. Chobani / SEHATI Kitchen"
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div>
+                <label className="block font-label-sm mb-1">Barcode (EAN / UPC)</label>
+                <input
+                  value={formBarcode}
+                  onChange={(e) => setFormBarcode(e.target.value)}
+                  placeholder="e.g. 6223000762042"
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low font-mono focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-label-sm mb-1">Serving Label</label>
+                  <input
+                    value={formServing}
+                    onChange={(e) => setFormServing(e.target.value)}
+                    placeholder="100g / 1 cup"
+                    className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+                  />
+                </div>
+                <div>
+                  <label className="block font-label-sm mb-1">Grams (g)</label>
+                  <input
+                    type="number"
+                    value={formGrams}
+                    onChange={(e) => setFormGrams(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label className="block font-label-sm mb-1">Calories (kcal)</label>
+                <input
+                  type="number"
+                  value={formKcal}
+                  onChange={(e) => setFormKcal(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div>
+                <label className="block font-label-sm mb-1">Protein (g)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={formProtein}
+                  onChange={(e) => setFormProtein(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div>
+                <label className="block font-label-sm mb-1">Carbs (g)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={formCarbs}
+                  onChange={(e) => setFormCarbs(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div>
+                <label className="block font-label-sm mb-1">Fats (g)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={formFats}
+                  onChange={(e) => setFormFats(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block font-label-sm mb-1">Fiber (g)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={formFiber}
+                  onChange={(e) => setFormFiber(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div>
+                <label className="block font-label-sm mb-1">Sugar (g)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={formSugar}
+                  onChange={(e) => setFormSugar(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+              <div>
+                <label className="block font-label-sm mb-1">Sodium (mg)</label>
+                <input
+                  type="number"
+                  step="1"
+                  value={formSodium}
+                  onChange={(e) => setFormSodium(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 font-body-sm text-on-surface cursor-pointer">
               <input
-                value={newBrand}
-                onChange={(e) => setNewBrand(e.target.value)}
-                placeholder="e.g. SEHATI Whole Foods"
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
+                type="checkbox"
+                checked={formVerified}
+                onChange={(e) => setFormVerified(e.target.checked)}
+                className="w-4 h-4 accent-primary cursor-pointer"
               />
-            </div>
-            <div>
-              <label className="block font-label-sm mb-1">Calories (kcal per 100g)</label>
-              <input
-                type="number"
-                value={newKcal}
-                onChange={(e) => setNewKcal(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl bg-surface-container-low focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
+              <span>Clinically Verified (shown with Verified badge in app)</span>
+            </label>
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setAddModalOpen(false)}
+                onClick={() => setEditorOpen(false)}
                 className="px-4 py-2 rounded-xl bg-surface-container text-on-surface font-label-md cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-primary text-on-primary font-label-md cursor-pointer"
+                disabled={savingFood || uploadingImg}
+                className="px-5 py-2 rounded-xl bg-primary text-on-primary font-label-md cursor-pointer disabled:opacity-50"
               >
-                Save Food Item
+                {savingFood
+                  ? 'Saving...'
+                  : editingId
+                  ? 'Save Changes'
+                  : 'Save Food Item'}
               </button>
             </div>
           </form>
