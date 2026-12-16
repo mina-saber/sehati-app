@@ -84,6 +84,7 @@ export function LandingPage() {
   const { lang, toggleLang, t } = useLanguage();
   const { showToast } = useToast();
   const [showApkModal, setShowApkModal] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activePillar, setActivePillar] = useState<PillarKey>('vision');
 
   const triggerApkFileDownload = () => {
@@ -200,19 +201,19 @@ export function LandingPage() {
   const currentPillar = pillars.find((p) => p.key === activePillar) ?? pillars[0];
 
   return (
-    <div className="min-h-screen bg-[#fafaf7] text-[#111712] flex flex-col">
+    <div className="min-h-screen bg-[#fafaf7] text-[#111712] flex flex-col overflow-x-hidden">
       {/* Floating Pill Navbar (matching reference) */}
-      <div className="fixed top-4 left-0 right-0 z-30 px-4">
-        <header className="max-w-6xl mx-auto rounded-full bg-[#e9ede5]/90 backdrop-blur-md border border-black/8 shadow-[0_6px_24px_rgba(17,23,18,0.08)] px-3.5 sm:px-5 py-2 flex items-center justify-between gap-3">
-          <Link to="/" className="flex items-center gap-2.5 group shrink-0">
-            <div className="w-8 h-8 rounded-full bg-[#105c38] flex items-center justify-center p-1 shadow-xs group-hover:scale-105 transition-transform">
+      <div className="fixed top-3 sm:top-4 left-0 right-0 z-30 px-3 sm:px-4">
+        <header className="max-w-6xl mx-auto rounded-full bg-[#e9ede5]/92 backdrop-blur-md border border-black/8 shadow-[0_6px_24px_rgba(17,23,18,0.08)] px-3 sm:px-5 py-2 flex items-center justify-between gap-2 sm:gap-3">
+          <Link to="/" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
+            <div className="w-8 h-8 rounded-full bg-[#105c38] flex items-center justify-center p-1 shadow-xs group-hover:scale-105 transition-transform shrink-0">
               <img
                 src="/sehati_logo.png"
                 alt="SEHATI"
                 className="w-full h-full object-contain"
               />
             </div>
-            <span className="font-headline-md text-[17px] font-bold tracking-tight text-[#111712]">
+            <span className="font-headline-md text-[15px] sm:text-[17px] font-bold tracking-tight text-[#111712] truncate">
               {t('SEHATI', 'صحتي SEHATI')}
             </span>
           </Link>
@@ -236,30 +237,79 @@ export function LandingPage() {
             </button>
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleLang}
-              className="px-3 py-1.5 rounded-full bg-white/80 hover:bg-white border border-black/8 text-xs font-semibold text-[#111712] transition-colors cursor-pointer"
+              className="px-2.5 sm:px-3 py-1.5 rounded-full bg-white/80 hover:bg-white border border-black/8 text-[11px] sm:text-xs font-semibold text-[#111712] transition-colors cursor-pointer"
             >
               {lang === 'en' ? 'عربي' : 'EN'}
             </button>
 
             <Link
               to={isAdmin ? '/admin' : '/login'}
-              className="px-4 py-2 rounded-full bg-[#111712] hover:bg-[#232b24] text-white text-xs sm:text-body-sm font-semibold transition-colors shadow-xs"
+              className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#111712] hover:bg-[#232b24] text-white text-[11px] sm:text-body-sm font-semibold transition-colors shadow-xs whitespace-nowrap"
             >
               {isAdmin
                 ? t('Open Console', 'لوحة التحكم')
                 : t('Admin Login', 'دخول الأدمن')}
             </Link>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="md:hidden w-8 h-8 rounded-full bg-white/80 hover:bg-white border border-black/8 flex items-center justify-center text-[#111712] transition-colors cursor-pointer"
+              aria-label={t('Toggle navigation menu', 'فتح قائمة التنقل')}
+              aria-expanded={mobileMenuOpen}
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                {mobileMenuOpen ? 'close' : 'menu'}
+              </span>
+            </button>
           </div>
         </header>
+
+        {mobileMenuOpen && (
+          <div className="md:hidden max-w-6xl mx-auto mt-2 rounded-3xl bg-[#e9ede5]/95 backdrop-blur-md border border-black/8 shadow-[0_12px_32px_rgba(17,23,18,0.12)] p-3 flex flex-col gap-1 text-body-sm font-semibold text-[#344036]">
+            <a
+              href="#features"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-4 py-2.5 rounded-2xl hover:bg-white/70 hover:text-[#105c38] transition-colors"
+            >
+              {t('Features', 'المميزات')}
+            </a>
+            <a
+              href="#platform"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-4 py-2.5 rounded-2xl hover:bg-white/70 hover:text-[#105c38] transition-colors"
+            >
+              {t('Platform', 'المنصة')}
+            </a>
+            <a
+              href="#workflow"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-4 py-2.5 rounded-2xl hover:bg-white/70 hover:text-[#105c38] transition-colors"
+            >
+              {t('Workflow', 'آلية العمل')}
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                handleDownloadApk();
+              }}
+              className="px-4 py-2.5 rounded-2xl hover:bg-white/70 hover:text-[#105c38] transition-colors text-start flex items-center justify-between cursor-pointer"
+            >
+              <span>{t('Download Android APK', 'تحميل تطبيق الأندرويد')}</span>
+              <span className="text-[11px] font-bold text-[#105c38]">v1.0.0</span>
+            </button>
+          </div>
+        )}
       </div>
 
       <main className="flex-1">
         {/* Full-Bleed Editorial Hero Section with Floating Lime Card */}
-        <section className="relative min-h-[610px] sm:min-h-[650px] flex items-center pt-24 pb-16 overflow-hidden">
+        <section className="relative min-h-[540px] sm:min-h-[650px] flex items-center pt-24 pb-12 sm:pb-16 overflow-hidden">
           <img
             src="/sehati_hero_bg.jpg"
             alt="Fresh whole nutrition ingredients"
@@ -271,12 +321,12 @@ export function LandingPage() {
           />
 
           <div className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="max-w-[520px] rounded-[28px] bg-[#b8f062] text-[#111712] p-8 sm:p-10 shadow-[0_24px_60px_rgba(0,0,0,0.22)] space-y-5 animate-fade-up">
+            <div className="max-w-[520px] rounded-[24px] sm:rounded-[28px] bg-[#b8f062] text-[#111712] p-6 sm:p-10 shadow-[0_24px_60px_rgba(0,0,0,0.22)] space-y-4 sm:space-y-5 animate-fade-up">
               <span className="inline-block text-[11px] font-bold uppercase tracking-[0.14em] text-[#283a16]">
                 {t('WEB + ANDROID', 'لوحة الويب + تطبيق أندرويد')}
               </span>
 
-              <h1 className="font-display-lg text-[34px] sm:text-[44px] leading-[1.1] tracking-[-0.03em] font-extrabold text-[#111712]">
+              <h1 className="font-display-lg text-[28px] sm:text-[44px] leading-[1.14] sm:leading-[1.1] tracking-[-0.03em] font-extrabold text-[#111712]">
                 {t(
                   'Take control of your nutrition. Calmly.',
                   'تحكم في تغذيتك ووزنك. بكل هدوء ووضوح.'
@@ -290,10 +340,10 @@ export function LandingPage() {
                 )}
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 pt-1">
                 <Link
                   to={isAdmin ? '/admin' : '/login'}
-                  className="inline-flex items-center justify-center px-5 py-2.5 rounded-full bg-[#111712] hover:bg-[#242d25] text-white text-body-sm font-semibold transition-all hover:-translate-y-0.5 shadow-sm"
+                  className="inline-flex items-center justify-center w-full sm:w-auto px-5 py-2.5 rounded-full bg-[#111712] hover:bg-[#242d25] text-white text-body-sm font-semibold transition-all hover:-translate-y-0.5 shadow-sm"
                 >
                   {isAdmin
                     ? t('Open Admin Console', 'فتح لوحة التحكم')
@@ -303,7 +353,7 @@ export function LandingPage() {
                 <button
                   type="button"
                   onClick={handleDownloadApk}
-                  className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full border border-[#111712]/40 hover:border-[#111712] hover:bg-black/5 text-[#111712] text-body-sm font-semibold transition-all cursor-pointer"
+                  className="inline-flex items-center justify-center flex-wrap gap-1.5 w-full sm:w-auto px-5 py-2.5 rounded-full border border-[#111712]/40 hover:border-[#111712] hover:bg-black/5 text-[#111712] text-body-sm font-semibold transition-all cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[18px]">download</span>
                   <span>{t('Download Android APK', 'تحميل تطبيق الأندرويد APK')}</span>
@@ -315,7 +365,7 @@ export function LandingPage() {
         </section>
 
         {/* Interactive Platform Explorer */}
-        <section id="platform" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <section id="platform" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
           <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-6 mb-8">
             <div className="max-w-xl">
               <span className="text-label-sm uppercase tracking-widest text-[#105c38] font-bold">
@@ -329,7 +379,7 @@ export function LandingPage() {
               </h2>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 bg-[#edf1e9] p-1.5 rounded-full shrink-0 max-w-full overflow-x-auto">
+            <div className="grid grid-cols-2 sm:inline-flex items-center gap-1.5 bg-[#edf1e9] p-1.5 rounded-2xl sm:rounded-full shrink-0 w-full sm:w-auto">
               {pillars.map((p) => {
                 const isActive = p.key === activePillar;
                 return (
@@ -337,14 +387,14 @@ export function LandingPage() {
                     key={p.key}
                     type="button"
                     onClick={() => setActivePillar(p.key)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-body-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl sm:rounded-full text-xs sm:text-body-sm font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                       isActive
                         ? 'bg-[#111712] text-white shadow-xs'
                         : 'text-[#344036] hover:text-[#111712]'
                     }`}
                   >
                     <span className="material-symbols-outlined text-[16px]">{p.icon}</span>
-                    <span>{t(p.labelEn, p.labelAr)}</span>
+                    <span className="truncate">{t(p.labelEn, p.labelAr)}</span>
                   </button>
                 );
               })}
@@ -353,31 +403,31 @@ export function LandingPage() {
 
           <div
             key={currentPillar.key}
-            className="animate-scale-in rounded-[28px] bg-white border border-black/6 shadow-sm p-7 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
+            className="animate-scale-in rounded-[22px] sm:rounded-[28px] bg-white border border-black/6 shadow-sm p-5 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center"
           >
             <div className="lg:col-span-7 space-y-3.5">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e4f7c8] text-[#1d3b09] text-label-sm font-semibold">
                 <span className="material-symbols-outlined text-[15px]">{currentPillar.icon}</span>
                 {t(currentPillar.badgeEn, currentPillar.badgeAr)}
               </span>
-              <h3 className="text-headline-md text-[#111712] font-bold">
+              <h3 className="text-title-lg sm:text-headline-md text-[#111712] font-bold">
                 {t(currentPillar.titleEn, currentPillar.titleAr)}
               </h3>
-              <p className="text-body-lg text-[#4a554c] leading-relaxed">
+              <p className="text-body-md sm:text-body-lg text-[#4a554c] leading-relaxed">
                 {t(currentPillar.summaryEn, currentPillar.summaryAr)}
               </p>
             </div>
 
-            <div className="lg:col-span-5 space-y-3">
+            <div className="lg:col-span-5 space-y-2.5 sm:space-y-3">
               {currentPillar.stats.map((st) => (
                 <div
                   key={st.labelEn}
-                  className="px-4 py-3.5 rounded-2xl bg-[#f4f7f1] border border-black/5 flex items-center justify-between gap-3"
+                  className="px-3.5 sm:px-4 py-3 sm:py-3.5 rounded-2xl bg-[#f4f7f1] border border-black/5 flex items-center justify-between gap-3"
                 >
-                  <span className="text-body-sm font-medium text-[#4a554c]">
+                  <span className="text-xs sm:text-body-sm font-medium text-[#4a554c]">
                     {t(st.labelEn, st.labelAr)}
                   </span>
-                  <span className="text-title-sm font-bold text-[#105c38]">{st.value}</span>
+                  <span className="text-xs sm:text-title-sm font-bold text-[#105c38] text-end">{st.value}</span>
                 </div>
               ))}
             </div>
@@ -385,7 +435,7 @@ export function LandingPage() {
         </section>
 
         {/* Core Features Grid */}
-        <section id="features" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+        <section id="features" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 sm:pb-16">
           <div className="max-w-2xl mb-9">
             <span className="text-label-sm uppercase tracking-widest text-[#105c38] font-bold">
               {t('CORE CAPABILITIES', 'المميزات الأساسية')}
@@ -424,7 +474,7 @@ export function LandingPage() {
         </section>
 
         {/* Workflow */}
-        <section id="workflow" className="bg-[#f1f4ec] border-t border-black/5 py-16">
+        <section id="workflow" className="bg-[#f1f4ec] border-t border-black/5 py-12 sm:py-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl mb-9">
               <span className="text-label-sm uppercase tracking-widest text-[#105c38] font-bold">
@@ -540,7 +590,7 @@ export function LandingPage() {
         {/* Giant Edge-to-Edge Wordmark */}
         <div
           aria-hidden="true"
-          className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 select-none leading-[0.82] font-headline-md font-extrabold tracking-[-0.045em] text-[#111712] text-[clamp(72px,18vw,210px)] -mb-3"
+          className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 select-none leading-[0.82] font-headline-md font-extrabold tracking-[-0.045em] text-[#111712] text-[clamp(52px,19vw,210px)] -mb-2 sm:-mb-3"
         >
           SEHATI
         </div>
@@ -553,7 +603,7 @@ export function LandingPage() {
           onClick={() => setShowApkModal(false)}
         >
           <div
-            className="animate-scale-in w-full max-w-md rounded-3xl bg-white border border-black/8 shadow-2xl p-6 space-y-4"
+            className="animate-scale-in w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white border border-black/8 shadow-2xl p-5 sm:p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -595,18 +645,18 @@ export function LandingPage() {
               </p>
             </div>
 
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowApkModal(false)}
-                className="px-4 py-2.5 rounded-full bg-black/5 text-[#111712] text-body-sm font-semibold hover:bg-black/10 transition-colors cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 rounded-full bg-black/5 text-[#111712] text-body-sm font-semibold hover:bg-black/10 transition-colors cursor-pointer text-center"
               >
                 {t('Close', 'إغلاق')}
               </button>
               <a
                 href={APK_DOWNLOAD_URL}
                 download="SEHATI-v1.0.0-arm64.apk"
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#111712] text-white text-body-sm font-semibold hover:bg-[#232b24] transition-colors cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full bg-[#111712] text-white text-body-sm font-semibold hover:bg-[#232b24] transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]">download</span>
                 <span>{t('Download APK', 'تحميل الـ APK')}</span>
