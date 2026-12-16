@@ -156,7 +156,7 @@ export function ReportsManagementPage() {
         <div className="flex items-center gap-space-sm self-start md:self-auto">
           <button
             type="button"
-            onClick={() => navigate('/admin/settings')}
+            onClick={() => navigate('/admin/system-settings')}
             className="h-10 px-space-md rounded-xl bg-surface-container-low text-on-surface font-label-md text-label-md hover:bg-surface-container flex items-center gap-space-xs transition-colors shadow-sm cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px] text-outline">tune</span>

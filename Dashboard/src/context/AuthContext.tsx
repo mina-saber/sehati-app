@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 
@@ -29,11 +29,13 @@ const ADMIN_ROLE_IDS = new Set([2, 3, 4]); // moderator, admin, super_admin
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-async function fetchAdminProfileForUser(user: User): Promise<{
+type ProfileCheckResult = {
   profile: AdminProfile | null;
   isAdmin: boolean;
   error?: string;
-}> {
+};
+
+async function fetchAdminProfileForUser(user: User): Promise<ProfileCheckResult> {
   const { data: profileRow, error } = await supabase
     .from('user_profiles')
     .select('id, full_name, email, avatar_url, role_id, status')
@@ -57,18 +59,33 @@ async function fetchAdminProfileForUser(user: User): Promise<{
   }
 
   const roleId = Number(profileRow.role_id ?? 1);
-  let roleSlug = roleId === 4 ? 'super_admin' : roleId === 3 ? 'admin' : roleId === 2 ? 'nutrition_moderator' : 'regular_user';
-  let roleName = roleId === 4 ? 'Super Admin' : roleId === 3 ? 'Administrator' : roleId === 2 ? 'Nutrition Moderator' : 'Regular User';
+  let roleSlug =
+    roleId === 4
+      ? 'super_admin'
+      : roleId === 3
+      ? 'admin'
+      : roleId === 2
+      ? 'nutrition_moderator'
+      : 'regular_user';
+  let roleName =
+    roleId === 4
+      ? 'Super Admin'
+      : roleId === 3
+      ? 'Administrator'
+      : roleId === 2
+      ? 'Nutrition Moderator'
+      : 'Regular User';
 
-  const { data: roleRow } = await supabase
-    .from('roles')
-    .select('slug, name')
-    .eq('id', roleId)
-    .maybeSingle();
-
-  if (roleRow) {
-    roleSlug = String(roleRow.slug ?? roleSlug);
-    roleName = String(roleRow.name ?? roleName);
+  if (roleId < 1 || roleId > 4) {
+    const { data: roleRow } = await supabase
+      .from('roles')
+      .select('slug, name')
+      .eq('id', roleId)
+      .maybeSingle();
+    if (roleRow) {
+      roleSlug = String(roleRow.slug ?? roleSlug);
+      roleName = String(roleRow.name ?? roleName);
+    }
   }
 
   const isAdmin =
@@ -96,23 +113,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const verifiedUserIdRef = useRef<string | null>(null);
+  const inFlightCheckRef = useRef<{ userId: string; promise: Promise<ProfileCheckResult> } | null>(
+    null
+  );
 
-  const syncUserState = useCallback(async (nextSession: Session | null) => {
-    setSession(nextSession);
-    if (!nextSession?.user) {
-      setProfile(null);
-      setIsAdmin(false);
-      setAuthError(null);
-      setLoading(false);
-      return;
+  const getOrVerifyProfile = useCallback((user: User): Promise<ProfileCheckResult> => {
+    const existing = inFlightCheckRef.current;
+    if (existing && existing.userId === user.id) {
+      return existing.promise;
     }
-
-    const res = await fetchAdminProfileForUser(nextSession.user);
-    setProfile(res.profile);
-    setIsAdmin(res.isAdmin);
-    setAuthError(res.error ?? null);
-    setLoading(false);
+    const promise = fetchAdminProfileForUser(user).finally(() => {
+      if (inFlightCheckRef.current?.userId === user.id) {
+        inFlightCheckRef.current = null;
+      }
+    });
+    inFlightCheckRef.current = { userId: user.id, promise };
+    return promise;
   }, []);
+
+  const syncUserState = useCallback(
+    async (nextSession: Session | null, force = false) => {
+      setSession(nextSession);
+      if (!nextSession?.user) {
+        verifiedUserIdRef.current = null;
+        setProfile(null);
+        setIsAdmin(false);
+        setAuthError(null);
+        setLoading(false);
+        return;
+      }
+
+      if (!force && verifiedUserIdRef.current === nextSession.user.id) {
+        setLoading(false);
+        return;
+      }
+
+      const res = await getOrVerifyProfile(nextSession.user);
+      verifiedUserIdRef.current = res.isAdmin ? nextSession.user.id : null;
+      setProfile(res.profile);
+      setIsAdmin(res.isAdmin);
+      setAuthError(res.error ?? null);
+      setLoading(false);
+    },
+    [getOrVerifyProfile]
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -133,39 +178,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [syncUserState]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    setAuthError(null);
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      setAuthError(null);
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
 
-    if (error || !data.user) {
-      const message = error?.message || 'Sign in failed. Please check your credentials.';
-      setAuthError(message);
-      return { ok: false, error: message };
-    }
+      if (error || !data.user) {
+        const message = error?.message || 'Sign in failed. Please check your credentials.';
+        setAuthError(message);
+        return { ok: false, error: message };
+      }
 
-    const check = await fetchAdminProfileForUser(data.user);
-    if (!check.isAdmin) {
-      await supabase.auth.signOut();
-      setSession(null);
-      setProfile(null);
-      setIsAdmin(false);
-      const deniedMsg =
-        check.error ||
-        'Access denied: this portal is restricted to SEHATI Administrators.';
-      setAuthError(deniedMsg);
-      return { ok: false, error: deniedMsg };
-    }
+      const check = await getOrVerifyProfile(data.user);
+      if (!check.isAdmin) {
+        verifiedUserIdRef.current = null;
+        await supabase.auth.signOut();
+        setSession(null);
+        setProfile(null);
+        setIsAdmin(false);
+        const deniedMsg =
+          check.error ||
+          'Access denied: this portal is restricted to SEHATI Administrators.';
+        setAuthError(deniedMsg);
+        return { ok: false, error: deniedMsg };
+      }
 
-    setSession(data.session);
-    setProfile(check.profile);
-    setIsAdmin(true);
-    return { ok: true };
-  }, []);
+      verifiedUserIdRef.current = data.user.id;
+      setSession(data.session);
+      setProfile(check.profile);
+      setIsAdmin(true);
+      setLoading(false);
+      return { ok: true };
+    },
+    [getOrVerifyProfile]
+  );
 
   const signOut = useCallback(async () => {
+    verifiedUserIdRef.current = null;
     await supabase.auth.signOut();
     setSession(null);
     setProfile(null);
@@ -175,7 +227,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshProfile = useCallback(async () => {
     if (!session?.user) return;
-    await syncUserState(session);
+    await syncUserState(session, true);
   }, [session, syncUserState]);
 
   return (

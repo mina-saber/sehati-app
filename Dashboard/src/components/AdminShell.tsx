@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { SEARCHABLE_ENTITIES, type HeaderNotification } from '../data/mockData';
 import { useAuth } from '../context/AuthContext';
@@ -103,6 +103,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifications, setNotifications] = useState<HeaderNotification[]>([]);
   const [badgeCounts, setBadgeCounts] = useState({ pendingSubmissions: 0, pendingReports: 0 });
+  const readIdsRef = useRef<Set<string>>(new Set());
+  const lastFetchedAtRef = useRef<number>(0);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -116,16 +118,34 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     pageAr: 'لوحة التحكم',
   };
 
-  useEffect(() => {
-    setSidebarOpen(false);
-    setNotifOpen(false);
-    setProfileOpen(false);
+  const refreshHeaderData = useCallback((force = false) => {
+    const now = Date.now();
+    if (!force && now - lastFetchedAtRef.current < 45_000) return;
+    lastFetchedAtRef.current = now;
     void fetchSidebarBadgeCounts()
       .then((counts) => setBadgeCounts(counts))
       .catch(() => {});
     void fetchAdminNotifications()
-      .then((items) => setNotifications(items))
+      .then((items) =>
+        setNotifications(
+          items.map((item) =>
+            readIdsRef.current.has(item.id) ? { ...item, unread: false } : item
+          )
+        )
+      )
       .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshHeaderData(true);
+    const timer = window.setInterval(() => refreshHeaderData(true), 60_000);
+    return () => window.clearInterval(timer);
+  }, [refreshHeaderData]);
+
+  useEffect(() => {
+    setSidebarOpen(false);
+    setNotifOpen(false);
+    setProfileOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -174,7 +194,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }, [searchQuery]);
 
   const markAllRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+    setNotifications((prev) =>
+      prev.map((n) => {
+        readIdsRef.current.add(n.id);
+        return { ...n, unread: false };
+      })
+    );
     showToast('All system notifications marked as read.', 'info');
   };
 
@@ -408,7 +433,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
-                onClick={() => setNotifOpen((p) => !p)}
+                onClick={() => {
+                  setNotifOpen((p) => {
+                    const next = !p;
+                    if (next) refreshHeaderData(false);
+                    return next;
+                  });
+                }}
                 className="relative p-2 rounded-xl text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors cursor-pointer"
                 title="System Notifications"
               >
@@ -445,6 +476,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                         key={n.id}
                         type="button"
                         onClick={() => {
+                          readIdsRef.current.add(n.id);
                           setNotifications((prev) =>
                             prev.map((item) =>
                               item.id === n.id ? { ...item, unread: false } : item

@@ -80,15 +80,7 @@ export function UserManagementPage() {
       .catch((err) => {
         if (active) showToast(`Failed to load users: ${String(err)}`, 'error');
       });
-    const totalUsersCount = users.length;
-  const activeUsersCount = users.filter((u) => u.status === 'Active').length;
-  const inactiveUsersCount = users.filter((u) => u.status === 'Inactive').length;
-  const suspendedUsersCount = users.filter((u) => u.status === 'Suspended').length;
-  const activePct = totalUsersCount > 0 ? Math.round((activeUsersCount / totalUsersCount) * 1000) / 10 : 0;
-  const inactivePct = totalUsersCount > 0 ? Math.round((inactiveUsersCount / totalUsersCount) * 1000) / 10 : 0;
-  const suspendedPct = totalUsersCount > 0 ? Math.round((suspendedUsersCount / totalUsersCount) * 1000) / 10 : 0;
-
-  return () => {
+    return () => {
       active = false;
     };
   }, [showToast]);
@@ -411,15 +403,7 @@ export function UserManagementPage() {
                 <tbody className="divide-y divide-surface-container">
                   {filteredUsers.map((u) => {
                     const isSelected = drawerUserId === u.id;
-                    const totalUsersCount = users.length;
-  const activeUsersCount = users.filter((u) => u.status === 'Active').length;
-  const inactiveUsersCount = users.filter((u) => u.status === 'Inactive').length;
-  const suspendedUsersCount = users.filter((u) => u.status === 'Suspended').length;
-  const activePct = totalUsersCount > 0 ? Math.round((activeUsersCount / totalUsersCount) * 1000) / 10 : 0;
-  const inactivePct = totalUsersCount > 0 ? Math.round((inactiveUsersCount / totalUsersCount) * 1000) / 10 : 0;
-  const suspendedPct = totalUsersCount > 0 ? Math.round((suspendedUsersCount / totalUsersCount) * 1000) / 10 : 0;
-
-  return (
+                    return (
                       <tr
                         key={u.id}
                         onClick={() => setDrawerUserId(u.id)}

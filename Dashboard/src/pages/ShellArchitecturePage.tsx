@@ -547,7 +547,7 @@ export function ShellArchitecturePage() {
         <div className="flex items-center gap-space-sm shrink-0">
           <button
             type="button"
-            onClick={() => navigate('/admin/settings')}
+            onClick={() => navigate('/admin/system-settings')}
             className="h-11 px-space-md rounded-xl bg-primary text-on-primary font-label-md hover:bg-primary/90 shadow-sm flex items-center gap-1.5 cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">tune</span>

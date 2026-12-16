@@ -80,7 +80,12 @@ function mapFoodRowToItem(row: LiveFoodProductRow): FoodItem {
     sugarG: row.sugarG ?? 0,
     sodiumMg: row.sodiumMg ?? 0,
     rawImageUrl: row.imageUrl ?? '',
-    status: row.isVerified ? 'Verified' : 'Needs Review',
+    status:
+      row.source === 'community' || row.source === 'user'
+        ? 'Community'
+        : row.isVerified
+        ? 'Verified'
+        : 'Needs Review',
     img: resolveFoodPhoto(row.name, row.imageUrl),
     icon: 'restaurant',
     verifiedBy: row.source || 'SEHATI Admin',
@@ -429,10 +434,8 @@ export function FoodProductsPage() {
             className="w-full h-11 px-3.5 bg-surface-container-low rounded-xl font-body-md text-on-surface cursor-pointer focus:outline-none"
           >
             <option>All Categories</option>
-            <option>Healthy Fats &amp; Oils</option>
-            <option>Dairy &amp; Alternatives</option>
-            <option>Lean Proteins</option>
-            <option>Whole Grains</option>
+            <option>Verified Partner</option>
+            <option>Community Verified</option>
           </select>
         </div>
         <div className="lg:col-span-3">

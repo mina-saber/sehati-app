@@ -301,10 +301,11 @@ export async function fetchOverviewDashboardData(): Promise<{
 
   const scores = (scansRes.data ?? [])
     .map((r) => Number(r.confidence_score))
-    .filter((v) => Number.isFinite(v) && v > 0);
+    .filter((v) => Number.isFinite(v) && v > 0)
+    .map((v) => (v <= 1 ? v * 100 : v));
   const avgConfidencePct =
     scores.length > 0
-      ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 1000) / 10
+      ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10
       : 0;
 
   return {
@@ -1299,17 +1300,15 @@ function buildSvgPolylinePath(values: number[], width = 800, base = 240, height 
   return { path, lastPoint: pts[pts.length - 1] };
 }
 
-export async function fetchOverviewChartSeries(days: number): Promise<OverviewChartSeries> {
+function buildOverviewChartSeriesFromRows(
+  scans: { created_at?: unknown }[],
+  logs: { created_at?: unknown; source_type?: unknown }[],
+  days: number
+): OverviewChartSeries {
   const since = new Date();
-  since.setDate(since.getDate() - (days - 1));
-  const sinceIso = since.toISOString();
+  since.setDate(since.getDate() - Math.max(0, days - 1));
 
-  const [scansRes, logsRes] = await Promise.all([
-    supabase.from('ai_scan_sessions').select('created_at').gte('created_at', sinceIso),
-    supabase.from('food_logs').select('created_at, source_type').gte('created_at', sinceIso),
-  ]);
-
-  const bucketCount = days <= 7 ? 7 : days <= 30 ? 6 : 6;
+  const bucketCount = days <= 7 ? 7 : 6;
   const aiBuckets = new Array<number>(bucketCount).fill(0);
   const manualBuckets = new Array<number>(bucketCount).fill(0);
   const labels: string[] = [];
@@ -1326,29 +1325,35 @@ export async function fetchOverviewChartSeries(days: number): Promise<OverviewCh
     );
   }
 
-  for (const row of scansRes.data ?? []) {
+  for (const row of scans) {
     const t = new Date(String(row.created_at)).getTime();
     if (!Number.isFinite(t)) continue;
-    const idx = Math.min(bucketCount - 1, Math.max(0, Math.floor(((t - startMs) / spanMs) * bucketCount)));
+    const idx = Math.min(
+      bucketCount - 1,
+      Math.max(0, Math.floor(((t - startMs) / spanMs) * bucketCount))
+    );
     aiBuckets[idx]++;
   }
 
   let manualTotal = 0;
-  for (const row of logsRes.data ?? []) {
+  for (const row of logs) {
     if (String(row.source_type) === 'ai_scan') continue;
     manualTotal++;
     const t = new Date(String(row.created_at)).getTime();
     if (!Number.isFinite(t)) continue;
-    const idx = Math.min(bucketCount - 1, Math.max(0, Math.floor(((t - startMs) / spanMs) * bucketCount)));
+    const idx = Math.min(
+      bucketCount - 1,
+      Math.max(0, Math.floor(((t - startMs) / spanMs) * bucketCount))
+    );
     manualBuckets[idx]++;
   }
 
-  const aiTotal = (scansRes.data ?? []).length;
+  const aiTotal = scans.length;
   const combined = Math.max(1, aiTotal + manualTotal);
   const aiPct = Math.round((aiTotal / combined) * 1000) / 10;
   const manualPct = Math.round((manualTotal / combined) * 1000) / 10;
-  const aiPerDay = (aiTotal / days).toFixed(1);
-  const manualPerDay = (manualTotal / days).toFixed(1);
+  const aiPerDay = (aiTotal / Math.max(1, days)).toFixed(1);
+  const manualPerDay = (manualTotal / Math.max(1, days)).toFixed(1);
 
   const primary = buildSvgPolylinePath(aiBuckets);
   const secondary = buildSvgPolylinePath(manualBuckets);
@@ -1366,6 +1371,19 @@ export async function fetchOverviewChartSeries(days: number): Promise<OverviewCh
     lastPointPrimary: primary.lastPoint,
     lastPointSecondary: secondary.lastPoint,
   };
+}
+
+export async function fetchOverviewChartSeries(days: number): Promise<OverviewChartSeries> {
+  const since = new Date();
+  since.setDate(since.getDate() - (days - 1));
+  const sinceIso = since.toISOString();
+
+  const [scansRes, logsRes] = await Promise.all([
+    supabase.from('ai_scan_sessions').select('created_at').gte('created_at', sinceIso),
+    supabase.from('food_logs').select('created_at, source_type').gte('created_at', sinceIso),
+  ]);
+
+  return buildOverviewChartSeriesFromRows(scansRes.data ?? [], logsRes.data ?? [], days);
 }
 
 export interface LiveReportsAnalytics {
@@ -1405,7 +1423,7 @@ export async function fetchLiveReportsAnalytics(days: number): Promise<LiveRepor
     supabase.from('user_goals').select('user_id, goal_focus, daily_calorie_target').eq('is_active', true),
     supabase
       .from('food_logs')
-      .select('user_id, logged_date, custom_name, calories, protein_g, carbs_g, fat_g, source_type, food_products(name), meals(title)')
+      .select('user_id, logged_date, created_at, custom_name, calories, protein_g, carbs_g, fat_g, source_type, food_products(name), meals(title)')
       .gte('logged_date', sinceDate)
       .limit(1000),
     supabase.from('ai_scan_sessions').select('created_at').gte('created_at', since.toISOString()),
@@ -1515,7 +1533,7 @@ export async function fetchLiveReportsAnalytics(days: number): Promise<LiveRepor
     };
   });
 
-  const series = await fetchOverviewChartSeries(days);
+  const series = buildOverviewChartSeriesFromRows(scans, logs, days);
 
   return {
     totalUsers,
@@ -1566,16 +1584,19 @@ export async function updateFoodProductsBulk(
 export async function recalculateFoodCalories(
   items: { id: string; proteinG: number; carbsG: number; fatG: number }[]
 ): Promise<{ id: string; calories: number }[]> {
-  const results: { id: string; calories: number }[] = [];
-  for (const item of items) {
-    const kcal = Math.max(0, Math.round(item.proteinG * 4 + item.carbsG * 4 + item.fatG * 9));
-    const { error } = await supabase
-      .from('food_products')
-      .update({ calories: kcal, updated_at: new Date().toISOString() })
-      .eq('id', item.id);
-    if (error) throw new Error(error.message);
-    results.push({ id: item.id, calories: kcal });
-  }
+  if (items.length === 0) return [];
+  const nowIso = new Date().toISOString();
+  const results = await Promise.all(
+    items.map(async (item) => {
+      const kcal = Math.max(0, Math.round(item.proteinG * 4 + item.carbsG * 4 + item.fatG * 9));
+      const { error } = await supabase
+        .from('food_products')
+        .update({ calories: kcal, updated_at: nowIso })
+        .eq('id', item.id);
+      if (error) throw new Error(error.message);
+      return { id: item.id, calories: kcal };
+    })
+  );
   await logAdminAction({
     actionType: 'food_products_calories_recalculated',
     targetEntity: 'food_products',
